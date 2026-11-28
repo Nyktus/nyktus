@@ -394,6 +394,36 @@ func TestReporter_QueueFull_CountsTheOverflow(t *testing.T) {
 	}
 }
 
+// The sessions that reached the trigger are counted for their honeypot, so
+// that the log can say for each one that its reports arrive, and the count
+// starts again after it was taken.
+func TestReporter_SentSessions_AreCountedForTheirHoneypot(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	two := &session.Honeypot{ID: "11111111-2222-4333-8444-555555555555", Service: "telnet", Secret: secret.Secret(secretTwo)}
+	r := f.reporter(reporter.Options{})
+	for range 3 {
+		r.Submit(f.session("root"))
+	}
+	s, err := session.Start(f.clock, two, netip.MustParseAddrPort("203.0.113.9:51000"), netip.MustParseAddrPort("10.0.0.5:23"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.End()
+	r.Submit(s)
+	r.Start()
+	shutdown(t, r)
+
+	st := r.TakeStats()
+	if st.Sent != 4 || len(st.SentBy) != 2 || st.SentBy[honeypotOne] != 3 || st.SentBy[two] != 1 {
+		t.Errorf("stats = %+v, want 3 sessions sent for the first honeypot and 1 for the second", st)
+	}
+	if again := r.TakeStats(); again.Sent != 0 || len(again.SentBy) != 0 {
+		t.Errorf("stats = %+v after they were taken, want nothing", again)
+	}
+}
+
 // Every honeypot has its own share of the queue: a flood at one does not take
 // the places of another.
 func TestReporter_QueueShare_IsKeptForEveryHoneypot(t *testing.T) {

@@ -129,8 +129,8 @@ func TestServer_ConnectionsBeyondTheLimit_AreRefusedAndCounted(t *testing.T) {
 	if !refused(t, c) {
 		t.Fatal("the third connection was served, want it refused")
 	}
-	if got := srv.TakeStats(); got.RefusedTotal != 1 || got.RefusedSource != 0 {
-		t.Errorf("TakeStats() = %+v, want one connection refused because of the total", got)
+	if got := srv.TakeStats(); got.Accepted != 2 || got.RefusedTotal != 1 || got.RefusedSource != 0 {
+		t.Errorf("TakeStats() = %+v, want two connections accepted and one refused because of the total", got)
 	}
 	if got := h.handled.Load(); got != 2 {
 		t.Errorf("handled = %d, want 2", got)

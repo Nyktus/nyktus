@@ -49,8 +49,10 @@ type Options struct {
 
 // Stats counts what happened to reports since the last call of TakeStats.
 type Stats struct {
-	// Sent counts sessions that the trigger answered.
-	Sent int
+	// Sent counts sessions that the trigger answered, and SentBy the same for
+	// each honeypot that had one; Sent is the sum of SentBy.
+	Sent   int
+	SentBy map[*session.Honeypot]int
 	// Overflow counts sessions dropped because the queue was full.
 	Overflow int
 	// Expired counts sessions dropped because they were older than five
@@ -77,10 +79,13 @@ type Reporter struct {
 
 	mu     sync.Mutex
 	closed bool
-	// queued counts the sessions of each honeypot that wait in the queue.
+	// queued counts the sessions of each honeypot that wait in the queue, and
+	// sentBy those that the trigger answered since the last TakeStats. Both
+	// hold at most the honeypots of the sensor.
 	queued map[*session.Honeypot]int
+	sentBy map[*session.Honeypot]int
 
-	sent, overflow, expired, failed, shutdown atomic.Int64
+	overflow, expired, failed, shutdown atomic.Int64
 }
 
 // New returns a Reporter. It panics if a dependency is missing.
@@ -108,6 +113,7 @@ func New(o Options) *Reporter {
 		share:   o.QueueSize,
 		senders: o.Senders,
 		queued:  map[*session.Honeypot]int{},
+		sentBy:  map[*session.Honeypot]int{},
 	}
 	// The senders outlive the cancellation of the process, so that Shutdown
 	// can deliver what is queued; Shutdown ends them at its deadline.
@@ -190,7 +196,9 @@ func (r *Reporter) send(s *session.Session) {
 	out, _ := r.sender.deliver(r.sendCtx, s.Honeypot().Secret, build)
 	switch out {
 	case delivered:
-		r.sent.Add(1)
+		r.mu.Lock()
+		r.sentBy[s.Honeypot()]++
+		r.mu.Unlock()
 		r.logger.DebugContext(r.sendCtx, "sensor: session reported", s.Attr())
 	case expired:
 		r.expired.Add(1)
@@ -234,8 +242,19 @@ func (r *Reporter) heartbeats(ctx context.Context, hp *session.Honeypot, body []
 
 // TakeStats returns the counts since the last call and resets them.
 func (r *Reporter) TakeStats() Stats {
+	r.mu.Lock()
+	sentBy := r.sentBy
+	r.sentBy = map[*session.Honeypot]int{}
+	r.mu.Unlock()
+	// The total is the sum of the counts that were taken together, so that the
+	// two never disagree.
+	sent := 0
+	for _, n := range sentBy {
+		sent += n
+	}
 	return Stats{
-		Sent:     int(r.sent.Swap(0)),
+		Sent:     sent,
+		SentBy:   sentBy,
 		Overflow: int(r.overflow.Swap(0)),
 		Expired:  int(r.expired.Swap(0)),
 		Failed:   int(r.failed.Swap(0)),

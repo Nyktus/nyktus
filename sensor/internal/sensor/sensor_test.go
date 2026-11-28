@@ -329,6 +329,58 @@ func TestRun_TwoHoneypots_ReportWithTheirOwnSecrets(t *testing.T) {
 	}
 }
 
+// The log of a sensor with the default level says that connections arrive and
+// their sessions reach the trigger: as counts for each honeypot that had any,
+// once an interval and once more when the sensor stops, because an attacker
+// decides how many there are.
+func TestRun_Activity_IsLoggedAtInfoAsCountsForEachHoneypot(t *testing.T) {
+	t.Parallel()
+
+	tr := newTrigger(t, false)
+	two := "  - id: " + idTwo + "\n    service: telnet\n    listen: \"127.0.0.1:2324\"\n    secret: " + secretTwo + "\n"
+	r := start(t, parse(t, tr.URL, oneHoneypot+two), nil)
+	tr.next(t)
+	tr.next(t)
+
+	for range 2 {
+		c := connect(t, r.addr(idOne))
+		c.until(t, "login: ")
+		_ = c.conn.Close()
+		tr.next(t)
+	}
+	if strings.Contains(r.logs.String(), "sensor: activity") {
+		t.Error("activity logged before the interval ended")
+	}
+	if err := r.stop(); err != nil {
+		t.Fatalf("Run() = %v", err)
+	}
+
+	records := activity(t, r.logs.String())
+	if len(records) != 1 {
+		t.Fatalf("%d activity records, want one for the honeypot that was reached: %v", len(records), records)
+	}
+	got := records[0]
+	if got["level"] != "INFO" || got["honeypot_id"] != idOne || got["service"] != "telnet" || got["connections"] != 2.0 || got["reported"] != 2.0 {
+		t.Errorf("activity = %v, want 2 connections and 2 reported sessions of the first honeypot at INFO", got)
+	}
+}
+
+// activity returns the records of the activity in the log.
+func activity(t *testing.T, logs string) []map[string]any {
+	t.Helper()
+	var records []map[string]any
+	for line := range strings.SplitSeq(strings.TrimSpace(logs), "\n") {
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if rec["msg"] == "sensor: activity" {
+			records = append(records, rec)
+		}
+	}
+	return records
+}
+
 func TestRun_BannerAndPrompt_AreTheOnesOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 
@@ -390,6 +442,11 @@ func TestRun_Stop_EndsAtTheDeadlineOfTheDrain(t *testing.T) {
 	}
 	if logs := r.logs.String(); !strings.Contains(logs, "sensor: reports not sent") || !strings.Contains(logs, `"shutdown":1`) {
 		t.Errorf("log = %s, want the session counted as lost to the shutdown", logs)
+	}
+	// A connection whose session did not reach the trigger shows in the
+	// activity as a connection without a report.
+	if got := activity(t, r.logs.String()); len(got) != 1 || got[0]["connections"] != 1.0 || got[0]["reported"] != 0.0 {
+		t.Errorf("activity = %v, want 1 connection and no reported session", got)
 	}
 }
 

@@ -129,6 +129,7 @@ type Server struct {
 	limits     *Limits
 	maxSession time.Duration
 
+	accepted      atomic.Int64
 	refusedTotal  atomic.Int64
 	refusedSource atomic.Int64
 	acceptErrors  atomic.Int64
@@ -141,9 +142,12 @@ type Server struct {
 	failureWhere string
 }
 
-// Stats counts what the server turned away or lost since the last call of
-// TakeStats.
+// Stats counts what the server served, turned away or lost since the last
+// call of TakeStats.
 type Stats struct {
+	// Accepted counts connections that the limits let in, each of which is
+	// handed to the handler.
+	Accepted int
 	// RefusedTotal counts connections refused because the honeypot had its
 	// most connections open.
 	RefusedTotal int
@@ -163,6 +167,7 @@ type Stats struct {
 // Add adds the counts of other to s. The description of a failure is that of the
 // first one.
 func (s *Stats) Add(other Stats) {
+	s.Accepted += other.Accepted
 	s.RefusedTotal += other.RefusedTotal
 	s.RefusedSource += other.RefusedSource
 	s.AcceptErrors += other.AcceptErrors
@@ -204,6 +209,7 @@ func (s *Server) TakeStats() Stats {
 	s.failMu.Lock()
 	defer s.failMu.Unlock()
 	st := Stats{
+		Accepted:      int(s.accepted.Swap(0)),
 		RefusedTotal:  int(s.refusedTotal.Swap(0)),
 		RefusedSource: int(s.refusedSource.Swap(0)),
 		AcceptErrors:  int(s.acceptErrors.Swap(0)),
@@ -290,6 +296,7 @@ func (s *Server) admit(conn net.Conn) (netip.Addr, bool) {
 		return netip.Addr{}, false
 	case admitted:
 	}
+	s.accepted.Add(1)
 	return source, true
 }
 

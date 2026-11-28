@@ -294,9 +294,9 @@ func closeAll(bounds []bound) {
 	}
 }
 
-// logStats writes what the sensor turned away or lost since the last call. An
-// attacker causes all of it, so each kind is one record per interval and holds
-// counts only.
+// logStats writes what the sensor served, turned away or lost since the last
+// call. An attacker causes all of it, so each kind is one record per interval
+// and holds counts only.
 func logStats(ctx context.Context, logger *slog.Logger, rep *reporter.Reporter, servers []bound) {
 	s := rep.TakeStats()
 	if s.Overflow+s.Expired+s.Failed+s.Shutdown > 0 {
@@ -315,6 +315,13 @@ func logStats(ctx context.Context, logger *slog.Logger, rep *reporter.Reporter, 
 		var st listener.Stats
 		for _, srv := range b.servers {
 			st.Add(srv.TakeStats())
+		}
+		// The activity is logged at the level of the default, so that an
+		// operator sees in the log of a new sensor that connections arrive and
+		// their sessions reach the trigger.
+		if reported := s.SentBy[b.hp]; st.Accepted+reported > 0 {
+			logger.InfoContext(ctx, "sensor: activity", b.hp.Attr(),
+				slog.Int("connections", st.Accepted), slog.Int("reported", reported))
 		}
 		if st.RefusedTotal+st.RefusedSource > 0 {
 			logger.WarnContext(ctx, "sensor: connections refused", b.hp.Attr(),
