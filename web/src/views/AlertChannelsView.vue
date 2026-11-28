@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted, ref } from 'vue';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { AlertChannel } from '../api/generated';
 import { errorText } from '../api/messages';
-import DocsHint from '../components/DocsHint.vue';
 import StateBadge from '../components/StateBadge.vue';
 import TimeStamp from '../components/TimeStamp.vue';
 import { t } from '../i18n';
@@ -34,8 +34,10 @@ onMounted(async () => {
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('alerts.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('alerts.title') }}</h1>
+          <HelpLink :about="t('alerts.title')" page="alerting" />
+        </div>
       </div>
       <RouterLink v-if="canWrite" class="button button-primary" :to="{ name: 'alert-channel-new' }">{{ t('alerts.new') }}</RouterLink>
     </div>

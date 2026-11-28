@@ -131,6 +131,14 @@ describe('creating a honeytoken', () => {
     return { ...app, s };
   }
 
+  test('has help next to the type, which leads to the page of DNS honeytokens once that type is chosen', async () => {
+    const { wrapper } = await open();
+    const help = () => wrapper.get('#type').element.parentElement!.querySelector<HTMLAnchorElement>('a.help-link')!.getAttribute('href');
+    expect(help()).toBe('https://docs.nyktus.org/guides/honeytokens#choose-a-type');
+    await wrapper.get('#type').setValue('dns');
+    expect(help()).toBe('https://docs.nyktus.org/guides/dns-honeytokens');
+  });
+
   test('sends what was entered and shows the new honeytoken', async () => {
     const s = server('admin', {
       'POST /api/v1/honeytokens': () => json(201, honeytoken()),
@@ -365,7 +373,7 @@ describe('a honeytoken', () => {
 
   test('has no QR code for an image', async () => {
     const { wrapper } = await boot(one(honeytoken({ type: 'web_image', trigger_url: 'https://t.example.net/abcdefghijklmnopqrstuvwxyz.gif' })), path);
-    expect(wrapper.find('main svg').exists()).toBe(false);
+    expect(wrapper.find('main svg.qr').exists()).toBe(false);
     expect(wrapper.find('button[aria-controls=honeytoken-qr]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Whoever opens this URL');
     expect(wrapper.get('.value').text()).toContain('.gif');
@@ -374,7 +382,7 @@ describe('a honeytoken', () => {
   test('shows the names of a DNS honeytoken', async () => {
     const { wrapper } = await boot(one(other), path);
     expect(wrapper.findAll('.names .value').map((n) => n.text())).toEqual(other.trigger_names);
-    expect(wrapper.find('main svg').exists()).toBe(false);
+    expect(wrapper.find('main svg.qr').exists()).toBe(false);
   });
 
   test('shows the notes and the times, and a name that is markup as text', async () => {

@@ -4,13 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { CatalogDeceptionSummary } from '../api/generated';
 import { errorText } from '../api/messages';
 import { locale, t } from '../i18n';
-import DocsHint from '../components/DocsHint.vue';
 
 type Category = CatalogDeceptionSummary['category'];
 
@@ -50,8 +50,10 @@ watch(locale, () => {
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('catalog.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('catalog.title') }}</h1>
+          <HelpLink :about="t('catalog.title')" page="catalog" />
+        </div>
       </div>
     </div>
 

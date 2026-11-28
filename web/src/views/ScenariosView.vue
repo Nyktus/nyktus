@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted } from 'vue';
 import { api } from '../api/client';
 import type { Scenario } from '../api/generated';
-import DocsHint from '../components/DocsHint.vue';
 import TimeStamp from '../components/TimeStamp.vue';
 import { t } from '../i18n';
 import { sourceLabel } from '../scenarioSource';
@@ -28,8 +28,10 @@ onMounted(list.reload);
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('scenarios.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('scenarios.title') }}</h1>
+          <HelpLink :about="t('scenarios.title')" page="scenarios" />
+        </div>
       </div>
       <div v-if="canWrite" class="actions-row">
         <RouterLink class="button button-ghost" :to="{ name: 'catalog' }">{{ t('scenarios.apply') }}</RouterLink>

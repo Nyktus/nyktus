@@ -107,27 +107,49 @@ test.each(['/sign-in', '/setup', '/activate', '/reset-password'])('%s has no id 
   }
 });
 
-// Every page of the navigation points to the documentation instead of explaining itself, and the
-// link opens a new tab, so that the console stays where it is.
-const menuPages = ['/', '/incidents', '/honeytokens', '/honeypots', '/scenarios', '/catalog', '/alert-channels', '/users', '/api-keys', '/audit', '/metrics'];
+// Every page of the navigation points to its page of the documentation instead of explaining itself,
+// with the sign of the help next to its title, and the link opens a new tab, so that the console stays
+// where it is.
+const menuPages: Record<string, string> = {
+  '/': '/getting-started/concepts',
+  '/incidents': '/guides/incidents',
+  '/honeytokens': '/guides/honeytokens',
+  '/honeypots': '/guides/honeypots',
+  '/scenarios': '/guides/scenarios',
+  '/catalog': '/guides/catalog',
+  '/alert-channels': '/guides/alerting',
+  '/users': '/operate/users',
+  '/api-keys': '/api/authentication',
+  '/audit': '/operate/audit-log',
+  '/metrics': '/operate/metrics',
+};
 
 test('the list of pages with a link to the documentation is the navigation', () => {
-  expect(menuPages).toHaveLength(navigation.length);
+  expect(Object.keys(menuPages)).toHaveLength(navigation.length);
 });
 
-test.each(menuPages)('%s links to the documentation under its title, and opens it in a new tab', async (path) => {
+test.each(Object.entries(menuPages))('%s links to %s of the documentation next to its title, and opens it in a new tab', async (path, page) => {
   const { wrapper } = await boot(server(), path);
-  const links = wrapper.findAll('main a[href="https://docs.nyktus.org"]');
-  expect(links).toHaveLength(1);
-  expect(links[0]!.attributes('target')).toBe('_blank');
-  expect(links[0]!.attributes('rel')).toBe('noopener noreferrer');
-  expect(links[0]!.text()).toBe('More in the documentation (opens in a new tab)');
-  expect(wrapper.get('.page-head').element.contains(links[0]!.element)).toBe(true);
+  const link = wrapper.get('.page-head a.help-link');
+  expect(link.attributes('href')).toBe(`https://docs.nyktus.org${page}`);
+  expect(link.attributes('target')).toBe('_blank');
+  expect(link.attributes('rel')).toBe('noopener noreferrer');
+  const title = link.element.parentElement?.querySelector('h1')?.textContent ?? '';
+  expect(title).not.toBe('');
+  expect(link.text()).toBe(`Help in the documentation: ${title} (opens in a new tab)`);
+  expect(wrapper.find('main a[href="https://docs.nyktus.org"]').exists()).toBe(false);
+});
+
+test.each(['/honeytokens/new', '/honeypots/new', '/api-keys/new', '/users/new'])('the help signs of %s each have a name of their own', async (path) => {
+  const { wrapper } = await boot(server(), path);
+  const names = wrapper.findAll('a.help-link').map((a) => a.text());
+  expect(names.length).toBeGreaterThan(1);
+  expect(new Set(names).size).toBe(names.length);
 });
 
 test('the link to the documentation is in German as well', async () => {
   const { wrapper, i18n } = await boot(server(), '/incidents');
   i18n.setLocale('de');
   await flushPromises();
-  expect(wrapper.get('main a[href="https://docs.nyktus.org"]').text()).toBe('Mehr dazu in der Dokumentation (öffnet in einem neuen Tab)');
+  expect(wrapper.get('.page-head a.help-link').text()).toBe(`Hilfe in der Dokumentation: ${wrapper.get('h1').text()} (öffnet in einem neuen Tab)`);
 });

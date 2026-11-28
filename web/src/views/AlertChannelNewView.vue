@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api/client';
@@ -89,7 +90,10 @@ async function created(): Promise<void> {
   <section>
     <p><RouterLink :to="{ name: 'alert-channels' }">{{ t('alerts.back') }}</RouterLink></p>
     <div class="page-head">
-      <h1>{{ t('alerts.create.title') }}</h1>
+      <div class="with-help">
+        <h1>{{ t('alerts.create.title') }}</h1>
+        <HelpLink :about="t('alerts.create.title')" page="alertChannelCreate" />
+      </div>
     </div>
 
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>

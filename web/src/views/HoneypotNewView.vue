@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
@@ -66,7 +67,12 @@ onBeforeUnmount(discard);
 <template>
   <section class="narrow">
     <p><RouterLink :to="{ name: 'honeypots' }">{{ t('honeypots.back') }}</RouterLink></p>
-    <div class="page-head"><h1>{{ t('honeypots.create.title') }}</h1></div>
+    <div class="page-head">
+      <div class="with-help">
+        <h1>{{ t('honeypots.create.title') }}</h1>
+        <HelpLink :about="t('honeypots.create.title')" page="honeypotCreate" />
+      </div>
+    </div>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
     <template v-if="createdId !== undefined">

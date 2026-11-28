@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { onMounted } from 'vue';
 import { api } from '../api/client';
 import type { AuditEntry } from '../api/generated';
 import AuditResource from '../components/AuditResource.vue';
-import DocsHint from '../components/DocsHint.vue';
 import TimeStamp from '../components/TimeStamp.vue';
 import { t } from '../i18n';
 import { usePagedList } from '../usePagedList';
@@ -25,8 +25,10 @@ onMounted(list.reload);
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('audit.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('audit.title') }}</h1>
+          <HelpLink :about="t('audit.title')" page="audit" />
+        </div>
       </div>
       <button class="button button-ghost" type="button" :disabled="list.loading.value" @click="list.reload">{{ t('common.refresh') }}</button>
     </div>

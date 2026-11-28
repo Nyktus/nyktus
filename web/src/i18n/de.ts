@@ -7,7 +7,7 @@ export const de: Record<MessageKey, string> = {
   'app.skipToContent': 'Zum Inhalt springen',
   'app.loading': 'Wird geladen …',
 
-  'docs.link': 'Mehr dazu in der Dokumentation',
+  'docs.help': 'Hilfe in der Dokumentation: {topic}',
   'docs.newTab': '(öffnet in einem neuen Tab)',
 
   'nav.label': 'Hauptnavigation',

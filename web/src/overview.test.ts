@@ -149,8 +149,8 @@ describe('the overview', () => {
 
   test('has no sentence about the state, only the link to the documentation', async () => {
     const { wrapper } = await boot(server(), '/');
-    expect(wrapper.findAll('.page-head .lede')).toHaveLength(1);
-    expect(wrapper.get('.page-head .lede a').attributes('href')).toBe('https://docs.nyktus.org');
+    expect(wrapper.findAll('.page-head .lede')).toHaveLength(0);
+    expect(wrapper.get('.page-head a.help-link').attributes('href')).toBe('https://docs.nyktus.org/getting-started/concepts');
   });
 
   test('has no language choice and no copy of the account: those are in the frame and on the account page', async () => {

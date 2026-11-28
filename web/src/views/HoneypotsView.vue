@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '../api/client';
 import type { Honeypot } from '../api/generated';
-import DocsHint from '../components/DocsHint.vue';
 import HoneypotStatusBadge from '../components/HoneypotStatusBadge.vue';
 import SeverityBadge from '../components/SeverityBadge.vue';
 import StateBadge from '../components/StateBadge.vue';
@@ -43,8 +43,10 @@ watch([service, state], list.reload);
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('honeypots.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('honeypots.title') }}</h1>
+          <HelpLink :about="t('honeypots.title')" page="honeypots" />
+        </div>
       </div>
       <RouterLink v-if="canWrite" class="button button-primary" :to="{ name: 'honeypot-new' }">{{ t('honeypots.new') }}</RouterLink>
     </div>

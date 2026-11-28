@@ -4,9 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, type ShallowRef } from 'vue';
 import { api } from '../api/client';
-import DocsHint from '../components/DocsHint.vue';
 import IncidentStatusBadge from '../components/IncidentStatusBadge.vue';
 import SeverityBadge from '../components/SeverityBadge.vue';
 import TimeStamp from '../components/TimeStamp.vue';
@@ -97,8 +97,10 @@ const number = (n: number): string => new Intl.NumberFormat(locale.value).format
   <section class="overview">
     <div class="page-head">
       <div>
-        <h1>{{ t('home.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('home.title') }}</h1>
+          <HelpLink :about="t('home.title')" page="concepts" />
+        </div>
       </div>
       <button class="button button-ghost" type="button" :disabled="busy" @click="load">{{ t('common.refresh') }}</button>
     </div>

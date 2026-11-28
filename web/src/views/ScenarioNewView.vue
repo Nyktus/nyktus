@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api/client';
@@ -34,7 +35,12 @@ async function create(body: OperationTypes['createScenario']['body']): Promise<v
 <template>
   <section class="narrow">
     <p><RouterLink :to="{ name: 'scenarios' }">{{ t('scenarios.back') }}</RouterLink></p>
-    <div class="page-head"><h1>{{ t('scenarios.create.title') }}</h1></div>
+    <div class="page-head">
+      <div class="with-help">
+        <h1>{{ t('scenarios.create.title') }}</h1>
+        <HelpLink :about="t('scenarios.create.title')" page="scenarioCreate" />
+      </div>
+    </div>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
     <ScenarioForm :busy="busy" :submit-label="t('scenarios.create.submit')" @create="create" />
   </section>

@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from './HelpLink.vue';
 import { computed, ref } from 'vue';
 import type { Honeypot, OperationTypes } from '../api/generated';
 import { t } from '../i18n';
@@ -89,7 +90,10 @@ function send(): void {
 <template>
   <form class="stack" @submit.prevent="send">
     <div class="field">
-      <label for="service">{{ t('field.type') }}</label>
+      <div class="with-help">
+        <label for="service">{{ t('field.type') }}</label>
+        <HelpLink :about="t('field.type')" page="honeypotServices" />
+      </div>
       <select id="service" v-model="service" :disabled="existing !== undefined" aria-describedby="service-hint">
         <option v-for="option in services" :key="option" :value="option">{{ t(`honeypotService.${option}`) }}</option>
       </select>
@@ -109,7 +113,10 @@ function send(): void {
     </div>
 
     <div class="field">
-      <label for="severity">{{ t('field.severity') }}</label>
+      <div class="with-help">
+        <label for="severity">{{ t('field.severity') }}</label>
+        <HelpLink :about="t('field.severity')" page="honeypotSeverity" />
+      </div>
       <select id="severity" v-model="severity">
         <option v-if="existing === undefined" value="">{{ t('severity.medium') }}</option>
         <option v-for="option in severities" :key="option" :value="option">{{ t(`severity.${option}`) }}</option>

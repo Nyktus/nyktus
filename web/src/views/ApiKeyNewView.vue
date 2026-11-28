@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, ref } from 'vue';
 import { api } from '../api/client';
 import { keyScopes, type KeyScope } from '../api/generated';
@@ -72,7 +73,12 @@ function refused(failure: Parameters<typeof errorText>[0]): void {
 <template>
   <section class="narrow">
     <p><RouterLink :to="{ name: 'api-keys' }">{{ t('apiKeys.back') }}</RouterLink></p>
-    <div class="page-head"><h1>{{ t('apiKeys.create.title') }}</h1></div>
+    <div class="page-head">
+      <div class="with-help">
+        <h1>{{ t('apiKeys.create.title') }}</h1>
+        <HelpLink :about="t('apiKeys.create.title')" page="apiKeys" />
+      </div>
+    </div>
 
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
@@ -97,7 +103,7 @@ function refused(failure: Parameters<typeof errorText>[0]): void {
       </div>
 
       <fieldset class="scopes">
-        <legend>{{ t('apiKeys.scopes') }}</legend>
+        <legend class="with-help">{{ t('apiKeys.scopes') }} <HelpLink :about="t('apiKeys.scopes')" page="scopes" /></legend>
         <p class="hint">{{ t('apiKeys.scopesHint') }}</p>
         <div v-for="(scope, index) in keyScopes" :key="scope" class="field">
           <label class="check" :for="`scope-${index}`">

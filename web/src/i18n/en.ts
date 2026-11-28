@@ -9,7 +9,7 @@ export const en = {
   'app.skipToContent': 'Skip to content',
   'app.loading': 'Loading \u2026',
 
-  'docs.link': 'More in the documentation',
+  'docs.help': 'Help in the documentation: {topic}',
   'docs.newTab': '(opens in a new tab)',
 
   'nav.label': 'Main navigation',

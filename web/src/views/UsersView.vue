@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted } from 'vue';
 import { api } from '../api/client';
 import type { User } from '../api/generated';
-import DocsHint from '../components/DocsHint.vue';
 import UserStatusBadge from '../components/UserStatusBadge.vue';
 import { t } from '../i18n';
 import { session } from '../session';
@@ -27,8 +27,10 @@ onMounted(list.reload);
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('users.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('users.title') }}</h1>
+          <HelpLink :about="t('users.title')" page="users" />
+        </div>
       </div>
       <RouterLink v-if="canWrite" class="button button-primary" :to="{ name: 'user-new' }">{{ t('users.new') }}</RouterLink>
     </div>
