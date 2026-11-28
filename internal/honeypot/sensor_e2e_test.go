@@ -216,7 +216,6 @@ func startEndToEnd(t *testing.T, service honeypot.Service, usualPort string, use
 	})
 	srv := httptest.NewUnstartedServer(h)
 	env := []string{}
-	environment := "development"
 	if useTLS {
 		srv.StartTLS()
 		certFile := filepath.Join(t.TempDir(), "ca.pem")
@@ -225,15 +224,15 @@ func startEndToEnd(t *testing.T, service honeypot.Service, usualPort string, use
 			t.Fatal(err)
 		}
 		env = append(env, "SSL_CERT_FILE="+certFile)
-		environment = "production"
 	} else {
 		srv.Start()
 	}
 	t.Cleanup(srv.Close)
 
-	// The entry is the one that the console shows, with a port that is free.
+	// The file is the one that the console shows, with a port that is free:
+	// the address of the trigger decides the environment.
 	port := freePort(t)
-	entry := created.SensorConfig()
+	file := created.SensorConfig(srv.URL)
 	listen := fmt.Sprintf("listen: \"127.0.0.1:%d\"", port)
 	usual := fmt.Sprintf("listen: %q", usualPort)
 	extraPort := 0
@@ -244,11 +243,10 @@ func startEndToEnd(t *testing.T, service honeypot.Service, usualPort string, use
 		listen = fmt.Sprintf("listen:\n    - \"127.0.0.1:%d\"\n    - \"127.0.0.1:%d\"", port, extraPort)
 		usual = "listen:\n    - \"\""
 	}
-	if !strings.Contains(entry, usual) {
-		t.Fatalf("entry = %q, want the usual port %s", entry, usualPort)
+	if !strings.Contains(file, usual) {
+		t.Fatalf("file = %q, want the usual port %s", file, usualPort)
 	}
-	entry = strings.Replace(entry, usual, listen, 1)
-	data := fmt.Sprintf("environment: %s\ntrigger_url: %s\nhoneypots:\n%s", environment, srv.URL, entry)
+	data := strings.Replace(file, usual, listen, 1)
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "sensor.yaml")
 	if err := os.WriteFile(configPath, []byte(data), 0o600); err != nil {

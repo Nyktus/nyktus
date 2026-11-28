@@ -4,12 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import { saveFile } from '../download';
 import { t } from '../i18n';
 import CopyButton from './CopyButton.vue';
 import HelpLink from './HelpLink.vue';
 
-defineProps<{ config: string }>();
+const props = defineProps<{ config: string }>();
 defineEmits<{ done: [] }>();
+
+// The file is saved under the name that the sensor and its container look for.
+function download(): void {
+  saveFile(new Blob([props.config], { type: 'application/yaml' }), 'sensor.yaml');
+}
 </script>
 
 <template>
@@ -23,7 +29,10 @@ defineEmits<{ done: [] }>();
       <div>
         <p class="label">{{ t('secret.config') }}</p>
         <pre class="mono value config">{{ config }}</pre>
-        <CopyButton :value="config" />
+        <div class="actions-row">
+          <CopyButton :value="config" />
+          <button class="button button-ghost small" type="button" @click="download">{{ t('secret.download') }}</button>
+        </div>
       </div>
       <div class="actions-row">
         <button class="button button-primary" type="button" @click="$emit('done')">{{ t('secret.done') }}</button>

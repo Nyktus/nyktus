@@ -6,6 +6,7 @@ package honeypot
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // sensorPorts are the ports under which the services are usually found. The
@@ -22,7 +23,40 @@ var sensorPorts = map[Service]string{
 	ServiceSMTP: ":587",
 }
 
-// SensorConfig returns the entry of this honeypot for the configuration file
+// SensorConfig returns a configuration file of the sensor that runs this
+// honeypot: the address of the trigger, the environment, the level of the
+// log and the entry of the honeypot. triggerURL is the public address of the
+// trigger, with scheme, host and port only, as the console knows it. It holds
+// the secret, so it is shown only to those who may read the secret.
+//
+// A file with the address as http is one for development, which the sensor
+// refuses otherwise, because the secret would travel in the clear. The level
+// of the log is the default, written out so that the operator finds it: it
+// logs for each honeypot how many connections arrived and how many sessions
+// reached the trigger.
+func (c Created) SensorConfig(triggerURL string) string {
+	environment := `# The environment: "production" requires https for trigger_url.
+environment: "production"
+`
+	if strings.HasPrefix(triggerURL, "http://") {
+		environment = `# The environment: "development" allows http for trigger_url, which sends
+# the secret in the clear. Use https and "production" outside development.
+environment: "development"
+`
+	}
+	return `# Only the user of the sensor may read this file, because it holds the
+# secret: chmod 600. The sensor refuses it otherwise.
+# The public address of the trigger, to which the sensor reports.
+trigger_url: ` + strconv.Quote(triggerURL+"/") + `
+` + environment + `# The level of the log: "info" writes once a minute, for each honeypot, how
+# many connections it accepted and how many sessions reached the trigger.
+log_level: "info"
+# One entry for each honeypot that this sensor runs, each with its own secret.
+honeypots:
+` + c.SensorEntry()
+}
+
+// SensorEntry returns the entry of this honeypot for the configuration file
 // of the sensor: a list item of "honeypots". It holds the secret, so it is
 // shown only to those who may read the secret.
 //
@@ -31,7 +65,7 @@ var sensorPorts = map[Service]string{
 // which are inventory and have no place on the host of a sensor. The file of
 // the sensor decodes it with the types of its own, and a test reads the same
 // entry with the decoder of the sensor.
-func (c Created) SensorConfig() string {
+func (c Created) SensorEntry() string {
 	return fmt.Sprintf(`- id: %s
   service: %s
 %s%s  secret: %s

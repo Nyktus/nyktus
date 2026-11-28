@@ -240,8 +240,9 @@ export const de: Record<MessageKey, string> = {
   'honeypotStatus.offline': 'Offline',
 
   'secret.title': 'Konfiguration des Honeypots',
-  'secret.warning': 'Kopiere die Konfiguration und passe sie an. Die Konfiguration lässt sich erneut anzeigen.',
-  'secret.config': 'Eintrag für die Konfigurationsdatei des Sensors',
+  'secret.warning': 'Kopiere die Konfiguration oder lade sie herunter und passe sie an. Die Konfiguration lässt sich erneut anzeigen.',
+  'secret.config': 'Konfigurationsdatei des Sensors',
+  'secret.download': 'sensor.yaml herunterladen',
   'secret.done': 'Fertig',
   'secret.show': 'Konfiguration anzeigen',
   'secret.replace': 'Secret ersetzen',

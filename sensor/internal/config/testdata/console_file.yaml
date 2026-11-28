@@ -1,0 +1,16 @@
+# Only the user of the sensor may read this file, because it holds the
+# secret: chmod 600. The sensor refuses it otherwise.
+# The public address of the trigger, to which the sensor reports.
+trigger_url: "https://trigger.example.com/"
+# The environment: "production" requires https for trigger_url.
+environment: "production"
+# The level of the log: "info" writes once a minute, for each honeypot, how
+# many connections it accepted and how many sessions reached the trigger.
+log_level: "info"
+# One entry for each honeypot that this sensor runs, each with its own secret.
+honeypots:
+- id: "7d2a51c4-3b8e-4f0a-9c6d-1e2f3a4b5c6d"
+  service: "telnet"
+  # Address and port to listen on. Ports below 1024 need CAP_NET_BIND_SERVICE.
+  listen: ":23"
+  secret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

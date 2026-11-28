@@ -184,11 +184,31 @@ describe('the secret of a new honeypot', () => {
     expect(wrapper.get('[role=region] a.help-link').attributes('href')).toBe('https://docs.nyktus.org/guides/honeypots#set-it-up');
   });
 
-  test('is shown after the creation, with the entry for the configuration of the sensor', async () => {
+  test('is shown after the creation, with the configuration file of the sensor', async () => {
     const { wrapper } = await make();
     expect(wrapper.get('[role=region]').text()).toContain(honeypotSecret);
     expect(wrapper.get('pre').text()).toBe(honeypotConfig.trimEnd());
-    expect(wrapper.text()).toContain('Copy the config and adjust it to your needs. The config can be shown again.');
+    expect(wrapper.text()).toContain('Copy or download the config and adjust it to your needs. The config can be shown again.');
+  });
+
+  test('is saved as sensor.yaml as the server wrote it, and never opened', async () => {
+    const blobs: Blob[] = [];
+    const create = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return 'blob:test';
+    });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    const { wrapper } = await make();
+    await wrapper.findAll('[role=region] button').find((b) => b.text() === 'Download sensor.yaml')!.trigger('click');
+    expect(click).toHaveBeenCalledOnce();
+    expect(await blobs[0]!.text()).toBe(honeypotConfig);
+    expect(blobs[0]!.type).toBe('application/yaml');
+    expect(names).toEqual(['sensor.yaml']);
+    click.mockRestore();
   });
 
   test('is gone once the user says that they copied it, and the page of the honeypot opens', async () => {
@@ -283,7 +303,7 @@ describe('a honeypot', () => {
       }
     });
 
-    test('shows the secret and the entry for the sensor, as the server holds them', async () => {
+    test('shows the secret and the configuration file of the sensor, as the server holds them', async () => {
       const s = one(honeypot(), { [`GET ${detail}/secret`]: shown });
       const { wrapper } = await boot(s, path);
       await showButton(wrapper)!.trigger('click');
@@ -291,6 +311,7 @@ describe('a honeypot', () => {
       expect(s.requests.filter((r) => r.url === `${detail}/secret`).map((r) => r.method)).toEqual(['GET']);
       expect(wrapper.get('[role=region]').text()).toContain(honeypotSecret);
       expect(wrapper.get('pre').text()).toBe(honeypotConfig.trimEnd());
+      expect(wrapper.findAll('[role=region] button').some((b) => b.text() === 'Download sensor.yaml')).toBe(true);
       expect(wrapper.get('.badges').text()).toContain('Online');
       expect(showButton(wrapper)).toBeUndefined();
     });

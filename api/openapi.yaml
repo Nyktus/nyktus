@@ -2103,7 +2103,7 @@ paths:
       description: |
         Creates a honeypot with a new secret of 256 random bits, which the
         sensor presents to the trigger. The response shows the secret together
-        with the entry for the configuration file of the sensor
+        with a configuration file of the sensor for the honeypot
         (`sensor_config`). The server keeps a hash of the secret, by which the
         trigger finds the honeypot, and the secret sealed, so that
         `GET /api/v1/honeypots/{id}/secret` shows it again. To replace a lost
@@ -2275,7 +2275,7 @@ paths:
       summary: Show the secret of a honeypot again
       description: |
         Returns the secret that the sensor of the honeypot presents, with the
-        entry for its configuration file (`sensor_config`). It stands in plain
+        configuration file of its sensor (`sensor_config`). It stands in plain
         text in that file anyway, so those who may change honeypots can read it
         again. The server keeps it sealed with AES-256-GCM; the trigger finds a
         honeypot by a hash of it and cannot read it.
@@ -2320,7 +2320,7 @@ paths:
         Gives a honeypot a new secret of 256 random bits. The old secret stops
         working at once, so a sensor that still uses it is shut out until it
         is configured with the new one. The response shows the new secret
-        together with the entry for the configuration file of the sensor
+        together with a configuration file of the sensor for the honeypot
         (`sensor_config`); `GET /api/v1/honeypots/{id}/secret` shows it again.
 
         The honeypot forgets what its sensor last reported: its `status` is
@@ -4615,17 +4615,23 @@ components:
         sensor_config:
           type: string
           description: |
-            The entry of this honeypot for the configuration file of the
-            sensor: a list item for `honeypots:`, in YAML, with the identifier,
-            the service, the usual port of the service as the address to listen
-            on, and the secret. For `ssh` it also names the file of the host
-            key, which the operator creates. For `mcp` and `smtp` it holds what
-            the server presents, with empty values, and for `smtp` the files of
-            the certificate, which the operator provides; the sensor does not
-            start before they are filled in. For `tcp`, which has no usual port,
-            the address is empty and the sensor does not start before the
-            operator has named the ports. It holds the secret. Name and notes
-            are not part of it.
+            A configuration file of the sensor for this honeypot, in YAML: the
+            address of the trigger as the console knows it (`trigger_url`), the
+            environment (`development` if that address uses `http`, which the
+            sensor refuses otherwise, and `production` else), the default level
+            of the log (`info`, which logs once a minute for each honeypot how
+            many connections it accepted and how many sessions reached the
+            trigger) and, under `honeypots:`, the entry of this honeypot. The
+            entry holds the identifier, the service, the usual port of the
+            service as the address to listen on, and the secret; to run several
+            honeypots on one sensor, copy their entries into one file. For `ssh`
+            the entry also names the file of the host key, which the operator
+            creates. For `mcp` and `smtp` it holds what the server presents,
+            with empty values, and for `smtp` the files of the certificate,
+            which the operator provides; the sensor does not start before they
+            are filled in. For `tcp`, which has no usual port, the address is
+            empty and the sensor does not start before the operator has named
+            the ports. It holds the secret. Name and notes are not part of it.
 
     HoneypotSecret:
       type: object
@@ -4689,17 +4695,23 @@ components:
         sensor_config:
           type: string
           description: |
-            The entry of this honeypot for the configuration file of the
-            sensor: a list item for `honeypots:`, in YAML, with the identifier,
-            the service, the usual port of the service as the address to listen
-            on, and the secret. For `ssh` it also names the file of the host
-            key, which the operator creates. For `mcp` and `smtp` it holds what
-            the server presents, with empty values, and for `smtp` the files of
-            the certificate, which the operator provides; the sensor does not
-            start before they are filled in. For `tcp`, which has no usual port,
-            the address is empty and the sensor does not start before the
-            operator has named the ports. It holds the secret. Name and notes
-            are not part of it.
+            A configuration file of the sensor for this honeypot, in YAML: the
+            address of the trigger as the console knows it (`trigger_url`), the
+            environment (`development` if that address uses `http`, which the
+            sensor refuses otherwise, and `production` else), the default level
+            of the log (`info`, which logs once a minute for each honeypot how
+            many connections it accepted and how many sessions reached the
+            trigger) and, under `honeypots:`, the entry of this honeypot. The
+            entry holds the identifier, the service, the usual port of the
+            service as the address to listen on, and the secret; to run several
+            honeypots on one sensor, copy their entries into one file. For `ssh`
+            the entry also names the file of the host key, which the operator
+            creates. For `mcp` and `smtp` it holds what the server presents,
+            with empty values, and for `smtp` the files of the certificate,
+            which the operator provides; the sensor does not start before they
+            are filled in. For `tcp`, which has no usual port, the address is
+            empty and the sensor does not start before the operator has named
+            the ports. It holds the secret. Name and notes are not part of it.
 
     HoneypotPage:
       type: object

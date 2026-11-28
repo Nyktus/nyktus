@@ -47,6 +47,9 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// triggerURL is the address of the trigger that the console knows.
+const triggerURL = "https://t.example.net"
+
 type fixture struct {
 	h         *Handler
 	owner     *pgxpool.Pool
@@ -68,7 +71,7 @@ RETURNING id`).Scan(&id)
 	}
 	log := &syncBuffer{}
 	return fixture{
-		h:         NewHandler(slog.New(slog.NewJSONHandler(log, nil)), schematest.Open(t, consoleURL), secretboxtest.Keyring(t)),
+		h:         NewHandler(slog.New(slog.NewJSONHandler(log, nil)), schematest.Open(t, consoleURL), triggerURL, secretboxtest.Keyring(t)),
 		owner:     owner,
 		log:       log,
 		principal: access.Principal{UserID: id, Role: user.RoleUser, Method: audit.AuthSession, SessionID: "s1"},
@@ -169,8 +172,9 @@ func TestCreate_ReturnsTheHoneypotWithItsSecret(t *testing.T) {
 	wantEntry := "- id: \"" + got.ID + "\"\n  service: \"ssh\"\n  # Address and port to listen on. Ports below 1024 need CAP_NET_BIND_SERVICE.\n  listen: \":22\"\n" +
 		"  # The private key of the server. Create it once, without a passphrase, with\n  # ssh-keygen -t ed25519 -N '' -f and the path below, and keep it: a host key\n  # that changes would identify the honeypot, and one that two honeypots share\n  # would tie them together. The path is relative to this file.\n  host_key_file: \"ssh_host_key_" + got.ID + "\"\n" +
 		"  secret: \"" + got.Secret + "\"\n"
-	if got.SensorConfig != wantEntry {
-		t.Errorf("sensor_config = %q, want %q", got.SensorConfig, wantEntry)
+	wantFile := "# Only the user of the sensor may read this file, because it holds the\n# secret: chmod 600. The sensor refuses it otherwise.\n# The public address of the trigger, to which the sensor reports.\ntrigger_url: \"" + triggerURL + "/\"\n"
+	if !strings.HasPrefix(got.SensorConfig, wantFile) || !strings.HasSuffix(got.SensorConfig, "\nhoneypots:\n"+wantEntry) {
+		t.Errorf("sensor_config = %q, want a file with the address of the trigger and the entry %q", got.SensorConfig, wantEntry)
 	}
 	if strings.Contains(got.SensorConfig, "Jump host") || strings.Contains(got.SensorConfig, "VLAN 20") {
 		t.Errorf("sensor_config = %q, holds the name or the notes", got.SensorConfig)
@@ -664,5 +668,32 @@ func TestReadSecret_DoesNotSendASecretThatDoesNotOpen(t *testing.T) {
 	var n int
 	if err := f.owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_entries WHERE action = 'honeypot.secret_read'`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("audit entries of reads = %d, %v; want none for a read that sent nothing", n, err)
+	}
+}
+
+// The handler is wired at startup and refuses to be built without what every
+// response needs, among them the address of the trigger that the
+// configuration file of the sensor names.
+func TestNewHandler_PanicsWithoutWhatItNeeds(t *testing.T) {
+	t.Parallel()
+	_, consoleURL := schematest.Console(t)
+	db := schematest.Open(t, consoleURL)
+	logger := slog.New(slog.DiscardHandler)
+	keys := secretboxtest.Keyring(t)
+
+	for name, build := range map[string]func(){
+		"logger":             func() { NewHandler(nil, db, triggerURL, keys) },
+		"database":           func() { NewHandler(logger, nil, triggerURL, keys) },
+		"address of trigger": func() { NewHandler(logger, db, "", keys) },
+		"keys":               func() { NewHandler(logger, db, triggerURL, nil) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("NewHandler without the %s did not panic", name)
+				}
+			}()
+			build()
+		}()
 	}
 }

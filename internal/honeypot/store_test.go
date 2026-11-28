@@ -1090,7 +1090,7 @@ func TestStore_Secret_ShowsTheSecretAgain(t *testing.T) {
 
 	c := create(t, d, honeypot.Spec{Service: honeypot.ServiceSSH, Name: "a", Enabled: true})
 	got, err := s.Secret(t.Context(), c.ID)
-	if err != nil || got.Secret != c.Secret || got.ID != c.ID || got.SensorConfig() != c.SensorConfig() {
+	if err != nil || got.Secret != c.Secret || got.ID != c.ID || got.SensorEntry() != c.SensorEntry() {
 		t.Fatalf("Secret() = %+v, %v; want the secret and the entry of the creation", got.Honeypot, err)
 	}
 

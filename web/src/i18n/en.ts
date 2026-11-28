@@ -239,8 +239,9 @@ export const en = {
   'honeypotStatus.offline': 'Offline',
 
   'secret.title': 'Config of the honeypot',
-  'secret.warning': 'Copy the config and adjust it to your needs. The config can be shown again.',
-  'secret.config': 'Entry for the configuration file of the sensor',
+  'secret.warning': 'Copy or download the config and adjust it to your needs. The config can be shown again.',
+  'secret.config': 'Configuration file of the sensor',
+  'secret.download': 'Download sensor.yaml',
   'secret.done': 'Done',
   'secret.show': 'Show config',
   'secret.replace': 'Replace secret',
