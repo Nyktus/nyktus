@@ -5,11 +5,11 @@ The binaries of Nyktus contain the software below. Each license applies to the s
 ---
 
 - Go standard library
-- golang.org/x/crypto v0.58.0
-- golang.org/x/net v0.62.0
+- golang.org/x/crypto v0.59.0
+- golang.org/x/net v0.63.0
 - golang.org/x/oauth2 v0.38.0
 - golang.org/x/sync v0.25.0
-- golang.org/x/sys v0.49.0
+- golang.org/x/sys v0.50.0
 - golang.org/x/text v0.44.0
 - golang.org/x/time v0.16.0
 
@@ -527,7 +527,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-- github.com/jackc/pgx/v5 v5.12.0
+- github.com/jackc/pgx/v5 v5.13.0
 
 ```text
 Copyright (c) 2013-2021 Jack Christensen
