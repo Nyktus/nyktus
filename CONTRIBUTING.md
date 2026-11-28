@@ -47,7 +47,7 @@ make dev-reset  # stop, delete the data
 |---|---|
 | Console and worker | <http://localhost:8080> |
 | Trigger | <http://localhost:8081> |
-| DNS role, zone `d.nyktus.test` | `localhost:8053` over UDP and TCP |
+| DNS role, zone `d.dev.nyktus.org` | `localhost:8053` over UDP and TCP |
 | PostgreSQL | `localhost:55433`, logins `nyktus_owner` and `nyktus_*_login`, password `dev` |
 
 Everything listens on the loopback address only, and the passwords are public: the environment is for development data. `make dev-up` creates the encryption key once in `deploy/dev/.env`, which Git ignores. If you lose the setup URL, run `docker compose --file deploy/dev/compose.yaml logs console`, or restart the console with `docker compose --file deploy/dev/compose.yaml restart console`.

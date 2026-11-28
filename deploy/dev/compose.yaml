@@ -10,6 +10,10 @@
 #   trigger             http://localhost:8081
 #   DNS                 localhost:8053 (UDP and TCP)
 #   PostgreSQL          localhost:55433
+#
+# The zone of the DNS role and its name server lie under dev.nyktus.org, which
+# the project owns and never delegates: a name of a development honeytoken that
+# ends up in a real resolver reaches nobody else's name server.
 
 name: nyktus-dev
 
@@ -63,7 +67,7 @@ services:
       NYKTUS_CONSOLE_DATABASE_URL: postgres://nyktus_console_login:dev@db/nyktus?sslmode=disable
       NYKTUS_WORKER_DATABASE_URL: postgres://nyktus_worker_login:dev@db/nyktus?sslmode=disable
       NYKTUS_TRIGGER_URL: http://localhost:8081
-      NYKTUS_DNS_ZONES: d.nyktus.test
+      NYKTUS_DNS_ZONES: d.dev.nyktus.org
     ports:
       - 127.0.0.1:8080:8080
     depends_on:
@@ -91,8 +95,8 @@ services:
       <<: *environment
       NYKTUS_DNS_ADDR: 0.0.0.0:8053
       NYKTUS_DNS_DATABASE_URL: postgres://nyktus_dns_login:dev@db/nyktus?sslmode=disable
-      NYKTUS_DNS_ZONES: d.nyktus.test
-      NYKTUS_DNS_NAMESERVERS: ns1.nyktus.example
+      NYKTUS_DNS_ZONES: d.dev.nyktus.org
+      NYKTUS_DNS_NAMESERVERS: ns1.dev.nyktus.org
       NYKTUS_DNS_ANSWER_IPV4: 127.0.0.1
     ports:
       - 127.0.0.1:8053:8053/udp
