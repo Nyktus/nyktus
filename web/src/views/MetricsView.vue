@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted, ref } from 'vue';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import { errorText } from '../api/messages';
-import DocsHint from '../components/DocsHint.vue';
 import TimeStamp from '../components/TimeStamp.vue';
 import { t } from '../i18n';
 import { parseMetrics, type Family } from '../metrics';
@@ -48,8 +48,10 @@ onMounted(load);
   <section>
     <div class="page-head">
       <div>
-        <h1>{{ t('metrics.title') }}</h1>
-        <DocsHint />
+        <div class="with-help">
+          <h1>{{ t('metrics.title') }}</h1>
+          <HelpLink :about="t('metrics.title')" page="metrics" />
+        </div>
       </div>
       <button class="button button-ghost" type="button" :disabled="loading" @click="load">{{ t('common.refresh') }}</button>
     </div>

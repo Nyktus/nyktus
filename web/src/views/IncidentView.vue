@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api/client';
@@ -214,7 +215,10 @@ onMounted(load);
       </div>
 
       <div v-if="canWrite" class="section panel narrow">
-        <h2>{{ t('incident.triage') }}</h2>
+        <div class="with-help">
+          <h2>{{ t('incident.triage') }}</h2>
+          <HelpLink :about="t('incident.triage')" page="triage" />
+        </div>
         <p v-if="saved" class="notice notice-ok" role="status">{{ t('common.saved') }}</p>
         <form class="stack" @submit.prevent="save">
           <div class="field">

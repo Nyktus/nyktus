@@ -201,6 +201,25 @@ a:hover {
   margin-bottom: 1.25rem;
 }
 
+/* A title or a label with the sign of the help next to it. */
+.with-help {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.help-link {
+  display: inline-flex;
+  flex: none;
+  border-radius: 50%;
+  color: var(--slate);
+}
+
+.help-link:hover,
+.help-link:focus-visible {
+  color: var(--forest);
+}
+
 .page-head .lede {
   margin-top: 0.4rem;
   color: var(--slate);

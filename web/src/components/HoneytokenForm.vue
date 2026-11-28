@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from './HelpLink.vue';
 import { computed, ref } from 'vue';
 import type { Honeytoken, OperationTypes } from '../api/generated';
 import { t } from '../i18n';
@@ -98,7 +99,10 @@ function send(): void {
 <template>
   <form class="stack" @submit.prevent="send">
     <div class="field">
-      <label for="type">{{ t('field.type') }}</label>
+      <div class="with-help">
+        <label for="type">{{ t('field.type') }}</label>
+        <HelpLink :about="t('field.type')" :page="type === 'dns' ? 'dnsHoneytokens' : 'honeytokenTypes'" />
+      </div>
       <select id="type" v-model="type" :disabled="existing !== undefined" aria-describedby="type-hint">
         <option v-for="option in types" :key="option" :value="option">{{ t(`honeytokenType.${option}`) }}</option>
       </select>
@@ -118,7 +122,10 @@ function send(): void {
     </div>
 
     <div v-if="showRedirect" class="field">
-      <label for="redirect">{{ t('honeytokens.redirect') }}</label>
+      <div class="with-help">
+        <label for="redirect">{{ t('honeytokens.redirect') }}</label>
+        <HelpLink :about="t('honeytokens.redirect')" page="honeytokenAnswer" />
+      </div>
       <input
         id="redirect"
         v-model="redirect"
@@ -132,7 +139,10 @@ function send(): void {
     </div>
 
     <div class="field">
-      <label for="severity">{{ t('field.severity') }}</label>
+      <div class="with-help">
+        <label for="severity">{{ t('field.severity') }}</label>
+        <HelpLink :about="t('field.severity')" page="honeytokenSeverity" />
+      </div>
       <select id="severity" v-model="severity">
         <option v-if="existing === undefined" value="">{{ t('severity.default') }}</option>
         <option v-for="option in severities" :key="option" :value="option">{{ t(`severity.${option}`) }}</option>

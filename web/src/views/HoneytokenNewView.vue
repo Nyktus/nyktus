@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
@@ -44,7 +45,12 @@ async function create(body: Parameters<typeof api.call<'createHoneytoken'>>[1]['
 <template>
   <section class="narrow">
     <p><RouterLink :to="{ name: 'honeytokens' }">{{ t('honeytokens.back') }}</RouterLink></p>
-    <div class="page-head"><h1>{{ t('honeytokens.create.title') }}</h1></div>
+    <div class="page-head">
+      <div class="with-help">
+        <h1>{{ t('honeytokens.create.title') }}</h1>
+        <HelpLink :about="t('honeytokens.create.title')" page="honeytokenCreate" />
+      </div>
+    </div>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
     <HoneytokenForm :key="route.fullPath" :scenario="scenario" :prefill="prefill" :busy="busy" :submit-label="t('honeytokens.create.submit')" @create="create" />
   </section>

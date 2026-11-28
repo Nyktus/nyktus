@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
@@ -134,7 +135,10 @@ watch(locale, load);
       </div>
 
       <div v-if="canApply" class="section panel narrow">
-        <h2>{{ t('catalog.apply.title') }}</h2>
+        <div class="with-help">
+          <h2>{{ t('catalog.apply.title') }}</h2>
+          <HelpLink :about="t('catalog.apply.title')" page="applyDeception" />
+        </div>
         <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
         <form class="stack" novalidate @submit.prevent="apply">
           <div class="field">

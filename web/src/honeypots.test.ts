@@ -174,6 +174,16 @@ describe('the secret of a new honeypot', () => {
     expect(s.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
   });
 
+  test('has help next to the service and the severity, and on how to set up the sensor', async () => {
+    const helpOf = (wrapper: Awaited<ReturnType<typeof make>>['wrapper'], id: string) =>
+      wrapper.get(`#${id}`).element.parentElement!.querySelector<HTMLAnchorElement>('a.help-link')?.getAttribute('href');
+    const app = await boot(server('admin', {}), '/honeypots/new');
+    expect(helpOf(app.wrapper, 'service')).toBe('https://docs.nyktus.org/guides/honeypots#choose-a-service');
+    expect(helpOf(app.wrapper, 'severity')).toBe('https://docs.nyktus.org/guides/honeypots#severity');
+    const { wrapper } = await make();
+    expect(wrapper.get('[role=region] a.help-link').attributes('href')).toBe('https://docs.nyktus.org/guides/honeypots#set-it-up');
+  });
+
   test('is shown after the creation, with the entry for the configuration of the sensor', async () => {
     const { wrapper } = await make();
     expect(wrapper.get('[role=region]').text()).toContain(honeypotSecret);

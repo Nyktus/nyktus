@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script setup lang="ts">
+import HelpLink from '../components/HelpLink.vue';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api/client';
@@ -55,7 +56,12 @@ async function create(): Promise<void> {
 <template>
   <section class="narrow">
     <p><RouterLink :to="{ name: 'users' }">{{ t('users.back') }}</RouterLink></p>
-    <div class="page-head"><h1>{{ t('users.create.title') }}</h1></div>
+    <div class="page-head">
+      <div class="with-help">
+        <h1>{{ t('users.create.title') }}</h1>
+        <HelpLink :about="t('users.create.title')" page="users" />
+      </div>
+    </div>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
     <LinkReveal v-if="once" kind="activation" :url="once.url" :expires-at="once.expires_at" @done="finish" />
@@ -71,7 +77,10 @@ async function create(): Promise<void> {
         <input id="display-name" v-model="displayName" type="text" required maxlength="100" autocomplete="off" />
       </div>
       <div class="field">
-        <label for="role">{{ t('users.role') }}</label>
+        <div class="with-help">
+          <label for="role">{{ t('users.role') }}</label>
+          <HelpLink :about="t('users.role')" page="roles" />
+        </div>
         <select id="role" v-model="role" aria-describedby="role-hint">
           <option v-for="option in roles" :key="option" :value="option">{{ t(`role.${option}`) }}</option>
         </select>

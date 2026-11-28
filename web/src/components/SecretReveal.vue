@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script setup lang="ts">
 import { t } from '../i18n';
 import CopyButton from './CopyButton.vue';
+import HelpLink from './HelpLink.vue';
 
 defineProps<{ config: string }>();
 defineEmits<{ done: [] }>();
@@ -13,7 +14,10 @@ defineEmits<{ done: [] }>();
 
 <template>
   <div class="section panel reveal" role="region" :aria-label="t('secret.title')">
-    <h2>{{ t('secret.title') }}</h2>
+    <div class="with-help">
+      <h2>{{ t('secret.title') }}</h2>
+      <HelpLink :about="t('secret.title')" page="sensorSetup" />
+    </div>
     <p class="notice" role="status">{{ t('secret.warning') }}</p>
     <div class="stack">
       <div>
