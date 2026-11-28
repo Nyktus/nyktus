@@ -5,7 +5,7 @@ The binaries of Nyktus contain the software below. Each license applies to the s
 ---
 
 - Go standard library
-- golang.org/x/crypto v0.58.0
+- golang.org/x/crypto v0.59.0
 
 ```text
 Copyright 2009 The Go Authors.
