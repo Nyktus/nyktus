@@ -46,18 +46,20 @@ const (
 
 // Handler serves the honeypots.
 type Handler struct {
-	logger *slog.Logger
-	db     honeypot.DB
-	keys   *secretbox.Keyring
+	logger     *slog.Logger
+	db         honeypot.DB
+	triggerURL string
+	keys       *secretbox.Keyring
 }
 
-// NewHandler returns the handlers of the honeypots. The keys seal and open
-// the secrets of the honeypots.
-func NewHandler(logger *slog.Logger, d honeypot.DB, keys *secretbox.Keyring) *Handler {
-	if logger == nil || d == nil || keys == nil {
-		panic("honeypotapi: handler needs a logger, a database and encryption keys")
+// NewHandler returns the handlers of the honeypots. triggerURL is the public
+// address of the trigger, with scheme, host and port only, to which sensors
+// report; the keys seal and open the secrets of the honeypots.
+func NewHandler(logger *slog.Logger, d honeypot.DB, triggerURL string, keys *secretbox.Keyring) *Handler {
+	if logger == nil || d == nil || triggerURL == "" || keys == nil {
+		panic("honeypotapi: handler needs a logger, a database, the address of the trigger and encryption keys")
 	}
-	return &Handler{logger: logger, db: d, keys: keys}
+	return &Handler{logger: logger, db: d, triggerURL: triggerURL, keys: keys}
 }
 
 // Response is the representation of a honeypot. It never holds the secret.
@@ -105,8 +107,8 @@ func NewResponse(h honeypot.Honeypot) Response {
 type createdResponse struct {
 	Response
 	Secret string `json:"secret"`
-	// SensorConfig is the entry of the honeypot for the configuration file of
-	// the sensor. It holds the secret and is shown with it.
+	// SensorConfig is a configuration file of the sensor with the entry of the
+	// honeypot. It holds the secret and is shown with it.
 	SensorConfig string `json:"sensor_config"`
 }
 
@@ -117,8 +119,8 @@ func (r createdResponse) LogValue() slog.Value {
 
 // writeCreated writes c with its secret. httpx.WriteJSON sends it with
 // Cache-Control: no-store, so that no cache on the way keeps the secret.
-func writeCreated(w http.ResponseWriter, status int, c honeypot.Created) {
-	httpx.WriteJSON(w, status, createdResponse{Response: NewResponse(c.Honeypot), Secret: string(c.Secret), SensorConfig: c.SensorConfig()})
+func (h *Handler) writeCreated(w http.ResponseWriter, status int, c honeypot.Created) {
+	httpx.WriteJSON(w, status, createdResponse{Response: NewResponse(c.Honeypot), Secret: string(c.Secret), SensorConfig: c.SensorConfig(h.triggerURL)})
 }
 
 type listResponse struct {
@@ -230,7 +232,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logger.InfoContext(r.Context(), "honeypot: created", slog.Any("honeypot", c.Honeypot))
-	writeCreated(w, http.StatusCreated, c)
+	h.writeCreated(w, http.StatusCreated, c)
 }
 
 // updateRequest lists every field that a change may contain. The service is
@@ -287,7 +289,7 @@ func (h *Handler) ReplaceSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logger.InfoContext(r.Context(), "honeypot: replaced secret", slog.Any("honeypot", c.Honeypot))
-	writeCreated(w, http.StatusOK, c)
+	h.writeCreated(w, http.StatusOK, c)
 }
 
 // ReadSecret handles GET /api/v1/honeypots/{id}/secret. The secret is
@@ -306,7 +308,7 @@ func (h *Handler) ReadSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logger.InfoContext(r.Context(), "honeypot: read secret", slog.Any("honeypot", c.Honeypot))
-	writeCreated(w, http.StatusOK, c)
+	h.writeCreated(w, http.StatusOK, c)
 }
 
 // Delete handles DELETE /api/v1/honeypots/{id}.

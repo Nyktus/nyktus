@@ -592,6 +592,34 @@ func TestParse_ConsoleEntry_IsReadBySensor(t *testing.T) {
 	}
 }
 
+// The file that the console shows is read as it is, and so is the one of a
+// console in development, whose trigger speaks http.
+func TestParse_ConsoleFile_IsReadBySensor(t *testing.T) {
+	t.Parallel()
+
+	file, err := os.ReadFile("testdata/console_file.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Parse(file)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	if cfg.TriggerURL != "https://trigger.example.com/" || cfg.Environment != config.Production || cfg.LogLevel != "info" ||
+		len(cfg.Honeypots) != 1 || cfg.Honeypots[0].Service != config.Telnet {
+		t.Errorf("config = %+v, want what the console wrote", cfg)
+	}
+
+	development := strings.NewReplacer(`"https://trigger.example.com/"`, `"http://localhost:8081/"`, `environment: "production"`, `environment: "development"`).Replace(string(file))
+	cfg, err = config.Parse([]byte(development))
+	if err != nil {
+		t.Fatalf("Parse() of the file for development = %v", err)
+	}
+	if cfg.TriggerURL != "http://localhost:8081/" || cfg.Environment != config.Development {
+		t.Errorf("config = %+v, want the trigger over http in development", cfg)
+	}
+}
+
 // The entry that the console shows for the other services has the form of the
 // one for Telnet, with the service and the usual port of its own.
 func TestParse_ConsoleEntry_OfPostgresAndLDAP_IsReadBySensor(t *testing.T) {

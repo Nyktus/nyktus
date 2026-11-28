@@ -110,7 +110,7 @@ export function honeytoken(overrides: Partial<Honeytoken> = {}): Honeytoken {
 export const honeypotId = 'beefbeef-1111-4222-8333-944444444444';
 // Plainly made up, so that a scan for secrets does not take it for one.
 export const honeypotSecret = `test-secret-${'x'.repeat(31)}`;
-export const honeypotConfig = `- id: ${honeypotId}\n  service: ssh\n  listen: ":22"\n  secret: ${honeypotSecret}\n`;
+export const honeypotConfig = `trigger_url: "https://t.example.net/"\nenvironment: "production"\nlog_level: "info"\nhoneypots:\n- id: ${honeypotId}\n  service: ssh\n  listen: ":22"\n  secret: ${honeypotSecret}\n`;
 
 export function honeypot(overrides: Partial<Honeypot> = {}): Honeypot {
   return {
