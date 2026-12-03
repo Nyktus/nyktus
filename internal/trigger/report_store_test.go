@@ -294,7 +294,7 @@ func TestStore_DoesNotRecordAnEventTypeThatDoesNotFitTheContent(t *testing.T) {
 		t.Helper()
 		var outcome string
 		err := f.owner.QueryRow(t.Context(), `
-SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', 0, '192.0.2.1', 389, $2, NULL, NULL, NULL, $3, $4, $5::jsonb, '[]'::jsonb)`,
+SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', NULL, 0, '192.0.2.1', 389, $2, NULL, NULL, NULL, $3, $4, $5::jsonb, '[]'::jsonb)`,
 			SecretHash(secret), eventType, baseDN, filter, attempts).Scan(&outcome)
 		if err != nil {
 			t.Fatalf("record session: %v", err)
@@ -520,11 +520,18 @@ func TestStore_LateReportsShowWhenTheSensorWasSeen(t *testing.T) {
 	near(t, "heartbeat that waited 50 minutes", seenAgo(t, id), 50*time.Minute)
 	beat(t, secret, 55*time.Minute, "0.4.0")
 	near(t, "older heartbeat after it", seenAgo(t, id), 50*time.Minute)
-	// A new version is taken at once, but the time still does not move back.
-	beat(t, secret, 55*time.Minute, "0.5.0")
-	near(t, "older heartbeat with a new version", seenAgo(t, id), 50*time.Minute)
+	// An older heartbeat changes nothing, not even the version, which the
+	// sensor may have changed since; a current one takes a new version at once.
+	beat(t, secret, 55*time.Minute, "0.3.0")
+	near(t, "older heartbeat with another version", seenAgo(t, id), 50*time.Minute)
+	if _, version := f.lastSeen(t, id); version == nil || *version != "0.4.0" {
+		t.Errorf("version = %v after an older heartbeat, want 0.4.0", version)
+	}
 	beat(t, secret, -1, "0.5.0")
 	near(t, "heartbeat of the trigger", seenAgo(t, id), 0)
+	if _, version := f.lastSeen(t, id); version == nil || *version != "0.5.0" {
+		t.Errorf("version = %v after a current heartbeat, want 0.5.0", version)
+	}
 
 	id, secret = created(t, "telnet", false)
 	beat(t, secret, 3*time.Hour, "0.4.0")
@@ -534,21 +541,31 @@ func TestStore_LateReportsShowWhenTheSensorWasSeen(t *testing.T) {
 	beat(t, secret, 30*time.Minute, "0.4.0")
 	near(t, "heartbeat older than the honeypot", seenAgo(t, id), 0)
 
+	// A session tells that the sensor was alive when it sent the report, not
+	// when the session began.
 	id, secret = created(t, "ssh", false)
 	s := f.newSession(t)
-	s.Age = 40 * time.Minute
+	s.Age = 4 * time.Minute
 	if res := f.session(t, secret, s); res.Outcome != ReportRecorded {
 		t.Fatalf("outcome = %s, want recorded", res.Outcome)
 	}
-	near(t, "session that began 40 minutes ago", seenAgo(t, id), 40*time.Minute)
+	near(t, "session of the trigger that began 4 minutes ago", seenAgo(t, id), 0)
+
+	id, secret = created(t, "ssh", false)
+	s = f.newSession(t)
+	s.ReceivedAt = time.Now().Add(-40 * time.Minute)
+	if res := f.session(t, secret, s); res.Outcome != ReportRecorded {
+		t.Fatalf("outcome = %s, want recorded", res.Outcome)
+	}
+	near(t, "session reported 40 minutes ago", seenAgo(t, id), 40*time.Minute)
 
 	id, secret = created(t, "ssh", true)
 	s = f.newSession(t)
-	s.Age = 30 * time.Minute
+	s.ReceivedAt = time.Now().Add(-30 * time.Minute)
 	if res := f.session(t, secret, s); res.Outcome != ReportRecorded {
 		t.Fatalf("outcome = %s, want recorded", res.Outcome)
 	}
-	near(t, "session older than the honeypot", seenAgo(t, id), 0)
+	near(t, "session reported before the honeypot was created", seenAgo(t, id), 0)
 }
 
 // A session that is accepted proves that a sensor is alive, as a heartbeat
@@ -695,40 +712,48 @@ func TestStore_LimitsEventsPerHoneypotAndMinute(t *testing.T) {
 	}
 }
 
-// The sensor says how long ago the session began, and the collector adds how long
-// the report waited on an edge; the database keeps it between zero and an hour.
-func TestStore_AgeOfASessionIsKeptWithinAnHour(t *testing.T) {
+// The sensor says how long ago the session began when it sent the report, which
+// the database keeps between zero and five minutes, and the collector says how
+// long the report then waited on an edge, which it keeps within an hour. The
+// session began at most an hour before it is recorded.
+func TestStore_AgeAndDelayOfASessionAreKeptWithinTheirBounds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
 	tests := []struct {
-		name string
-		age  time.Duration
-		want time.Duration
+		name       string
+		age, delay time.Duration
+		want       time.Duration
 	}{
-		{"negative", -time.Second, 0},
-		{"zero", 0, 0},
-		{"one second", time.Second, time.Second},
-		{"five minutes", 5 * time.Minute, 5 * time.Minute},
-		{"just under an hour", time.Hour - time.Millisecond, time.Hour - time.Millisecond},
-		{"an hour", time.Hour, time.Hour},
-		{"just over an hour", time.Hour + time.Millisecond, time.Hour},
-		{"a day", 24 * time.Hour, time.Hour},
+		{"negative age", -time.Second, 0, 0},
+		{"zero", 0, 0, 0},
+		{"one second", time.Second, 0, time.Second},
+		{"five minutes", 5 * time.Minute, 0, 5 * time.Minute},
+		{"just over five minutes", 5*time.Minute + time.Millisecond, 0, 5 * time.Minute},
+		{"an hour of age", time.Hour, 0, 5 * time.Minute},
+		{"a delay of 50 minutes", 2 * time.Second, 50 * time.Minute, 50*time.Minute + 2*time.Second},
+		{"a negative delay", 2 * time.Second, -time.Hour, 2 * time.Second},
+		{"a delay of two hours", 0, 2 * time.Hour, time.Hour},
+		{"age and delay beyond an hour", 5 * time.Minute, 58 * time.Minute, time.Hour},
 	}
 	for _, tt := range tests {
 		// A honeypot of its own keeps the limit of events out of the way.
 		_, secret := f.honeypot(t, enabled("telnet"))
 		s := f.newSession(t)
 		s.Age = tt.age
+		if tt.delay != 0 {
+			s.ReceivedAt = time.Now().Add(-tt.delay)
+		}
 		f.session(t, secret, s)
-		var got time.Duration
 		var micros int64
 		err := f.owner.QueryRow(t.Context(), `SELECT (extract(epoch FROM recorded_at - occurred_at) * 1000000)::bigint FROM events WHERE sensor_session_id = $1`, s.ID).Scan(&micros)
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
-		got = time.Duration(micros) * time.Microsecond
-		if got != tt.want {
+		got := time.Duration(micros) * time.Microsecond
+		// Without a delay the age is exact; a delay is measured until the
+		// database writes.
+		if diff := got - tt.want; diff < 0 || (tt.delay == 0 && diff != 0) || diff > 2*time.Second {
 			t.Errorf("%s: event began %v before it was recorded, want %v", tt.name, got, tt.want)
 		}
 	}
@@ -770,7 +795,7 @@ func TestStore_PasswordIsStoredInItsAttemptAndNowhereElse(t *testing.T) {
 	const password = "hunter2-hunter2"
 	var outcome string
 	err := f.owner.QueryRow(t.Context(), `
-SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', 0, '192.0.2.1', 22, 'login_attempt', NULL, NULL, NULL, NULL, NULL,
+SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', NULL, 0, '192.0.2.1', 22, 'login_attempt', NULL, NULL, NULL, NULL, NULL,
 	jsonb_build_array(jsonb_build_object('username', 'root', 'password', $2::text, 'secret', $3::text)), '[]'::jsonb)`,
 		SecretHash(secret), password, "unknown-member").Scan(&outcome)
 	if err != nil || outcome != "recorded" {
@@ -1444,7 +1469,7 @@ func TestStore_ToolCallsFitTheServiceAndTheKindOfEvent(t *testing.T) {
 	for _, tt := range tests {
 		var outcome string
 		err := f.owner.QueryRow(t.Context(), `
-SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', 0, '192.0.2.1', 8080, $2, NULL, NULL, NULL, NULL, NULL, $3::jsonb, $4::jsonb)`,
+SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', NULL, 0, '192.0.2.1', 8080, $2, NULL, NULL, NULL, NULL, NULL, $3::jsonb, $4::jsonb)`,
 			SecretHash(tt.secret), tt.eventType, tt.attempts, tt.toolCalls).Scan(&outcome)
 		if err != nil || outcome != tt.want {
 			t.Errorf("%s: outcome = %s, %v; want %s", tt.name, outcome, err, tt.want)
@@ -1454,7 +1479,7 @@ SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interv
 	// A base without a filter is no directory query, and a tool call holds none.
 	var outcome string
 	err := f.owner.QueryRow(t.Context(), `
-SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', 0, '192.0.2.1', 8080, 'tool_call', NULL, NULL, NULL, 'dc=a', NULL, '[]'::jsonb, $2::jsonb)`,
+SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interval '0', NULL, 0, '192.0.2.1', 8080, 'tool_call', NULL, NULL, NULL, 'dc=a', NULL, '[]'::jsonb, $2::jsonb)`,
 		SecretHash(mcpSecret), one).Scan(&outcome)
 	if err != nil || outcome != "invalid" {
 		t.Errorf("tool call with a base: outcome = %s, %v; want invalid", outcome, err)

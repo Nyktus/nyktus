@@ -48,7 +48,7 @@ func placeState(t *testing.T, owner *pgxpool.Pool) {
 ('ssh', '` + honeypotName + `', 'medium', sha256('a'), sha256('a'), now() - interval '2 hours', NULL),
 ('ssh', '` + honeypotName + `', 'medium', sha256('b'), sha256('b'), now() - interval '2 hours', now() - interval '1 minute'),
 ('ldap', '` + honeypotName + `', 'medium', sha256('c'), sha256('c'), now() - interval '2 hours', now() - interval '1 hour')`,
-		`SELECT * FROM record_honeypot_session(sha256('b'), gen_random_uuid(), interval '0', 10, '` + attackerIP + `', 22, 'login_attempt',
+		`SELECT * FROM record_honeypot_session(sha256('b'), gen_random_uuid(), interval '0', NULL, 10, '` + attackerIP + `', 22, 'login_attempt',
 '` + clientVersion + `', NULL, NULL, NULL, NULL, '[{"username":"` + attackerName + `","password":"` + attackerSecret + `"}]', '[]')`,
 		`INSERT INTO incidents (resource_type, resource_id, severity, first_event_at, last_event_at, notes, resource_name)
 SELECT 'honeytoken', id, 'high', now(), now(), '` + notes + `', name FROM honeytokens`,

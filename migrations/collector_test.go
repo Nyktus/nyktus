@@ -86,9 +86,9 @@ func TestCollectorRole_HasNoPrivilegesBeyondItsGrants(t *testing.T) {
 	}
 }
 
-// The collector moves its place on an edge, but the time of the last fetch, by
-// which an edge that is no longer reached shows, comes from the database, and a
-// cursor is never removed.
+// The collector moves its place on an edge, forward only on the same run of the
+// edge, but the time of the last fetch, by which an edge that is no longer
+// reached shows, comes from the database, and a cursor is never removed.
 func TestCollectorRole_MovesItsCursorsButNotTheTimeOfAFetch(t *testing.T) {
 	t.Parallel()
 
@@ -103,9 +103,9 @@ func TestCollectorRole_MovesItsCursorsButNotTheTimeOfAFetch(t *testing.T) {
 	// number, as a fetch that found nothing does. The trigger would overwrite
 	// the time that the owner sets back, so it is off for that update only.
 	dbtest.Exec(t, ownerURL,
-		"ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_set_pulled_at",
+		"ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_move",
 		"UPDATE edge_cursors SET pulled_at = pulled_at - interval '1 hour'",
-		"ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_set_pulled_at",
+		"ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_move",
 	)
 	var age time.Duration
 	if err := owner.QueryRow(t.Context(), "SELECT clock_timestamp() - pulled_at FROM edge_cursors").Scan(&age); err != nil {
@@ -129,13 +129,22 @@ func TestCollectorRole_MovesItsCursorsButNotTheTimeOfAFetch(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), "SELECT * FROM edge_cursors WHERE edge = 'dmz-1' FOR UPDATE"); err != nil {
 		t.Errorf("lock cursor: %v", err)
 	}
+	// On the same run of an edge the cursor never moves back, because what lies
+	// before it was recorded; a new run starts anew.
+	_, err := pool.Exec(t.Context(), "UPDATE edge_cursors SET seq = 6 WHERE edge = 'dmz-1'")
+	if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != "edge_cursors_seq_forward" {
+		t.Errorf("move the cursor back: error = %v, want a violation of edge_cursors_seq_forward", err)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE edge_cursors SET epoch = gen_random_uuid(), seq = 0 WHERE edge = 'dmz-1'"); err != nil {
+		t.Errorf("start a new run: %v", err)
+	}
 
 	for _, statement := range []string{
 		"INSERT INTO edge_cursors (edge, epoch, seq, pulled_at) VALUES ('dmz-2', gen_random_uuid(), 0, now())",
 		"UPDATE edge_cursors SET pulled_at = now()",
 		"UPDATE edge_cursors SET edge = 'dmz-2'",
 		"DELETE FROM edge_cursors",
-		"SELECT public.edge_cursors_set_pulled_at()",
+		"SELECT public.edge_cursors_move()",
 	} {
 		expectDenied(t, pool, statement)
 	}
