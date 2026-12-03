@@ -708,7 +708,14 @@ func TestStore_LimitsEventsPerHoneypotAndMinute(t *testing.T) {
 	}
 
 	// The window is a minute: events 59 seconds old still count, 61 seconds old
-	// no longer.
+	// no longer. The events are first moved to the times of the last one,
+	// because writing them can take more than a second on a busy machine, and
+	// the first would then leave the window before the last.
+	if _, err := f.owner.Exec(t.Context(), `
+UPDATE events SET occurred_at = last.occurred_at, recorded_at = last.recorded_at
+FROM (SELECT occurred_at, recorded_at FROM events ORDER BY recorded_at DESC LIMIT 1) AS last`); err != nil {
+		t.Fatal(err)
+	}
 	f.setBack(t, 59*time.Second)
 	if res := f.session(t, secret, f.newSession(t)); res.Outcome != ReportLimited {
 		t.Errorf("59 seconds later: outcome = %s, want limited", res.Outcome)
