@@ -63,7 +63,7 @@ func TestCollectorRole_CannotReadTheInventory(t *testing.T) {
 	for _, statement := range []string{
 		recordRequest,
 		recordQuery,
-		"SELECT * FROM public.record_honeypot_heartbeat('\\x00', NULL)",
+		"SELECT * FROM public.record_honeypot_heartbeat('\\x00', NULL, NULL)",
 	} {
 		if _, err := pool.Exec(t.Context(), statement); err != nil {
 			t.Errorf("%s: error = %v, want nil", statement, err)
@@ -100,14 +100,23 @@ func TestCollectorRole_MovesItsCursorsButNotTheTimeOfAFetch(t *testing.T) {
 		t.Fatalf("insert cursor: %v", err)
 	}
 	// The time of the fetch moves with every change, also one that keeps the
-	// number, as a fetch that found nothing does.
-	if _, err := owner.Exec(t.Context(), "UPDATE edge_cursors SET pulled_at = pulled_at - interval '1 hour'"); err != nil {
-		t.Fatalf("set back: %v", err)
+	// number, as a fetch that found nothing does. The trigger would overwrite
+	// the time that the owner sets back, so it is off for that update only.
+	dbtest.Exec(t, ownerURL,
+		"ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_set_pulled_at",
+		"UPDATE edge_cursors SET pulled_at = pulled_at - interval '1 hour'",
+		"ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_set_pulled_at",
+	)
+	var age time.Duration
+	if err := owner.QueryRow(t.Context(), "SELECT clock_timestamp() - pulled_at FROM edge_cursors").Scan(&age); err != nil {
+		t.Fatalf("query cursor: %v", err)
+	}
+	if age < 59*time.Minute {
+		t.Fatalf("the last fetch was %v ago after setting it back, want about an hour", age)
 	}
 	if _, err := pool.Exec(t.Context(), "UPDATE edge_cursors SET seq = seq WHERE edge = 'dmz-1'"); err != nil {
 		t.Fatalf("update cursor: %v", err)
 	}
-	var age time.Duration
 	if err := owner.QueryRow(t.Context(), "SELECT clock_timestamp() - pulled_at FROM edge_cursors").Scan(&age); err != nil {
 		t.Fatalf("query cursor: %v", err)
 	}

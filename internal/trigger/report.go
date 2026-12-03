@@ -199,6 +199,11 @@ func (s Session) EventType() EventType {
 type Heartbeat struct {
 	// SensorVersion is the version of the sensor, or empty if it named none.
 	SensorVersion string
+	// ReceivedAt is when the heartbeat arrived, if it is recorded later, such
+	// as by the collector for an edge; the honeypot was last seen then, not
+	// when the heartbeat is recorded. The zero time stands for the time of
+	// writing.
+	ReceivedAt time.Time
 }
 
 // Report is a decoded report: exactly one of its members is set.

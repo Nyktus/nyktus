@@ -35,7 +35,7 @@ func NewStore(q db.Querier) *Store {
 var recordFunctions = []string{
 	"public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)",
 	"public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)",
-	"public.record_honeypot_heartbeat(bytea, text)",
+	"public.record_honeypot_heartbeat(bytea, text, interval)",
 }
 
 // CheckPrivileges returns db.ErrRolePrivileges unless the connected role can
@@ -121,7 +121,7 @@ FROM public.record_honeypot_session($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 func (s *Store) RecordHeartbeat(ctx context.Context, secretHash []byte, h Heartbeat) (ReportResult, error) {
 	row := s.q.QueryRow(ctx, `
 SELECT outcome, honeypot_id, service
-FROM public.record_honeypot_heartbeat($1, $2)`, secretHash, nilIfEmpty(h.SensorVersion))
+FROM public.record_honeypot_heartbeat($1, $2, $3)`, secretHash, nilIfEmpty(h.SensorVersion), db.Delay(h.ReceivedAt))
 	return scanReport(row, "record heartbeat")
 }
 

@@ -83,7 +83,7 @@ func TestApply_VerifiesThePrivilegesForReportsOfSensors(t *testing.T) {
 	t.Parallel()
 
 	const (
-		heartbeatGrant = "GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text) TO nyktus_trigger;"
+		heartbeatGrant = "GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) TO nyktus_trigger;"
 		eventsGrant    = "GRANT SELECT ON public.events, public.event_attempts, public.event_tool_calls, public.incidents TO nyktus_console;"
 		statusGrant    = "GRANT EXECUTE ON FUNCTION public.honeypot_status(timestamptz) TO nyktus_console;"
 	)
@@ -92,7 +92,7 @@ func TestApply_VerifiesThePrivilegesForReportsOfSensors(t *testing.T) {
 	}{
 		{
 			name: "heartbeat function missing for the trigger", anchor: heartbeatGrant, replacement: "",
-			want: "nyktus_trigger lacks privileges on public.record_honeypot_heartbeat(bytea, text)",
+			want: "nyktus_trigger lacks privileges on public.record_honeypot_heartbeat(bytea, text, interval)",
 		},
 		{
 			name: "status function executable by the trigger", anchor: heartbeatGrant,
@@ -131,7 +131,7 @@ func TestApply_VerifiesThePrivilegesForReportsOfSensors(t *testing.T) {
 		},
 		{
 			name: "session function executable by the console", anchor: eventsGrant,
-			replacement: eventsGrant + " GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text) TO nyktus_console;",
+			replacement: eventsGrant + " GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) TO nyktus_console;",
 			want:        "nyktus_console has more privileges on events or incidents than granted",
 		},
 		{

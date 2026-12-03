@@ -468,6 +468,89 @@ func TestStore_HeartbeatMovesTheReportAtMostOncePerMinute(t *testing.T) {
 	}
 }
 
+// The collector records what an edge buffered, also after an outage. The time of
+// the last report is when the sensor sent it, so that a late report does not
+// make a sensor look alive that stopped since: within an hour, never back and
+// never before the honeypot was created. Without a time of receipt, as from the
+// trigger, it is the time of writing.
+func TestStore_LateReportsShowWhenTheSensorWasSeen(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	// created returns a honeypot that was created two hours ago, unless it is
+	// new.
+	created := func(t *testing.T, service string, isNew bool) (id, secret string) {
+		t.Helper()
+		id, secret = f.honeypot(t, enabled(service))
+		if !isNew {
+			if _, err := f.owner.Exec(t.Context(), "UPDATE honeypots SET created_at = created_at - interval '2 hours' WHERE id = $1", id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id, secret
+	}
+	beat := func(t *testing.T, secret string, ago time.Duration, version string) {
+		t.Helper()
+		h := Heartbeat{SensorVersion: version}
+		if ago >= 0 {
+			h.ReceivedAt = time.Now().Add(-ago)
+		}
+		if res, err := f.store.RecordHeartbeat(t.Context(), SecretHash(secret), h); err != nil || res.Outcome != ReportRecorded {
+			t.Fatalf("RecordHeartbeat() = %+v, %v", res, err)
+		}
+	}
+	// seenAgo returns how long before now the honeypot was last seen.
+	seenAgo := func(t *testing.T, id string) time.Duration {
+		t.Helper()
+		var d time.Duration
+		if err := f.owner.QueryRow(t.Context(), "SELECT clock_timestamp() - last_seen_at FROM honeypots WHERE id = $1", id).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	near := func(t *testing.T, what string, got, want time.Duration) {
+		t.Helper()
+		if diff := got - want; diff < -2*time.Second || diff > 2*time.Second {
+			t.Errorf("%s: last seen %v ago, want about %v", what, got, want)
+		}
+	}
+
+	id, secret := created(t, "telnet", false)
+	beat(t, secret, 50*time.Minute, "0.4.0")
+	near(t, "heartbeat that waited 50 minutes", seenAgo(t, id), 50*time.Minute)
+	beat(t, secret, 55*time.Minute, "0.4.0")
+	near(t, "older heartbeat after it", seenAgo(t, id), 50*time.Minute)
+	// A new version is taken at once, but the time still does not move back.
+	beat(t, secret, 55*time.Minute, "0.5.0")
+	near(t, "older heartbeat with a new version", seenAgo(t, id), 50*time.Minute)
+	beat(t, secret, -1, "0.5.0")
+	near(t, "heartbeat of the trigger", seenAgo(t, id), 0)
+
+	id, secret = created(t, "telnet", false)
+	beat(t, secret, 3*time.Hour, "0.4.0")
+	near(t, "heartbeat that waited three hours", seenAgo(t, id), time.Hour)
+
+	id, secret = created(t, "telnet", true)
+	beat(t, secret, 30*time.Minute, "0.4.0")
+	near(t, "heartbeat older than the honeypot", seenAgo(t, id), 0)
+
+	id, secret = created(t, "ssh", false)
+	s := f.newSession(t)
+	s.Age = 40 * time.Minute
+	if res := f.session(t, secret, s); res.Outcome != ReportRecorded {
+		t.Fatalf("outcome = %s, want recorded", res.Outcome)
+	}
+	near(t, "session that began 40 minutes ago", seenAgo(t, id), 40*time.Minute)
+
+	id, secret = created(t, "ssh", true)
+	s = f.newSession(t)
+	s.Age = 30 * time.Minute
+	if res := f.session(t, secret, s); res.Outcome != ReportRecorded {
+		t.Fatalf("outcome = %s, want recorded", res.Outcome)
+	}
+	near(t, "session older than the honeypot", seenAgo(t, id), 0)
+}
+
 // A session that is accepted proves that a sensor is alive, as a heartbeat
 // does: one that is stored, one that the limit turns away and one that arrives
 // twice.
@@ -1152,7 +1235,7 @@ func TestStore_HeartbeatWithAVersionOfTheWrongFormIsNotApplied(t *testing.T) {
 	id, secret := f.honeypot(t, enabled("ssh"))
 	for _, version := range []string{"0.1 beta", "", strings.Repeat("1", 33), "-1"} {
 		var outcome string
-		if err := f.owner.QueryRow(t.Context(), `SELECT outcome FROM public.record_honeypot_heartbeat($1, $2)`, SecretHash(secret), version).Scan(&outcome); err != nil {
+		if err := f.owner.QueryRow(t.Context(), `SELECT outcome FROM public.record_honeypot_heartbeat($1, $2, NULL)`, SecretHash(secret), version).Scan(&outcome); err != nil {
 			t.Fatalf("version %q: %v", version, err)
 		}
 		if outcome != "invalid" {

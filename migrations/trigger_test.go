@@ -121,7 +121,7 @@ var (
 	triggerFunctions = []string{
 		"public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)",
 		"public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)",
-		"public.record_honeypot_heartbeat(bytea, text)",
+		"public.record_honeypot_heartbeat(bytea, text, interval)",
 	}
 	dnsFunctions = []string{"public.record_dns_query(text, text, text, text, text, inet, interval)"}
 )

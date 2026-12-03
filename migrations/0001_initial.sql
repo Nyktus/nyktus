@@ -1901,12 +1901,13 @@ DECLARE
 	tool_call_count integer;
 	kind_techniques text[];
 	event_techniques text[];
+	seen_at timestamptz;
 BEGIN
 	-- The lock keeps the console from replacing the secret while the report
 	-- is recorded: a secret that was replaced meanwhile finds no honeypot, so
 	-- the old secret stops working at once and cannot mark the honeypot as
 	-- reported again after the replacement cleared it.
-	SELECT p.id, p.name, p.service, p.enabled, p.techniques, p.severity, p.scenario_id,
+	SELECT p.id, p.name, p.service, p.enabled, p.techniques, p.severity, p.scenario_id, p.created_at,
 		(SELECT s.name FROM public.scenarios AS s WHERE s.id = p.scenario_id) AS scenario_name INTO h
 	FROM public.honeypots AS p
 	WHERE p.secret_hash = report_secret_hash
@@ -1948,8 +1949,14 @@ BEGIN
 		RETURN;
 	END IF;
 
-	UPDATE public.honeypots AS p SET last_seen_at = now_at
-	WHERE p.id = h.id AND (p.last_seen_at IS NULL OR p.last_seen_at < now_at - interval '1 minute');
+	-- The sensor was alive when the session began, which may lie up to an hour
+	-- back when the collector records what an edge buffered: a report that
+	-- arrives late must not make a sensor look alive that has since stopped.
+	-- The time never moves back, and never before the honeypot was created.
+	seen_at := greatest(now_at - least(greatest(coalesce(report_age, interval '0'), interval '0'), interval '1 hour'),
+		h.created_at);
+	UPDATE public.honeypots AS p SET last_seen_at = seen_at
+	WHERE p.id = h.id AND (p.last_seen_at IS NULL OR p.last_seen_at < seen_at - interval '1 minute');
 
 	IF public.event_limit_reached(h.id) THEN
 		outcome := 'limited';
@@ -1997,9 +2004,16 @@ $$;
 -- report, at most once a minute, and the version; it never writes an event, an
 -- incident or an alert. A disabled honeypot is still reported for, so that the
 -- console shows whether its sensor runs.
+--
+-- The collector passes how long a heartbeat waited on an edge, and the time of
+-- the last report is when it was sent, kept within an hour like the time of an
+-- event: a heartbeat that the collector records after an outage must not make a
+-- sensor look alive that has stopped since. The time never moves back, and
+-- never before the honeypot was created. The trigger passes none.
 CREATE FUNCTION public.record_honeypot_heartbeat(
 	report_secret_hash bytea,
 	report_sensor_version text,
+	report_age interval,
 	OUT outcome text,
 	OUT honeypot_id uuid,
 	OUT service text
@@ -2011,8 +2025,9 @@ AS $$
 DECLARE
 	h record;
 	now_at timestamptz := clock_timestamp();
+	seen_at timestamptz;
 BEGIN
-	SELECT p.id, p.service INTO h
+	SELECT p.id, p.service, p.created_at INTO h
 	FROM public.honeypots AS p
 	WHERE p.secret_hash = report_secret_hash
 	FOR KEY SHARE OF p;
@@ -2030,9 +2045,13 @@ BEGIN
 		RETURN;
 	END IF;
 
-	UPDATE public.honeypots AS p SET last_seen_at = now_at, sensor_version = coalesce(report_sensor_version, p.sensor_version)
+	seen_at := greatest(now_at - least(greatest(coalesce(report_age, interval '0'), interval '0'), interval '1 hour'),
+		h.created_at);
+	UPDATE public.honeypots AS p
+	SET last_seen_at = greatest(seen_at, p.last_seen_at),
+		sensor_version = coalesce(report_sensor_version, p.sensor_version)
 	WHERE p.id = h.id
-		AND (p.last_seen_at IS NULL OR p.last_seen_at < now_at - interval '1 minute'
+		AND (p.last_seen_at IS NULL OR p.last_seen_at < seen_at - interval '1 minute'
 			OR p.sensor_version IS DISTINCT FROM coalesce(report_sensor_version, p.sensor_version));
 	outcome := 'recorded';
 END
@@ -2169,9 +2188,10 @@ ALTER TABLE public.events ADD COLUMN incident_id uuid CONSTRAINT events_incident
 
 -- The console lists events from the most recently recorded to the oldest, also
 -- those of one incident, a page at a time. The order follows the time of
--- writing, not of arrival: a DNS query is recorded up to five minutes after it
--- arrived, and ordered by arrival it could land behind pages that a client has
--- already read. Events are written on the path of the trigger, so they get no
+-- writing, not of arrival: an event is recorded up to an hour after it
+-- occurred, such as a DNS query that waited in the queue or an entry that waited
+-- on an edge, and ordered by arrival it could land behind pages that a client
+-- has already read. Events are written on the path of the trigger, so they get no
 -- further index; the events of a honeytoken are those of its incidents.
 CREATE INDEX events_recorded_at_id_idx ON public.events (recorded_at DESC, id DESC);
 CREATE INDEX events_incident_id_recorded_at_id_idx ON public.events (incident_id, recorded_at DESC, id DESC);
@@ -2203,7 +2223,7 @@ REVOKE ALL ON FUNCTION public.record_honeytoken_request(text[], text, inet, text
 REVOKE ALL ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text,
 	text, text, jsonb, jsonb) FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.record_honeypot_heartbeat(bytea, text) FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) FROM PUBLIC, nyktus_console;
 
 -- The console reads events and incidents and triages incidents: it moves their
 -- status, writes notes and overrides the severity and the techniques. It cannot
@@ -2265,7 +2285,7 @@ BEGIN
 			'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)',
 			'public.record_dns_query(text, text, text, text, text, inet, interval)',
 			'public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',
-			'public.record_honeypot_heartbeat(bytea, text)'
+			'public.record_honeypot_heartbeat(bytea, text, interval)'
 		]) AS f (signature)
 	)
 	SELECT string_agg(object || ': ' || privilege, ', ' ORDER BY object, privilege) FILTER (WHERE wanted AND NOT held),
@@ -2970,7 +2990,7 @@ GRANT USAGE ON SCHEMA public TO nyktus_trigger, nyktus_dns, nyktus_worker, nyktu
 GRANT EXECUTE ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval) TO nyktus_trigger;
 GRANT EXECUTE ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text,
 	text, text, text, jsonb, jsonb) TO nyktus_trigger;
-GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text) TO nyktus_trigger;
+GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) TO nyktus_trigger;
 GRANT EXECUTE ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) TO nyktus_dns;
 
 -- GRANT and REVOKE only warn when the executing role lacks the privilege, so the
@@ -2985,7 +3005,7 @@ BEGIN
 		('nyktus_trigger', ARRAY[
 			'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)',
 			'public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',
-			'public.record_honeypot_heartbeat(bytea, text)'
+			'public.record_honeypot_heartbeat(bytea, text, interval)'
 		]),
 		('nyktus_dns', ARRAY['public.record_dns_query(text, text, text, text, text, inet, interval)'])
 	LOOP
@@ -3027,7 +3047,7 @@ GRANT EXECUTE ON FUNCTION public.record_honeytoken_request(text[], text, inet, t
 	TO nyktus_collector;
 GRANT EXECUTE ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text,
 	text, text, text, jsonb, jsonb) TO nyktus_collector;
-GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text) TO nyktus_collector;
+GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) TO nyktus_collector;
 GRANT EXECUTE ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) TO nyktus_collector;
 GRANT SELECT ON public.edge_cursors TO nyktus_collector;
 GRANT INSERT (edge, epoch, seq) ON public.edge_cursors TO nyktus_collector;
@@ -3052,7 +3072,7 @@ BEGIN
 		VALUES
 			('public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)'::regprocedure),
 			('public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)'::regprocedure),
-			('public.record_honeypot_heartbeat(bytea, text)'::regprocedure),
+			('public.record_honeypot_heartbeat(bytea, text, interval)'::regprocedure),
 			('public.record_dns_query(text, text, text, text, text, inet, interval)'::regprocedure)
 	),
 	relations AS (
