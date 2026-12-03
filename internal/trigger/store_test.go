@@ -567,8 +567,10 @@ func TestStore_FirstKnownValueDecides(t *testing.T) {
 	}
 	// The store refuses a request without values; the function, called
 	// directly, finds nothing.
-	if outcome, err := f.recordDirectly(t, []string{}, http.MethodGet); err != nil || outcome != OutcomeUnknown {
-		t.Errorf("record_honeytoken_request() without values = %s, %v, want unknown", outcome, err)
+	for name, values := range map[string][]string{"empty": {}, "NULL": nil} {
+		if outcome, err := f.recordDirectly(t, values, http.MethodGet); err != nil || outcome != OutcomeUnknown {
+			t.Errorf("record_honeytoken_request() with %s values = %s, %v, want unknown", name, outcome, err)
+		}
 	}
 }
 

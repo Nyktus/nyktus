@@ -224,7 +224,7 @@ func TestTrigger_LogsReportsBeyondTheLimit(t *testing.T) {
 	var log bytes.Buffer
 	h := New(Options{
 		Logger:          slog.New(slog.NewJSONHandler(&log, nil)),
-		Recorder:        &fakeRecorder{},
+		Recorder:        validatingRecorder{t: t, inner: &fakeRecorder{}},
 		Reporter:        &fakeReporter{result: ReportResult{Outcome: ReportLimited, HoneypotID: "7d2a", Service: "ssh"}},
 		DefaultRedirect: defaultRedirect,
 	})
@@ -259,7 +259,7 @@ func TestTrigger_ReportsAreRecordedWithTheirOwnDeadline(t *testing.T) {
 		canceled = ctx.Err()
 		_, hasDeadline = ctx.Deadline()
 	})
-	h := New(Options{Logger: slog.New(slog.DiscardHandler), Recorder: &fakeRecorder{}, Reporter: rep, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: slog.New(slog.DiscardHandler), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: rep, DefaultRedirect: defaultRedirect})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", bytes.NewReader(golden(t, "heartbeat.json")))

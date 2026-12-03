@@ -63,8 +63,8 @@ func (f *fakeRecorder) Record(ctx context.Context, r Request) (Result, error) {
 }
 
 // validatingRecorder fails the test for every request that the handler
-// builds and Request.Validate refuses, so that every test of the handler checks
-// that the rule fits what the handler sends.
+// builds and Request.Validate refuses, so that every test of the handler that
+// records through it checks that the rule fits what the handler sends.
 type validatingRecorder struct {
 	t     *testing.T
 	inner Recorder
@@ -186,7 +186,7 @@ func TestTrigger_PanicIsAnsweredWithTheDefaultResponse(t *testing.T) {
 	wantImage := fetch(t, ok, http.MethodGet, "/"+value+".gif", nil, nil)
 
 	var log bytes.Buffer
-	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: &fakeRecorder{}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	h.next = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler failed") })
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -390,7 +390,7 @@ func TestTrigger_PanicOnAPostIsAnsweredLikeEveryOtherPost(t *testing.T) {
 	want := fetch(t, ok, http.MethodPost, "/"+value, nil, nil)
 
 	var log bytes.Buffer
-	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: &fakeRecorder{}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	h.next = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler failed") })
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -735,7 +735,7 @@ func TestTrigger_LogsRequestsBeyondTheLimit(t *testing.T) {
 	var log bytes.Buffer
 	h := New(Options{
 		Logger:          slog.New(slog.NewJSONHandler(&log, nil)),
-		Recorder:        &fakeRecorder{results: map[string]Result{value: {Outcome: OutcomeLimited, HoneytokenID: "4f1c"}}},
+		Recorder:        validatingRecorder{t: t, inner: &fakeRecorder{results: map[string]Result{value: {Outcome: OutcomeLimited, HoneytokenID: "4f1c"}}}},
 		Reporter:        &fakeReporter{},
 		DefaultRedirect: defaultRedirect,
 	})
@@ -812,7 +812,7 @@ func TestTrigger_PostStallingBodyIsRecordedAfterAShortWait(t *testing.T) {
 
 	rec := &fakeRecorder{}
 	var log bytes.Buffer
-	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: rec, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: validatingRecorder{t: t, inner: rec}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	h.bodyTimeout = 50 * time.Millisecond
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -843,7 +843,7 @@ func TestTrigger_PostStallingBodyIsRecordedAfterAShortWait(t *testing.T) {
 func TestTrigger_PostIsReadOnlyAsFarAsItsExcerpt(t *testing.T) {
 	t.Parallel()
 
-	h := New(Options{Logger: slog.New(slog.DiscardHandler), Recorder: &fakeRecorder{}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: slog.New(slog.DiscardHandler), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	for _, path := range []string{"/", "/" + value, "/robots.txt"} {
 		body := &countingReader{r: strings.NewReader(strings.Repeat("a", 1<<20))}
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, body)
