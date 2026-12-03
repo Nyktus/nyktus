@@ -449,7 +449,7 @@ INSERT INTO honeypots (service, name, severity, secret_hash, secret_sealed) VALU
 			session := func(age time.Duration) string {
 				t.Helper()
 				if _, err := owner.Exec(t.Context(), `
-SELECT * FROM public.record_honeypot_session(sha256('x'), gen_random_uuid(), interval '0', 0, '192.0.2.1', $1, $2,
+SELECT * FROM public.record_honeypot_session(sha256('x'), gen_random_uuid(), interval '0', NULL, 0, '192.0.2.1', $1, $2,
 	NULL, NULL, NULL, NULL, NULL, $3::jsonb, $4::jsonb)`, tt.port, tt.eventType, tt.attempts, tt.toolCalls); err != nil {
 					t.Fatal(err)
 				}

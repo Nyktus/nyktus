@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
-	"time"
 
 	"nyktus.org/nyktus/internal/platform/db"
 )
@@ -48,7 +47,7 @@ func (s *Store) Record(ctx context.Context, q Query) (Result, error) {
 	err := s.q.QueryRow(ctx, `
 SELECT outcome, honeytoken_id
 FROM public.record_dns_query($1, $2, $3, $4, $5, $6, $7)`,
-		q.Value, q.Zone, q.Prefix, q.QType, q.Transport, ip, delay(q.ReceivedAt),
+		q.Value, q.Zone, q.Prefix, q.QType, q.Transport, ip, db.Delay(q.ReceivedAt),
 	).Scan(&outcome, &honeytokenID)
 	if err != nil {
 		return Result{}, fmt.Errorf("record query: %w", err)
@@ -64,15 +63,4 @@ FROM public.record_dns_query($1, $2, $3, $4, $5, $6, $7)`,
 		res.HoneytokenID = *honeytokenID
 	}
 	return res, nil
-}
-
-// delay returns how long a query received at t has waited, measured with the
-// monotonic clock of the process, or nil for the zero time, which the database
-// records as the time of writing.
-func delay(t time.Time) *time.Duration {
-	if t.IsZero() {
-		return nil
-	}
-	d := time.Since(t)
-	return &d
 }

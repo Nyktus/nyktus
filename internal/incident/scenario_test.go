@@ -47,7 +47,7 @@ func TestStore_EventsOfAScenarioShareOneIncident(t *testing.T) {
 	alone, aloneValue := f.honeytoken(t, "web_url", nil)
 	f.exec(t, "UPDATE honeytokens SET scenario_id = $1 WHERE id = ANY($2)", sc, []string{image, url})
 	for _, v := range []string{imageValue, urlValue, aloneValue, imageValue} {
-		f.exec(t, "SELECT * FROM record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '')", v)
+		f.exec(t, "SELECT * FROM record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '', NULL)", v)
 	}
 
 	first := f.process(t)
@@ -92,7 +92,7 @@ VALUES ('ssh', 'h', $1, $2, sha256(convert_to(gen_random_uuid()::text, 'UTF8')),
 		t.Fatalf("create honeypot: %v", err)
 	}
 	return id, `SELECT * FROM public.record_honeypot_session((SELECT secret_hash FROM honeypots WHERE id = '` + id + `'),
-	gen_random_uuid(), interval '0', 10, '192.0.2.1', 22, 'login_attempt', NULL, NULL, NULL, NULL, NULL, '[{"username":"root"}]', '[]')`
+	gen_random_uuid(), interval '0', NULL, 10, '192.0.2.1', 22, 'login_attempt', NULL, NULL, NULL, NULL, NULL, '[{"username":"root"}]', '[]')`
 }
 
 // A honeytoken and a honeypot of one scenario share one incident with one
@@ -109,7 +109,7 @@ func TestStore_HoneytokenAndHoneypotOfAScenarioShareOneIncident(t *testing.T) {
 	f.exec(t, "UPDATE honeytokens SET scenario_id = $1 WHERE id = $2", sc, url)
 	f.exec(t, "UPDATE honeypots SET scenario_id = $1 WHERE id = $2", sc, pot)
 
-	f.exec(t, "SELECT * FROM record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '')", urlValue)
+	f.exec(t, "SELECT * FROM record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '', NULL)", urlValue)
 	f.exec(t, inScenario)
 	f.exec(t, standalone)
 	f.exec(t, inScenario)

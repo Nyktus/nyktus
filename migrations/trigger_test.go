@@ -18,7 +18,7 @@ import (
 	"nyktus.org/nyktus/internal/platform/schematest"
 )
 
-const recordRequest = "SELECT * FROM public.record_honeytoken_request(ARRAY[repeat('a', 26)], 'GET', NULL, '', '', '', '')"
+const recordRequest = "SELECT * FROM public.record_honeytoken_request(ARRAY[repeat('a', 26)], 'GET', NULL, '', '', '', '', NULL)"
 
 func TestTriggerRole_PassesLeastPrivilegeCheck(t *testing.T) {
 	t.Parallel()
@@ -71,7 +71,8 @@ func TestTriggerRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"UPDATE honeytokens SET enabled = true",
 		"INSERT INTO honeytokens (type, name, trigger_value) VALUES ('web_url', 'h', repeat('b', 26))",
 		"SELECT public.attack_technique_ids_valid('{T1078}')",
-		"SELECT public.event_limit_reached(gen_random_uuid())",
+		"SELECT public.event_limit_reached(gen_random_uuid(), now())",
+		"SELECT public.record_delay(interval '1 minute')",
 		"SELECT public.untrusted_text_valid('a', 1)",
 		"SELECT public.audit_field_names_valid('{name}')",
 		"SELECT public.api_key_scopes_valid('{audit:read}')",
@@ -119,9 +120,9 @@ func expectDenied(t *testing.T, pool *pgxpool.Pool, statement string) {
 // Functions that the internet-facing roles may execute.
 var (
 	triggerFunctions = []string{
-		"public.record_honeytoken_request(text[], text, inet, text, text, text, text)",
-		"public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)",
-		"public.record_honeypot_heartbeat(bytea, text)",
+		"public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)",
+		"public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)",
+		"public.record_honeypot_heartbeat(bytea, text, interval)",
 	}
 	dnsFunctions = []string{"public.record_dns_query(text, text, text, text, text, inet, interval)"}
 )

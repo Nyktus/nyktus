@@ -83,9 +83,15 @@ var ErrExcessivePrivileges = errors.New("database role has excessive privileges"
 //
 // Membership is checked with MEMBER rather than USAGE, because a member that does
 // not inherit privileges can still switch to the role with SET ROLE.
+//
+// The login must not set another role when it connects, such as with the
+// option role or ALTER ROLE ... SET role: the checks look at the current role,
+// while the database decides some things by the login of the session, such as
+// whether a recording may date an event back by an hour, so a login with more
+// memberships would pass the checks with fewer.
 func CheckLeastPrivilege(ctx context.Context, q Querier) error {
 	const query = `
-SELECT r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, r.rolreplication,
+SELECT session_user, r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, r.rolreplication,
 	pg_has_role(r.oid, 'pg_read_all_data', 'MEMBER'),
 	pg_has_role(r.oid, 'pg_write_all_data', 'MEMBER'),
 	pg_has_role(r.oid, 'pg_read_server_files', 'MEMBER'),
@@ -99,12 +105,12 @@ WHERE r.rolname = current_user
 	AND n.nspname = current_schema()`
 
 	var (
-		name                                                    string
+		login, name                                             string
 		superuser, bypassRLS, createRole, createDB, replication bool
 		readAll, writeAll, readFiles, writeFiles, execProgram   bool
 		ownsDatabase, ownsSchema                                bool
 	)
-	err := q.QueryRow(ctx, query).Scan(&name, &superuser, &bypassRLS, &createRole, &createDB, &replication,
+	err := q.QueryRow(ctx, query).Scan(&login, &name, &superuser, &bypassRLS, &createRole, &createDB, &replication,
 		&readAll, &writeAll, &readFiles, &writeFiles, &execProgram, &ownsDatabase, &ownsSchema)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("check database privileges: no current schema; check the search_path of the role")
@@ -115,6 +121,8 @@ WHERE r.rolname = current_user
 
 	var reason string
 	switch {
+	case login != name:
+		reason = fmt.Sprintf("is set at connection for the login %q; connect as the login itself", login)
 	case superuser:
 		reason = "is a superuser"
 	case bypassRLS:

@@ -105,6 +105,13 @@ func TestCheckLeastPrivilege(t *testing.T) {
 			grant:      func(role, _ string) string { return "ALTER SCHEMA public OWNER TO " + role },
 			wantReason: "owns the schema",
 		},
+		{
+			name: "role set at connection",
+			grant: func(role, _ string) string {
+				return "GRANT pg_monitor TO " + role + "; ALTER ROLE " + role + " SET role = 'pg_monitor'"
+			},
+			wantReason: "is set at connection for the login",
+		},
 		{name: "unprivileged application role"},
 	}
 	for _, tt := range tests {

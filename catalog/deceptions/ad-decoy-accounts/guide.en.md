@@ -115,7 +115,7 @@ A script stops at its first error. If it reports one after it created the accoun
 - Nothing happens when an intruder never touches these accounts. The deception sees the requests that name them, not other attacks on the domain.
 - The honeytoken carries the techniques of all three accounts, and the alert does not say which one was hit. The start of the body does, but it is not part of the alert.
 - The names are visible to every account of the directory. An intruder who compares them with the real accounts can find them unusual.
-- The honeytoken stores at most 10 events per minute, and the first one has already raised the alert. The forwarder should limit its events itself.
+- The honeytoken stores at most 100 events per minute, and the first one has already raised the alert. The forwarder should limit its events itself.
 - The start of the body that the forwarder sends is kept with the event, up to 4 KiB, and is never part of an alert. It can hold personal data, such as account names and addresses of computers, and is read with the permission to read events.
 - Which fields the forwarder delivers depends on its configuration and its version. Check a real event of your domain controller before you rely on a filter.
 - A tool that lists the accounts of the directory over LDAP without asking for a ticket or signing in raises nothing.

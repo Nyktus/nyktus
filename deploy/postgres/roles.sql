@@ -59,3 +59,15 @@ EXCEPTION
 		NULL;
 END
 $$;
+
+-- Group role of the collector, which records what an edge in a perimeter network
+-- buffered. It can only call the functions of the trigger and the DNS role and
+-- keep its place on each edge; its login role is a member of it.
+DO $$
+BEGIN
+	CREATE ROLE nyktus_collector NOLOGIN;
+EXCEPTION
+	WHEN duplicate_object OR unique_violation THEN
+		NULL;
+END
+$$;

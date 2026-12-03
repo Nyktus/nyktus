@@ -27,20 +27,23 @@ import (
 
 // Group roles of the server roles.
 const (
-	ConsoleRole = "nyktus_console"
-	TriggerRole = "nyktus_trigger"
-	DNSRole     = "nyktus_dns"
-	WorkerRole  = "nyktus_worker"
+	ConsoleRole   = "nyktus_console"
+	TriggerRole   = "nyktus_trigger"
+	DNSRole       = "nyktus_dns"
+	WorkerRole    = "nyktus_worker"
+	CollectorRole = "nyktus_collector"
 )
+
+// AllRoles lists the group roles of every server role.
+var AllRoles = []string{ConsoleRole, TriggerRole, DNSRole, WorkerRole, CollectorRole}
 
 // GroupRoles creates the group roles of all server roles, as the operator does
 // before the first migration.
 func GroupRoles(tb testing.TB) {
 	tb.Helper()
-	dbtest.GroupRole(tb, ConsoleRole)
-	dbtest.GroupRole(tb, TriggerRole)
-	dbtest.GroupRole(tb, DNSRole)
-	dbtest.GroupRole(tb, WorkerRole)
+	for _, role := range AllRoles {
+		dbtest.GroupRole(tb, role)
+	}
 }
 
 // New creates a database with all migrations applied, like "nyktus migrate" on a
@@ -51,8 +54,7 @@ func GroupRoles(tb testing.TB) {
 // themselves apply them to an empty database from dbtest.New.
 //
 // The group roles are created when the template is built and cannot be dropped
-// while it refers to them, so the logins of Console, Trigger, DNS and Worker find
-// them. A role that is added to GroupRoles needs a migration that grants to it,
+// while it refers to them, so the logins of the server roles find them. A role that is added to GroupRoles needs a migration that grants to it,
 // which builds a new template.
 func New(tb testing.TB) string {
 	tb.Helper()
@@ -146,6 +148,17 @@ func Worker(tb testing.TB) (ownerURL, workerURL string) {
 	ownerURL = New(tb)
 	_, workerURL = dbtest.Role(tb, ownerURL, "worker", "IN ROLE "+pgx.Identifier{WorkerRole}.Sanitize())
 	return ownerURL, workerURL
+}
+
+// Collector creates a migrated database and returns the URL of a login role that
+// is a member of the collector's group role, as the collector connects in
+// production.
+func Collector(tb testing.TB) (ownerURL, collectorURL string) {
+	tb.Helper()
+
+	ownerURL = New(tb)
+	_, collectorURL = dbtest.Role(tb, ownerURL, "collector", "IN ROLE "+pgx.Identifier{CollectorRole}.Sanitize())
+	return ownerURL, collectorURL
 }
 
 // Open connects to dbURL and closes the pool when the test ends. The pool holds

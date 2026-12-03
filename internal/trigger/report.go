@@ -118,7 +118,8 @@ const (
 	// duration. The database keeps the age within five minutes as well, and a
 	// session is reported within that window of its beginning, so it cannot
 	// have lasted longer; a sensor that reports more has waited so long that
-	// the exact time no longer matters.
+	// the exact time no longer matters. The time a report waits on an edge
+	// comes on top of it.
 	maxAge = 5 * time.Minute
 )
 
@@ -160,10 +161,15 @@ type Session struct {
 	// ID identifies the session, 128 random bits in 32 lowercase hexadecimal
 	// digits, so that a report that arrives twice is stored once.
 	ID string
-	// Age is how long ago the session began, measured by the sensor with its
-	// monotonic clock.
+	// Age is how long ago the session began when the sensor sent the report,
+	// measured by the sensor with its monotonic clock.
 	Age      time.Duration
 	Duration time.Duration
+	// ReceivedAt is when the report arrived, if it is recorded later, such as
+	// by the collector for an edge: the session began Age before it, and the
+	// honeypot was last seen then. The zero time stands for the time of
+	// writing, which the trigger uses because it records while it answers.
+	ReceivedAt time.Time
 	// ClientIP is the address of the attacker as the sensor saw it.
 	ClientIP netip.Addr
 	// Port is the port of the honeypot that the attacker reached.
@@ -199,6 +205,11 @@ func (s Session) EventType() EventType {
 type Heartbeat struct {
 	// SensorVersion is the version of the sensor, or empty if it named none.
 	SensorVersion string
+	// ReceivedAt is when the heartbeat arrived, if it is recorded later, such
+	// as by the collector for an edge; the honeypot was last seen then, not
+	// when the heartbeat is recorded. The zero time stands for the time of
+	// writing.
+	ReceivedAt time.Time
 }
 
 // Report is a decoded report: exactly one of its members is set.

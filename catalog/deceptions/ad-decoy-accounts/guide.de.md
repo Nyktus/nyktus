@@ -115,7 +115,7 @@ Ein Skript hält beim ersten Fehler an. Meldet es einen, nachdem es das Konto an
 - Nichts geschieht, wenn ein Angreifer diese Konten nie berührt. Die Deception sieht die Anfragen, die sie nennen, nicht andere Angriffe auf die Domäne.
 - Das Honeytoken trägt die Techniken aller drei Konten, und der Alert sagt nicht, welches getroffen wurde. Der Anfang des Bodys sagt es, ist aber nicht Teil des Alerts.
 - Die Namen sind für jedes Konto des Verzeichnisses sichtbar. Ein Angreifer, der sie mit den echten Konten vergleicht, kann sie ungewöhnlich finden.
-- Das Honeytoken speichert höchstens 10 Ereignisse je Minute, und das erste hat den Alert schon ausgelöst. Der Forwarder sollte seine Ereignisse selbst begrenzen.
+- Das Honeytoken speichert höchstens 100 Ereignisse je Minute, und das erste hat den Alert schon ausgelöst. Der Forwarder sollte seine Ereignisse selbst begrenzen.
 - Der Anfang des Bodys, den der Forwarder sendet, bleibt mit dem Ereignis gespeichert, bis zu 4 KiB, und ist nie Teil eines Alerts. Er kann personenbezogene Daten enthalten, etwa Kontonamen und Adressen von Computern, und ist mit der Berechtigung zum Lesen von Ereignissen lesbar.
 - Welche Felder der Forwarder liefert, hängt von seiner Konfiguration und seiner Version ab. Prüfen Sie ein echtes Ereignis Ihres Domänencontrollers, bevor Sie sich auf einen Filter verlassen.
 - Ein Werkzeug, das die Konten des Verzeichnisses über LDAP auflistet, ohne ein Ticket anzufordern oder sich anzumelden, löst nichts aus.

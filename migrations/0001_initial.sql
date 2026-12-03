@@ -4,9 +4,9 @@
 -- The schema of Nyktus. Until the first release it lives in this one file and is
 -- changed in place; released versions add numbered migrations after it.
 
--- The console, the trigger, the DNS role and the worker connect as members of the
--- group roles nyktus_console, nyktus_trigger, nyktus_dns and nyktus_worker.
--- Operators create the group roles before the
+-- The console, the trigger, the DNS role, the worker and the collector connect as
+-- members of the group roles nyktus_console, nyktus_trigger, nyktus_dns,
+-- nyktus_worker and nyktus_collector. Operators create the group roles before the
 -- first migration, so that the migrating role does not need CREATEROLE. A missing
 -- role stops the migration here with a clear message instead of failing at the
 -- first GRANT.
@@ -14,7 +14,7 @@ DO $$
 DECLARE
 	role_name text;
 BEGIN
-	FOREACH role_name IN ARRAY ARRAY['nyktus_console', 'nyktus_trigger', 'nyktus_dns', 'nyktus_worker'] LOOP
+	FOREACH role_name IN ARRAY ARRAY['nyktus_console', 'nyktus_trigger', 'nyktus_dns', 'nyktus_worker', 'nyktus_collector'] LOOP
 		IF to_regrole(role_name) IS NULL THEN
 			RAISE EXCEPTION 'database role % does not exist; create the server roles with deploy/postgres/roles.sql before running migrations', role_name;
 		END IF;
@@ -1427,9 +1427,8 @@ CREATE TABLE public.events (
 	-- the recording functions from one reading of the clock, because two
 	-- defaults would read it twice in an order that nothing guarantees.
 	occurred_at     timestamptz NOT NULL,
-	-- When the event was written. The limit of events per honeytoken counts
-	-- this time, which the DNS role cannot choose, so that a compromised host
-	-- cannot evade the limit with earlier times.
+	-- When the event was written, which no caller chooses. Lists of events
+	-- follow it.
 	recorded_at     timestamptz NOT NULL,
 	-- How the request arrived: 'http' at the trigger, 'dns' at the DNS role,
 	-- 'sensor' for a session that a sensor reported. The columns of the other
@@ -1517,9 +1516,11 @@ CREATE TABLE public.events (
 	),
 	CONSTRAINT events_severity_check CHECK (severity IN ('low', 'medium', 'high', 'critical')),
 	CONSTRAINT events_channel_check CHECK (channel IN ('http', 'dns', 'sensor')),
-	-- A query waits at most five minutes to be recorded.
+	-- An event is recorded at most an hour after it occurred: a query waits in the
+	-- queue of the DNS role, a report on its sensor, and every kind of event in the
+	-- buffer of an edge until the collector fetches it.
 	CONSTRAINT events_occurred_at_check CHECK (
-		occurred_at <= recorded_at AND occurred_at >= recorded_at - interval '5 minutes'
+		occurred_at <= recorded_at AND occurred_at >= recorded_at - interval '1 hour'
 	),
 	-- The columns of a channel are set exactly for its events.
 	CONSTRAINT events_http_check CHECK (
@@ -1565,8 +1566,8 @@ CREATE TABLE public.events (
 		sensor_event_type IN ('connection', 'login_attempt', 'directory_query', 'tool_call')
 	),
 	CONSTRAINT events_sensor_port_check CHECK (sensor_port BETWEEN 1 AND 65535),
-	-- A session is reported within five minutes of its beginning, as the window of
-	-- occurred_at above allows, so it has lasted no longer.
+	-- A session is reported within five minutes of its beginning, as the function
+	-- that records it keeps its age, so it has lasted no longer.
 	CONSTRAINT events_sensor_duration_ms_check CHECK (sensor_duration_ms BETWEEN 0 AND 300000),
 	CONSTRAINT events_sensor_client_version_check CHECK (public.untrusted_text_valid(sensor_client_version, 128)),
 	CONSTRAINT events_sensor_database_check CHECK (public.untrusted_text_valid(sensor_database, 64)),
@@ -1589,9 +1590,9 @@ CREATE TABLE public.events (
 	CONSTRAINT events_dns_transport_check CHECK (dns_transport IN ('udp', 'tcp'))
 );
 
--- The limit of events per honeytoken counts its events written in the last
--- minute.
-CREATE INDEX events_resource_id_recorded_at_idx ON public.events (resource_id, recorded_at);
+-- The limit of events per resource counts its events that occurred within a
+-- minute of an event.
+CREATE INDEX events_resource_id_occurred_at_idx ON public.events (resource_id, occurred_at);
 
 -- A report that reaches the trigger twice is stored once. Only sessions are
 -- indexed, because the events of the other channels have no identifier and
@@ -1675,16 +1676,30 @@ CREATE TABLE public.event_tool_calls (
 	CONSTRAINT event_tool_calls_arguments_excerpt_check CHECK (public.untrusted_text_valid(arguments_excerpt, 2048))
 );
 
--- At most 10 events per resource and minute are recorded, over HTTP, DNS and
--- from sensors together, so that a flood of requests for one known value cannot fill the
--- database; the outcome "limited" lets the trigger and the DNS role count the
--- rest. Concurrent requests can exceed the limit slightly, which is accepted.
+-- At most 100 events per resource and minute are recorded, over HTTP, DNS and
+-- from sensors together, so that a flood of requests for one known value cannot
+-- fill the database: a resource flooded for the whole retention of half a year
+-- holds about 16 GB of requests, or 155 GB of POST requests with their bodies.
+-- The outcome "limited" lets the trigger and the DNS role count the rest.
+-- Concurrent requests can exceed the limit slightly, which is accepted.
 -- Identifiers are random UUIDs, so the identifier alone names the resource,
 -- whatever its type.
--- The window starts at statement_timestamp(), so that the index can be used.
+--
+-- The window starts a minute before the event occurred, not before it is
+-- written, so that what an edge buffered while the collector or the database
+-- was away is limited as it would have been when it arrived, not dropped
+-- beyond the first hundred. It reaches as far after the event as before it, so
+-- that events of one instant, whose times the clocks of two hosts may order
+-- either way, count together, but the backlog of one edge does not use up the
+-- budget of another that the collector records after it, or of live events
+-- that arrived since: what an edge buffered is limited by the events around it
+-- in time, in whatever order they are written. A caller moves the time back by at most what
+-- record_delay allows, so a compromised trigger or DNS role gains at most five
+-- minutes of budget, and the collector, inside, at most an hour. The time is a
+-- parameter, so that the index can be used.
 -- Only the recording functions below call this function, with the rights of
 -- the owner.
-CREATE FUNCTION public.event_limit_reached(resource uuid) RETURNS boolean
+CREATE FUNCTION public.event_limit_reached(resource uuid, occurred timestamptz) RETURNS boolean
 	LANGUAGE plpgsql
 	STABLE
 	SET search_path = ''
@@ -1694,10 +1709,39 @@ BEGIN
 		SELECT count(*) FROM (
 			SELECT FROM public.events AS e
 			WHERE e.resource_id = resource
-				AND e.recorded_at >= statement_timestamp() - interval '1 minute'
-			LIMIT 10
+				AND e.occurred_at > occurred - interval '1 minute'
+				AND e.occurred_at < occurred + interval '1 minute'
+			LIMIT 100
 		) AS recent
-	) >= 10;
+	) >= 100;
+END
+$$;
+
+-- How long before it is written an event occurred, from the delay that the
+-- caller of a recording function passes: never negative, at most five minutes
+-- for the trigger and the DNS role, whose queue holds a query that long, and at
+-- most an hour for the collector, which records what an edge buffered while it
+-- or the database was away. The login of the session decides, because the
+-- recording functions run with the rights of their owner and a compromised host
+-- cannot change it; a login that is also a member of the trigger's or the DNS
+-- role's group role keeps the five minutes, so a compromised internet-facing
+-- host can date an event back by no more than five minutes, also when its
+-- login was set up with too many roles. A superuser counts as a member of every
+-- role and keeps the five minutes too. The server refuses a login that sets
+-- another role at connection, which would hide memberships of the login from
+-- its checks.
+CREATE FUNCTION public.record_delay(requested interval) RETURNS interval
+	LANGUAGE plpgsql
+	STABLE
+	SET search_path = ''
+AS $$
+BEGIN
+	RETURN least(greatest(coalesce(requested, interval '0'), interval '0'),
+		CASE WHEN pg_catalog.pg_has_role(session_user, 'nyktus_collector', 'MEMBER')
+				AND NOT pg_catalog.pg_has_role(session_user, 'nyktus_trigger', 'MEMBER')
+				AND NOT pg_catalog.pg_has_role(session_user, 'nyktus_dns', 'MEMBER')
+			THEN interval '1 hour'
+			ELSE interval '5 minutes' END);
 END
 $$;
 
@@ -1707,6 +1751,10 @@ $$;
 -- honeytoken is enabled, and returns only what the response and the log need.
 -- Whoever controls the trigger can test a few values they already know, but
 -- cannot list honeytokens or write an event without a job.
+--
+-- The collector records the requests that an edge answered earlier and passes
+-- how long each waited, which record_delay bounds. The trigger records while it
+-- answers and passes none.
 --
 -- A disabled honeytoken still returns its redirect target, so that disabling
 -- it does not change what a client sees.
@@ -1727,6 +1775,7 @@ CREATE FUNCTION public.record_honeytoken_request(
 	request_referer text,
 	request_accept_language text,
 	request_body text,
+	request_delay interval,
 	OUT outcome text,
 	OUT honeytoken_id uuid,
 	OUT redirect_url text
@@ -1739,6 +1788,7 @@ DECLARE
 	h record;
 	new_event_id uuid;
 	now_at timestamptz := clock_timestamp();
+	event_at timestamptz;
 BEGIN
 	IF cardinality(requested_values) > 8 THEN
 		RAISE EXCEPTION 'too many trigger values' USING ERRCODE = 'program_limit_exceeded';
@@ -1760,14 +1810,15 @@ BEGIN
 		outcome := 'disabled';
 		RETURN;
 	END IF;
-	IF public.event_limit_reached(h.id) THEN
+	event_at := now_at - public.record_delay(request_delay);
+	IF public.event_limit_reached(h.id, event_at) THEN
 		outcome := 'limited';
 		RETURN;
 	END IF;
 
 	INSERT INTO public.events (resource_type, resource_id, resource_name, scenario_id, scenario_name, honeytoken_type,
 		techniques, severity, occurred_at, recorded_at, channel, client_ip, method, user_agent, referer, accept_language, body)
-	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity, now_at, now_at,
+	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity, event_at, now_at,
 		'http', request_client_ip, request_method, request_user_agent, request_referer, request_accept_language, request_body)
 	RETURNING id INTO new_event_id;
 	INSERT INTO public.event_jobs (event_id) VALUES (new_event_id);
@@ -1783,9 +1834,9 @@ $$;
 --
 -- The DNS role passes how long the query waited, measured with its own clock,
 -- so that the time of the event does not depend on the clocks of two hosts
--- agreeing. The delay is kept between zero and five minutes, so that a
--- compromised DNS role cannot write events into the future or the distant
--- past.
+-- agreeing. record_delay keeps the delay between zero and five minutes, so that
+-- a compromised DNS role cannot write events into the future or the distant
+-- past, and allows the collector an hour.
 CREATE FUNCTION public.record_dns_query(
 	requested_value text,
 	query_zone text,
@@ -1805,6 +1856,7 @@ DECLARE
 	h record;
 	new_event_id uuid;
 	now_at timestamptz := clock_timestamp();
+	event_at timestamptz;
 BEGIN
 	SELECT t.id, t.type, t.name, t.enabled, t.techniques, t.severity, t.scenario_id,
 		(SELECT s.name FROM public.scenarios AS s WHERE s.id = t.scenario_id) AS scenario_name INTO h
@@ -1820,15 +1872,15 @@ BEGIN
 		outcome := 'disabled';
 		RETURN;
 	END IF;
-	IF public.event_limit_reached(h.id) THEN
+	event_at := now_at - public.record_delay(query_delay);
+	IF public.event_limit_reached(h.id, event_at) THEN
 		outcome := 'limited';
 		RETURN;
 	END IF;
 
 	INSERT INTO public.events (resource_type, resource_id, resource_name, scenario_id, scenario_name, honeytoken_type,
 		techniques, severity, occurred_at, recorded_at, channel, client_ip, dns_zone, dns_prefix, dns_qtype, dns_transport)
-	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity,
-		now_at - least(greatest(coalesce(query_delay, interval '0'), interval '0'), interval '5 minutes'), now_at,
+	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity, event_at, now_at,
 		'dns', query_resolver_ip, query_zone, query_prefix, query_type, query_transport)
 	RETURNING id INTO new_event_id;
 	INSERT INTO public.event_jobs (event_id) VALUES (new_event_id);
@@ -1852,12 +1904,17 @@ $$;
 -- job, in one transaction. A report is valid when its parts fit its kind: a
 -- tool call only for an MCP honeypot and only with tool calls, a login only with
 -- attempts, a directory query only with a base and a filter, and a bare
--- connection with none of them. The sensor passes how long ago the session began, measured with
--- its own clock, which the function keeps between zero and five minutes, as for
--- DNS. A session of a disabled honeypot is not stored. A session that is
--- stored, or that the limit of events or the identifier of an earlier report
--- turns away, proves that a sensor is alive and counts as a report; the time of
--- the report moves at most once a minute.
+-- connection with none of them. The sensor passes how long ago the session
+-- began when it sent the report, measured with its own clock, which the function
+-- keeps between zero and five minutes; the collector passes how long the report
+-- then waited on an edge, which record_delay bounds, and the trigger passes
+-- none. The event began at most an hour ago in all. A session of a
+-- disabled honeypot is not stored. A session that is stored, or that the limit
+-- of events or the identifier of an earlier report turns away, proves that a
+-- sensor was alive when it sent the report, which counts as its last report:
+-- the time moves at most once a minute, never back and never before the
+-- honeypot was created, so that a report that the collector records after an
+-- outage does not make a sensor look alive that has stopped since.
 --
 -- The techniques of the event are those of its kind for the service, then those
 -- of the honeypot, without repeats and at most twenty.
@@ -1865,6 +1922,7 @@ CREATE FUNCTION public.record_honeypot_session(
 	report_secret_hash bytea,
 	report_session_id uuid,
 	report_age interval,
+	report_delay interval,
 	report_duration_ms integer,
 	report_client_ip inet,
 	report_port integer,
@@ -1892,12 +1950,14 @@ DECLARE
 	tool_call_count integer;
 	kind_techniques text[];
 	event_techniques text[];
+	seen_at timestamptz;
+	event_at timestamptz;
 BEGIN
 	-- The lock keeps the console from replacing the secret while the report
 	-- is recorded: a secret that was replaced meanwhile finds no honeypot, so
 	-- the old secret stops working at once and cannot mark the honeypot as
 	-- reported again after the replacement cleared it.
-	SELECT p.id, p.name, p.service, p.enabled, p.techniques, p.severity, p.scenario_id,
+	SELECT p.id, p.name, p.service, p.enabled, p.techniques, p.severity, p.scenario_id, p.created_at,
 		(SELECT s.name FROM public.scenarios AS s WHERE s.id = p.scenario_id) AS scenario_name INTO h
 	FROM public.honeypots AS p
 	WHERE p.secret_hash = report_secret_hash
@@ -1939,10 +1999,15 @@ BEGIN
 		RETURN;
 	END IF;
 
-	UPDATE public.honeypots AS p SET last_seen_at = now_at
-	WHERE p.id = h.id AND (p.last_seen_at IS NULL OR p.last_seen_at < now_at - interval '1 minute');
+	seen_at := greatest(now_at - public.record_delay(report_delay), h.created_at);
+	UPDATE public.honeypots AS p SET last_seen_at = seen_at
+	WHERE p.id = h.id AND (p.last_seen_at IS NULL OR p.last_seen_at < seen_at - interval '1 minute');
 
-	IF public.event_limit_reached(h.id) THEN
+	event_at := now_at - least(
+		least(greatest(coalesce(report_age, interval '0'), interval '0'), interval '5 minutes')
+			+ public.record_delay(report_delay),
+		interval '1 hour');
+	IF public.event_limit_reached(h.id, event_at) THEN
 		outcome := 'limited';
 		RETURN;
 	END IF;
@@ -1960,8 +2025,7 @@ BEGIN
 		severity, occurred_at, recorded_at, channel, client_ip, sensor_session_id, sensor_service, sensor_event_type,
 		sensor_port, sensor_duration_ms, sensor_client_version, sensor_database, sensor_application_name,
 		sensor_base_dn, sensor_filter)
-	VALUES ('honeypot', h.id, h.name, h.scenario_id, h.scenario_name, event_techniques, h.severity,
-		now_at - least(greatest(coalesce(report_age, interval '0'), interval '0'), interval '5 minutes'), now_at,
+	VALUES ('honeypot', h.id, h.name, h.scenario_id, h.scenario_name, event_techniques, h.severity, event_at, now_at,
 		'sensor', report_client_ip, report_session_id, h.service, report_event_type, report_port, report_duration_ms,
 		report_client_version, report_database, report_application_name, report_base_dn, report_filter)
 	ON CONFLICT (sensor_session_id, resource_id) WHERE sensor_session_id IS NOT NULL DO NOTHING
@@ -1988,9 +2052,18 @@ $$;
 -- report, at most once a minute, and the version; it never writes an event, an
 -- incident or an alert. A disabled honeypot is still reported for, so that the
 -- console shows whether its sensor runs.
+--
+-- The collector passes how long a heartbeat waited on an edge, and the time of
+-- the last report is when it was sent, bounded by record_delay like the time of
+-- an event: a heartbeat that the collector records after an outage must not make a
+-- sensor look alive that has stopped since. The time never moves back, and
+-- never before the honeypot was created; a heartbeat older than the last report
+-- changes nothing, not even the version, which a sensor may have changed since.
+-- The trigger passes none.
 CREATE FUNCTION public.record_honeypot_heartbeat(
 	report_secret_hash bytea,
 	report_sensor_version text,
+	report_delay interval,
 	OUT outcome text,
 	OUT honeypot_id uuid,
 	OUT service text
@@ -2002,8 +2075,9 @@ AS $$
 DECLARE
 	h record;
 	now_at timestamptz := clock_timestamp();
+	seen_at timestamptz;
 BEGIN
-	SELECT p.id, p.service INTO h
+	SELECT p.id, p.service, p.created_at INTO h
 	FROM public.honeypots AS p
 	WHERE p.secret_hash = report_secret_hash
 	FOR KEY SHARE OF p;
@@ -2021,10 +2095,11 @@ BEGIN
 		RETURN;
 	END IF;
 
-	UPDATE public.honeypots AS p SET last_seen_at = now_at, sensor_version = coalesce(report_sensor_version, p.sensor_version)
+	seen_at := greatest(now_at - public.record_delay(report_delay), h.created_at);
+	UPDATE public.honeypots AS p SET last_seen_at = seen_at, sensor_version = coalesce(report_sensor_version, p.sensor_version)
 	WHERE p.id = h.id
-		AND (p.last_seen_at IS NULL OR p.last_seen_at < now_at - interval '1 minute'
-			OR p.sensor_version IS DISTINCT FROM coalesce(report_sensor_version, p.sensor_version));
+		AND (p.last_seen_at IS NULL OR p.last_seen_at < seen_at - interval '1 minute'
+			OR (p.last_seen_at <= seen_at AND p.sensor_version IS DISTINCT FROM coalesce(report_sensor_version, p.sensor_version)));
 	outcome := 'recorded';
 END
 $$;
@@ -2160,9 +2235,10 @@ ALTER TABLE public.events ADD COLUMN incident_id uuid CONSTRAINT events_incident
 
 -- The console lists events from the most recently recorded to the oldest, also
 -- those of one incident, a page at a time. The order follows the time of
--- writing, not of arrival: a DNS query is recorded up to five minutes after it
--- arrived, and ordered by arrival it could land behind pages that a client has
--- already read. Events are written on the path of the trigger, so they get no
+-- writing, not of arrival: an event is recorded up to an hour after it
+-- occurred, such as a DNS query that waited in the queue or an entry that waited
+-- on an edge, and ordered by arrival it could land behind pages that a client
+-- has already read. Events are written on the path of the trigger, so they get no
 -- further index; the events of a honeytoken are those of its incidents.
 CREATE INDEX events_recorded_at_id_idx ON public.events (recorded_at DESC, id DESC);
 CREATE INDEX events_incident_id_recorded_at_id_idx ON public.events (incident_id, recorded_at DESC, id DESC);
@@ -2188,13 +2264,14 @@ REVOKE ALL ON public.events, public.event_attempts, public.event_tool_calls, pub
 	FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.incidents_change_status() FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.untrusted_text_valid(text, integer) FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.event_limit_reached(uuid) FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text)
+REVOKE ALL ON FUNCTION public.event_limit_reached(uuid, timestamptz) FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.record_delay(interval) FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)
 	FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text,
+REVOKE ALL ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text,
 	text, text, jsonb, jsonb) FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.record_honeypot_heartbeat(bytea, text) FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) FROM PUBLIC, nyktus_console;
 
 -- The console reads events and incidents and triages incidents: it moves their
 -- status, writes notes and overrides the severity and the techniques. It cannot
@@ -2252,11 +2329,12 @@ BEGIN
 		FROM unnest(ARRAY[
 			'public.incidents_change_status()',
 			'public.untrusted_text_valid(text, integer)',
-			'public.event_limit_reached(uuid)',
-			'public.record_honeytoken_request(text[], text, inet, text, text, text, text)',
+			'public.event_limit_reached(uuid, timestamptz)',
+			'public.record_delay(interval)',
+			'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)',
 			'public.record_dns_query(text, text, text, text, text, inet, interval)',
-			'public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',
-			'public.record_honeypot_heartbeat(bytea, text)'
+			'public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',
+			'public.record_honeypot_heartbeat(bytea, text, interval)'
 		]) AS f (signature)
 	)
 	SELECT string_agg(object || ': ' || privilege, ', ' ORDER BY object, privilege) FILTER (WHERE wanted AND NOT held),
@@ -2905,18 +2983,72 @@ BEGIN
 END
 $$;
 
--- The trigger and the DNS role reach nothing but their functions, and the
--- worker nothing but its tables. Everything in the schema is revoked here, at
--- its end, including the table of the migration runner, so that default
--- privileges set by an operator cannot widen them beyond it.
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM nyktus_trigger, nyktus_dns, nyktus_worker;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM nyktus_trigger, nyktus_dns, nyktus_worker;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM nyktus_trigger, nyktus_dns, nyktus_worker;
-GRANT USAGE ON SCHEMA public TO nyktus_trigger, nyktus_dns, nyktus_worker;
-GRANT EXECUTE ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text) TO nyktus_trigger;
-GRANT EXECUTE ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text,
+-- An edge runs the trigger or the DNS role where the database cannot be
+-- reached, such as in a perimeter network, and buffers what it would have
+-- recorded. The collector, inside, fetches it and records it through the same
+-- functions as the trigger and the DNS role. An edge numbers its entries from
+-- the start of its process, which it names by a random epoch, and forgets an
+-- entry once the collector has asked for those after it.
+--
+-- The collector keeps, per edge, the number of the last entry it recorded, and
+-- moves it in the transaction that records the entries, so that an entry is
+-- recorded once even if the collector stops before the edge learns that it was.
+-- The row is locked while a batch is recorded, so that two collectors never
+-- record the same entries. The time of the last fetch tells whether an edge is
+-- still reached; the database sets it.
+CREATE TABLE public.edge_cursors (
+	-- The name of the edge in the configuration of the collector.
+	edge      text PRIMARY KEY,
+	epoch     uuid NOT NULL,
+	seq       bigint NOT NULL,
+	pulled_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+
+	CONSTRAINT edge_cursors_edge_check CHECK (edge ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
+	CONSTRAINT edge_cursors_seq_check CHECK (seq >= 0)
+);
+
+-- A cursor never moves back on the same run of an edge, because the entries
+-- before it were recorded and HTTP requests and DNS queries carry nothing by
+-- which a second recording could be recognized. A new epoch starts anew. The
+-- collector checks this; the trigger is the last line of defense, and it sets
+-- the time of the fetch.
+CREATE FUNCTION public.edge_cursors_move() RETURNS trigger
+	LANGUAGE plpgsql
+	SET search_path = ''
+AS $$
+BEGIN
+	IF TG_OP = 'UPDATE' AND NEW.epoch = OLD.epoch AND NEW.seq < OLD.seq THEN
+		RAISE EXCEPTION 'the cursor of edge % cannot move from % back to %', OLD.edge, OLD.seq, NEW.seq
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'edge_cursors_seq_forward';
+	END IF;
+	NEW.pulled_at := clock_timestamp();
+	RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER edge_cursors_move
+	BEFORE INSERT OR UPDATE ON public.edge_cursors
+	FOR EACH ROW EXECUTE FUNCTION public.edge_cursors_move();
+
+-- Default privileges set by an operator could grant more than this migration
+-- intends, so everything is revoked before the grants. The console reads
+-- nothing of it.
+REVOKE ALL ON public.edge_cursors FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.edge_cursors_move() FROM PUBLIC, nyktus_console;
+
+-- The trigger and the DNS role reach nothing but their functions, the collector
+-- nothing but theirs and its cursors, and the worker nothing but its tables.
+-- Everything in the schema is revoked here, at its end, including the table of
+-- the migration runner, so that default privileges set by an operator cannot
+-- widen them beyond it.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM nyktus_trigger, nyktus_dns, nyktus_worker, nyktus_collector;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM nyktus_trigger, nyktus_dns, nyktus_worker, nyktus_collector;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM nyktus_trigger, nyktus_dns, nyktus_worker, nyktus_collector;
+GRANT USAGE ON SCHEMA public TO nyktus_trigger, nyktus_dns, nyktus_worker, nyktus_collector;
+GRANT EXECUTE ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval) TO nyktus_trigger;
+GRANT EXECUTE ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text,
 	text, text, text, jsonb, jsonb) TO nyktus_trigger;
-GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text) TO nyktus_trigger;
+GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) TO nyktus_trigger;
 GRANT EXECUTE ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) TO nyktus_dns;
 
 -- GRANT and REVOKE only warn when the executing role lacks the privilege, so the
@@ -2929,9 +3061,9 @@ DECLARE
 BEGIN
 	FOR role_name, function_names IN VALUES
 		('nyktus_trigger', ARRAY[
-			'public.record_honeytoken_request(text[], text, inet, text, text, text, text)',
-			'public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',
-			'public.record_honeypot_heartbeat(bytea, text)'
+			'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)',
+			'public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',
+			'public.record_honeypot_heartbeat(bytea, text, interval)'
 		]),
 		('nyktus_dns', ARRAY['public.record_dns_query(text, text, text, text, text, inet, interval)'])
 	LOOP
@@ -2962,6 +3094,96 @@ BEGIN
 			RAISE EXCEPTION '% has more privileges than granted; check the default privileges of the owner', role_name;
 		END IF;
 	END LOOP;
+END
+$$;
+
+-- The collector records what edges buffered, through the functions of the
+-- trigger and the DNS role, and moves its cursors. It reads no inventory: like
+-- the trigger, it learns only the outcome of each entry, and it passes nothing
+-- back to the edge. It cannot choose the time of a fetch.
+GRANT EXECUTE ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)
+	TO nyktus_collector;
+GRANT EXECUTE ON FUNCTION public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text,
+	text, text, text, jsonb, jsonb) TO nyktus_collector;
+GRANT EXECUTE ON FUNCTION public.record_honeypot_heartbeat(bytea, text, interval) TO nyktus_collector;
+GRANT EXECUTE ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) TO nyktus_collector;
+GRANT SELECT ON public.edge_cursors TO nyktus_collector;
+GRANT INSERT (edge, epoch, seq) ON public.edge_cursors TO nyktus_collector;
+GRANT UPDATE (epoch, seq) ON public.edge_cursors TO nyktus_collector;
+
+-- GRANT and REVOKE only warn when the executing role lacks the privilege, so the
+-- result is verified instead of assumed, in both directions: every privilege on
+-- every relation and function of the schema is compared with the grants above.
+DO $$
+DECLARE
+	missing text;
+	extra text;
+BEGIN
+	WITH granted (relname, attname, privilege) AS (
+		-- A NULL column stands for the whole table.
+		VALUES
+			('edge_cursors', NULL, 'SELECT'),
+			('edge_cursors', 'edge', 'INSERT'), ('edge_cursors', 'epoch', 'INSERT'), ('edge_cursors', 'seq', 'INSERT'),
+			('edge_cursors', 'epoch', 'UPDATE'), ('edge_cursors', 'seq', 'UPDATE')
+	),
+	functions (signature) AS (
+		VALUES
+			('public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)'::regprocedure),
+			('public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)'::regprocedure),
+			('public.record_honeypot_heartbeat(bytea, text, interval)'::regprocedure),
+			('public.record_dns_query(text, text, text, text, text, inet, interval)'::regprocedure)
+	),
+	relations AS (
+		SELECT c.oid, c.relname, c.relkind FROM pg_catalog.pg_class AS c
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+	),
+	privileges (object, privilege, held, wanted) AS (
+		SELECT 'schema public', p.privilege, has_schema_privilege('nyktus_collector', 'public', p.privilege),
+			p.privilege = 'USAGE'
+		FROM unnest(ARRAY['USAGE', 'CREATE']) AS p (privilege)
+		UNION ALL
+		SELECT r.relname::text, p.privilege,
+			has_table_privilege('nyktus_collector', r.oid, p.privilege),
+			EXISTS (
+				SELECT FROM granted AS g
+				WHERE g.relname = r.relname AND g.attname IS NULL AND g.privilege = p.privilege
+			)
+		FROM relations AS r
+		CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p (privilege)
+		WHERE r.relkind <> 'S'
+		UNION ALL
+		SELECT r.relname || '.' || a.attname, p.privilege,
+			has_column_privilege('nyktus_collector', r.oid, a.attnum, p.privilege),
+			EXISTS (
+				SELECT FROM granted AS g
+				WHERE g.relname = r.relname AND coalesce(g.attname, a.attname) = a.attname AND g.privilege = p.privilege
+			)
+		FROM relations AS r
+		JOIN pg_catalog.pg_attribute AS a ON a.attrelid = r.oid AND a.attnum > 0 AND NOT a.attisdropped
+		CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p (privilege)
+		WHERE r.relkind <> 'S'
+		UNION ALL
+		SELECT r.relname::text, p.privilege, has_sequence_privilege('nyktus_collector', r.oid, p.privilege), false
+		FROM relations AS r
+		CROSS JOIN unnest(ARRAY['USAGE', 'SELECT', 'UPDATE']) AS p (privilege)
+		WHERE r.relkind = 'S'
+		UNION ALL
+		SELECT f.oid::regprocedure::text, 'EXECUTE', has_function_privilege('nyktus_collector', f.oid, 'EXECUTE'),
+			f.oid IN (SELECT signature FROM functions)
+		FROM pg_catalog.pg_proc AS f
+		WHERE f.pronamespace = 'public'::regnamespace
+	)
+	SELECT string_agg(object || ': ' || privilege, ', ' ORDER BY object, privilege) FILTER (WHERE wanted AND NOT held),
+		string_agg(object || ': ' || privilege, ', ' ORDER BY object, privilege) FILTER (WHERE held AND NOT wanted)
+	INTO missing, extra
+	FROM privileges;
+
+	IF missing IS NOT NULL THEN
+		RAISE EXCEPTION 'nyktus_collector lacks privileges (%); run migrations as the owner of the schema', missing;
+	END IF;
+	IF extra IS NOT NULL THEN
+		RAISE EXCEPTION 'nyktus_collector has more privileges than granted (%); check the default privileges of the owner', extra;
+	END IF;
 END
 $$;
 

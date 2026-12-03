@@ -69,7 +69,8 @@ func TestDNSRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"INSERT INTO event_jobs (event_id) VALUES (gen_random_uuid())",
 		"UPDATE honeytokens SET enabled = true",
 		recordRequest,
-		"SELECT public.event_limit_reached(gen_random_uuid())",
+		"SELECT public.event_limit_reached(gen_random_uuid(), now())",
+		"SELECT public.record_delay(interval '1 minute')",
 		"SELECT public.untrusted_text_valid('a', 1)",
 		"SELECT public.attack_technique_ids_valid('{T1078}')",
 		"SELECT * FROM public.event_tool_calls",
@@ -80,7 +81,7 @@ func TestDNSRole_HasOnlyGrantedPrivileges(t *testing.T) {
 	_, triggerURL := dbtest.Role(t, ownerURL, "trigger", "IN ROLE "+pgx.Identifier{schematest.TriggerRole}.Sanitize())
 	triggerPool := schematest.Open(t, triggerURL)
 	expectDenied(t, triggerPool, recordQuery)
-	expectDenied(t, triggerPool, "SELECT public.event_limit_reached(gen_random_uuid())")
+	expectDenied(t, triggerPool, "SELECT public.event_limit_reached(gen_random_uuid(), now())")
 }
 
 func TestDNSRole_HasNoPrivilegesBeyondItsFunction(t *testing.T) {
@@ -156,7 +157,7 @@ func TestSchema_ChecksEventsOfChannels(t *testing.T) {
 		{"long type", with(dnsRow, 5, strings.Repeat("A", 17)), "events_dns_qtype_check"},
 		{"unknown transport", with(dnsRow, 6, "quic"), "events_dns_transport_check"},
 		{"occurred after it was recorded", with(dnsRow, 7, "-1s"), "events_occurred_at_check"},
-		{"occurred more than five minutes before", with(dnsRow, 7, "5m 1s"), "events_occurred_at_check"},
+		{"occurred more than an hour before", with(dnsRow, 7, "1h 1s"), "events_occurred_at_check"},
 	} {
 		_, err := pool.Exec(t.Context(), insert, tt.args...)
 		var pgErr *pgconn.PgError
@@ -164,7 +165,7 @@ func TestSchema_ChecksEventsOfChannels(t *testing.T) {
 			t.Errorf("%s: error = %v, want a violation of %s", tt.name, err, tt.constraint)
 		}
 	}
-	for name, row := range map[string][]any{"HTTP": httpRow, "DNS": dnsRow, "DNS without prefix labels": with(dnsRow, 4, "")} {
+	for name, row := range map[string][]any{"HTTP": httpRow, "DNS": dnsRow, "DNS without prefix labels": with(dnsRow, 4, ""), "DNS an hour late": with(dnsRow, 7, "1h")} {
 		if _, err := pool.Exec(t.Context(), insert, row...); err != nil {
 			t.Errorf("valid %s row: %v", name, err)
 		}
