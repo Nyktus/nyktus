@@ -230,6 +230,8 @@ func TestLoadServe_ZonesAgreeWithTheRuleOfTheDNSRole(t *testing.T) {
 	t.Parallel()
 	for _, zone := range []string{
 		"d.example.com",
+		"D.Example.COM",
+		"d.example.com.",
 		"a-b.example.com",
 		"x1.example1",
 		strings.Repeat(strings.Repeat("z", 63)+".", 3) + "example1",
@@ -244,10 +246,17 @@ func TestLoadServe_ZonesAgreeWithTheRuleOfTheDNSRole(t *testing.T) {
 	} {
 		env := dnsEnv()
 		env["NYKTUS_DNS_ZONES"] = zone
-		_, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleDNS})
-		q := nyktusdns.Query{Value: "q3xwz7a2kfm4ub6tyc5nre2lpa", Zone: zone, QType: "A", Transport: "udp"}
+		cfg, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleDNS})
+		// The DNS role records the zone as the configuration returns it, in
+		// lower case without a trailing dot; a refused zone is compared in that
+		// form as well.
+		recorded := strings.ToLower(strings.TrimSuffix(zone, "."))
+		if err == nil {
+			recorded = cfg.DNS.Zones[0]
+		}
+		q := nyktusdns.Query{Value: "q3xwz7a2kfm4ub6tyc5nre2lpa", Zone: recorded, QType: "A", Transport: "udp"}
 		if valid := q.Validate() == nil; valid != (err == nil) {
-			t.Errorf("zone %q: configuration error = %v, DNS role accepts it = %t; want both to agree", zone, err, valid)
+			t.Errorf("zone %q: configuration error = %v, DNS role accepts %q = %t; want both to agree", zone, err, recorded, valid)
 		}
 	}
 }

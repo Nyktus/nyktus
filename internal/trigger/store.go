@@ -17,7 +17,9 @@ import (
 // record_honeytoken_request, record_honeypot_session and
 // record_honeypot_heartbeat, the only privileges of the trigger's database
 // role. The collector records the requests and reports of an edge through it as
-// well.
+// well. Record checks a request itself; a session or a heartbeat is what
+// DecodeReport returned, which the collector applies to the bytes that it
+// fetched, as the trigger does to the body of a report.
 type Store struct {
 	q db.Querier
 }
