@@ -26,8 +26,8 @@ const (
 	// maxRecordDelay is how long a query may wait in the queue to be recorded;
 	// an older query is dropped and counted in the log. A queue that holds
 	// queries longer stands for a database that is gone, and an edge, not the
-	// queue, is the way to outlast that. The database accepts up to an hour,
-	// for the edge.
+	// queue, is the way to outlast that. The database accepts the same five
+	// minutes from the DNS role; only the collector of an edge may pass an hour.
 	maxRecordDelay = 5 * time.Minute
 	// maxQueued bounds the queries that wait to be recorded, so that a burst
 	// is recorded in full while a flood cannot grow the memory without bound.

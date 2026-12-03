@@ -24,14 +24,15 @@ import (
 // fixture holds a migrated database, a pool of the owner to set up and inspect
 // rows, and a store that connects with the DNS role's database role.
 type fixture struct {
-	owner *pgxpool.Pool
-	store *Store
+	ownerURL string
+	owner    *pgxpool.Pool
+	store    *Store
 }
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	ownerURL, dnsURL := schematest.DNS(t)
-	return fixture{owner: schematest.Open(t, ownerURL), store: NewStore(schematest.Open(t, dnsURL))}
+	return fixture{ownerURL: ownerURL, owner: schematest.Open(t, ownerURL), store: NewStore(schematest.Open(t, dnsURL))}
 }
 
 // honeytoken creates a honeytoken with a new trigger value and returns its
@@ -271,27 +272,32 @@ func TestDNS_IdenticalAnswersWithTheDatabase(t *testing.T) {
 
 // The event keeps the time the query arrived, from how long it waited, within
 // the five minutes that the database accepts from the DNS role: a negative delay
-// counts as none, a longer one as five minutes. Only the collector may pass an
-// hour.
+// counts as none, a longer one as five minutes. The collector, which records the
+// queries that an edge buffered through the same function, may pass an hour.
 func TestStore_KeepsTheTimeOfReceiptWithinTheWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	_, collectorURL := dbtest.Role(t, f.ownerURL, "collector", "IN ROLE "+pgx.Identifier{schematest.CollectorRole}.Sanitize())
+	collector := NewStore(schematest.Open(t, collectorURL))
 
 	for _, tt := range []struct {
 		name      string
+		store     *Store
 		received  time.Duration // before now; negative is in the future
 		wantDelay time.Duration // how long before writing the event occurred
 	}{
-		{"now", 0, 0},
-		{"four minutes ago", 4 * time.Minute, 4 * time.Minute},
-		{"negative delay", -time.Hour, 0},
-		{"ten minutes ago", 10 * time.Minute, 5 * time.Minute},
-		{"two hours ago", 2 * time.Hour, 5 * time.Minute},
+		{"now", f.store, 0, 0},
+		{"four minutes ago", f.store, 4 * time.Minute, 4 * time.Minute},
+		{"negative delay", f.store, -time.Hour, 0},
+		{"ten minutes ago", f.store, 10 * time.Minute, 5 * time.Minute},
+		{"two hours ago", f.store, 2 * time.Hour, 5 * time.Minute},
+		{"collector ten minutes ago", collector, 10 * time.Minute, 10 * time.Minute},
+		{"collector two hours ago", collector, 2 * time.Hour, time.Hour},
 	} {
 		id, v := f.honeytoken(t, "dns", true, nil)
 		q := dnsQuery(v)
 		q.ReceivedAt = time.Now().Add(-tt.received)
-		if res, err := f.store.Record(t.Context(), q); err != nil || res.Outcome != OutcomeRecorded {
+		if res, err := tt.store.Record(t.Context(), q); err != nil || res.Outcome != OutcomeRecorded {
 			t.Fatalf("%s: Record() = %+v, %v", tt.name, res, err)
 		}
 		var delay time.Duration

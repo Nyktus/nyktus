@@ -1590,8 +1590,8 @@ CREATE TABLE public.events (
 	CONSTRAINT events_dns_transport_check CHECK (dns_transport IN ('udp', 'tcp'))
 );
 
--- The limit of events per resource counts its events that occurred since a
--- minute before an event.
+-- The limit of events per resource counts its events that occurred within a
+-- minute of an event.
 CREATE INDEX events_resource_id_occurred_at_idx ON public.events (resource_id, occurred_at);
 
 -- A report that reaches the trigger twice is stored once. Only sessions are
@@ -1688,10 +1688,12 @@ CREATE TABLE public.event_tool_calls (
 -- The window starts a minute before the event occurred, not before it is
 -- written, so that what an edge buffered while the collector or the database
 -- was away is limited as it would have been when it arrived, not dropped
--- beyond the first hundred. It has no end: events that occurred later, such as
--- those written meanwhile, count as well, which only ever lowers the budget and
--- keeps events of one instant, whose times the clocks of two hosts may order
--- either way, within it. A caller moves the time back by at most what
+-- beyond the first hundred. It reaches as far after the event as before it, so
+-- that events of one instant, whose times the clocks of two hosts may order
+-- either way, count together, but the backlog of one edge does not use up the
+-- budget of another that the collector records after it, or of live events
+-- that arrived since: what an edge buffered is limited by the events around it
+-- in time, in whatever order they are written. A caller moves the time back by at most what
 -- record_delay allows, so a compromised trigger or DNS role gains at most five
 -- minutes of budget, and the collector, inside, at most an hour. The time is a
 -- parameter, so that the index can be used.
@@ -1708,6 +1710,7 @@ BEGIN
 			SELECT FROM public.events AS e
 			WHERE e.resource_id = resource
 				AND e.occurred_at > occurred - interval '1 minute'
+				AND e.occurred_at < occurred + interval '1 minute'
 			LIMIT 100
 		) AS recent
 	) >= 100;
@@ -1719,10 +1722,14 @@ $$;
 -- for the trigger and the DNS role, whose queue holds a query that long, and at
 -- most an hour for the collector, which records what an edge buffered while it
 -- or the database was away. The login of the session decides, because the
--- recording functions run with the rights of their owner; a role that only the
--- collector holds moves an event back an hour, so a compromised internet-facing
--- host can date an event back by no more than five minutes. A superuser counts
--- as a member of every role, but no server role runs as one.
+-- recording functions run with the rights of their owner and a compromised host
+-- cannot change it; a login that is also a member of the trigger's or the DNS
+-- role's group role keeps the five minutes, so a compromised internet-facing
+-- host can date an event back by no more than five minutes, also when its
+-- login was set up with too many roles. A superuser counts as a member of every
+-- role and keeps the five minutes too. The server refuses a login that sets
+-- another role at connection, which would hide memberships of the login from
+-- its checks.
 CREATE FUNCTION public.record_delay(requested interval) RETURNS interval
 	LANGUAGE plpgsql
 	STABLE
@@ -1730,7 +1737,10 @@ CREATE FUNCTION public.record_delay(requested interval) RETURNS interval
 AS $$
 BEGIN
 	RETURN least(greatest(coalesce(requested, interval '0'), interval '0'),
-		CASE WHEN pg_catalog.pg_has_role(session_user, 'nyktus_collector', 'MEMBER') THEN interval '1 hour'
+		CASE WHEN pg_catalog.pg_has_role(session_user, 'nyktus_collector', 'MEMBER')
+				AND NOT pg_catalog.pg_has_role(session_user, 'nyktus_trigger', 'MEMBER')
+				AND NOT pg_catalog.pg_has_role(session_user, 'nyktus_dns', 'MEMBER')
+			THEN interval '1 hour'
 			ELSE interval '5 minutes' END);
 END
 $$;

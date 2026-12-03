@@ -132,12 +132,17 @@ FROM events AS e`).Scan(&resourceType, &resourceID, &typ, &techniques, &ip, &met
 // A request that an edge answered is recorded later. The event keeps the time
 // the request arrived, from how long it waited: a negative delay counts as none,
 // and a delay is cut to five minutes for the trigger and to an hour for the
-// collector, decided by the login. The trigger records while it answers and
-// passes no time of receipt.
+// collector, decided by the login; a login that is also a member of the group
+// role of the trigger or the DNS role keeps the five minutes. The trigger records while it
+// answers and passes no time of receipt.
 func TestStore_KeepsTheTimeOfReceiptWithinTheBoundOfTheCaller(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	collector := f.collector(t)
+	_, bothURL := dbtest.Role(t, f.ownerURL, "both", "IN ROLE "+pgx.Identifier{schematest.CollectorRole}.Sanitize()+", "+pgx.Identifier{schematest.TriggerRole}.Sanitize())
+	both := NewStore(schematest.Open(t, bothURL))
+	_, withDNSURL := dbtest.Role(t, f.ownerURL, "withdns", "IN ROLE "+pgx.Identifier{schematest.CollectorRole}.Sanitize()+", "+pgx.Identifier{schematest.DNSRole}.Sanitize())
+	withDNS := NewStore(schematest.Open(t, withDNSURL))
 
 	for _, tt := range []struct {
 		name      string
@@ -154,6 +159,8 @@ func TestStore_KeepsTheTimeOfReceiptWithinTheBoundOfTheCaller(t *testing.T) {
 		{"collector 59 minutes ago", collector, 59 * time.Minute, 59 * time.Minute},
 		{"collector two hours ago", collector, 2 * time.Hour, time.Hour},
 		{"collector negative delay", collector, -time.Hour, 0},
+		{"collector that is also a trigger", both, 10 * time.Minute, 5 * time.Minute},
+		{"collector that is also a DNS role", withDNS, 10 * time.Minute, 5 * time.Minute},
 	} {
 		id, v := f.honeytoken(t, "web_url", true, nil, nil)
 		r := Request{Values: []string{v}, Method: http.MethodGet}
@@ -176,27 +183,30 @@ func TestStore_KeepsTheTimeOfReceiptWithinTheBoundOfTheCaller(t *testing.T) {
 	}
 }
 
-// The limit counts from a minute before an event occurred, so that what an edge
-// buffered during an outage is limited as it would have been when it arrived:
-// three requests a minute over 40 minutes are all recorded, a hundred of one
-// instant fill it, and a later minute has a budget of its own.
-func TestStore_LimitCountsTheMinuteBeforeTheEvent(t *testing.T) {
+// The limit counts the events within a minute of an event, so that what an edge
+// buffered during an outage is limited as it would have been when it arrived,
+// in whatever order it is written: the backlogs of two edges with three
+// requests a minute over 40 minutes are all recorded, one after the other, a
+// hundred of one instant fill it, and a later minute has a budget of its own.
+func TestStore_LimitCountsTheMinuteAroundTheEvent(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	collector := f.collector(t)
 
 	id, v := f.honeytoken(t, "web_url", true, nil, nil)
 	now := time.Now()
-	for m := range 40 {
-		for range 3 {
-			r := Request{Values: []string{v}, Method: http.MethodGet, ReceivedAt: now.Add(-time.Duration(45-m) * time.Minute)}
-			if res, err := collector.Record(t.Context(), r); err != nil || res.Outcome != OutcomeRecorded {
-				t.Fatalf("minute %d: Record() = %+v, %v; want recorded", m, res, err)
+	for edge := range 2 {
+		for m := range 40 {
+			for range 3 {
+				r := Request{Values: []string{v}, Method: http.MethodGet, ReceivedAt: now.Add(-time.Duration(45-m) * time.Minute)}
+				if res, err := collector.Record(t.Context(), r); err != nil || res.Outcome != OutcomeRecorded {
+					t.Fatalf("edge %d, minute %d: Record() = %+v, %v; want recorded", edge, m, res, err)
+				}
 			}
 		}
 	}
-	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 120 {
-		t.Errorf("%d events of the backlog, want 120", n)
+	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 240 {
+		t.Errorf("%d events of the backlogs, want 240", n)
 	}
 
 	_, v = f.honeytoken(t, "web_url", true, nil, nil)
@@ -294,6 +304,7 @@ SELECT count(*) FROM (
 	SELECT FROM public.events AS e
 	WHERE e.resource_id = $1
 		AND e.occurred_at > $2 - interval '1 minute'
+		AND e.occurred_at < $2 + interval '1 minute'
 	LIMIT 100
 ) AS recent`); err != nil {
 		t.Fatal(err)
@@ -316,7 +327,7 @@ SELECT count(*) FROM (
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(plan.String(), "Index Cond: ((resource_id = $1) AND (occurred_at > ($2 - '00:01:00'::interval)))") {
+	if !strings.Contains(plan.String(), "Index Cond: ((resource_id = $1) AND (occurred_at > ($2 - '00:01:00'::interval)) AND (occurred_at < ($2 + '00:01:00'::interval)))") {
 		t.Errorf("plan does not seek into the index by honeytoken and time:\n%s", plan.String())
 	}
 }
