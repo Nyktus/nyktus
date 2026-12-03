@@ -52,10 +52,11 @@ func (r *fakeRecorder) recorded() []Query {
 	return append([]Query(nil), r.queries...)
 }
 
-func testOptions(rec Recorder) Options {
+func testOptions(t *testing.T, rec Recorder) Options {
+	t.Helper()
 	return Options{
 		Logger:      slog.New(slog.DiscardHandler),
-		Recorder:    rec,
+		Recorder:    validatingRecorder{t: t, inner: rec},
 		Zones:       []string{zone, "e.example.org"},
 		Nameservers: []string{"ns1.example.net", "ns2.example.net"},
 		AnswerIPv4:  netip.MustParseAddr("203.0.113.7"),
@@ -196,7 +197,7 @@ func TestDNS_IdenticalAnswers(t *testing.T) {
 		i++
 	}
 	rec := &fakeRecorder{behavior: func(q Query) (Result, error) { return behaviors[q.Value](q) }}
-	s := startServer(t, testOptions(rec))
+	s := startServer(t, testOptions(t, rec))
 
 	for _, network := range []string{"udp", "tcp"} {
 		for _, edns := range []bool{false, true} {
@@ -232,7 +233,7 @@ func TestDNS_IdenticalAnswers(t *testing.T) {
 // caching.
 func TestDNS_AnswersByForm(t *testing.T) {
 	t.Parallel()
-	s := startServer(t, testOptions(&fakeRecorder{}))
+	s := startServer(t, testOptions(t, &fakeRecorder{}))
 	name := "host." + zone + "."
 
 	res := exchange(t, s, "udp", question(name, dns.TypeA))
@@ -286,7 +287,7 @@ func TestDNS_AnswersByForm(t *testing.T) {
 // receives the synthesized record of RFC 8482.
 func TestDNS_WithoutAddresses(t *testing.T) {
 	t.Parallel()
-	o := testOptions(&fakeRecorder{})
+	o := testOptions(t, &fakeRecorder{})
 	o.AnswerIPv4, o.AnswerIPv6 = netip.Addr{}, netip.Addr{}
 	s := startServer(t, o)
 
@@ -307,7 +308,7 @@ func TestDNS_WithoutAddresses(t *testing.T) {
 func TestDNS_NoRecursion(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
-	s := startServer(t, testOptions(rec))
+	s := startServer(t, testOptions(t, rec))
 
 	for _, name := range []string{"example.com.", "www.example.org.", value + ".example.com.", "xd.example.com.", "."} {
 		for _, network := range []string{"udp", "tcp"} {
@@ -331,7 +332,7 @@ func TestDNS_NoRecursion(t *testing.T) {
 func TestDNS_NoAnswerToChaosQueries(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
-	s := startServer(t, testOptions(rec))
+	s := startServer(t, testOptions(t, rec))
 
 	for _, name := range []string{"version.bind.", "hostname.bind.", "id.server.", "version.server.", value + "." + zone + "."} {
 		m := question(name, dns.TypeTXT)
@@ -351,7 +352,7 @@ func TestDNS_NoAnswerToChaosQueries(t *testing.T) {
 // are not offered.
 func TestDNS_RefusesTransfersAndOtherOpcodes(t *testing.T) {
 	t.Parallel()
-	s := startServer(t, testOptions(&fakeRecorder{}))
+	s := startServer(t, testOptions(t, &fakeRecorder{}))
 
 	for _, qtype := range []uint16{dns.TypeAXFR, dns.TypeIXFR} {
 		res := exchange(t, s, "tcp", question(zone+".", qtype))
@@ -383,7 +384,7 @@ func TestDNS_RefusesTransfersAndOtherOpcodes(t *testing.T) {
 // cannot be made to answer each other.
 func TestDNS_IgnoresResponses(t *testing.T) {
 	t.Parallel()
-	s := startServer(t, testOptions(&fakeRecorder{}))
+	s := startServer(t, testOptions(t, &fakeRecorder{}))
 
 	m := question(zone+".", dns.TypeSOA)
 	m.Response = true
@@ -399,7 +400,7 @@ func TestDNS_IgnoresResponses(t *testing.T) {
 func TestDNS_RecordsTheQueriesOfValues(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
-	s := startServer(t, testOptions(rec))
+	s := startServer(t, testOptions(t, rec))
 
 	exchange(t, s, "udp", question(strings.ToUpper(value)+".D.Example.Com.", dns.TypeA))
 	exchange(t, s, "tcp", question("VPN.Db01."+value+".e.example.org.", dns.TypeMX))
@@ -437,7 +438,7 @@ func TestDNS_RecordsTheQueriesOfValues(t *testing.T) {
 func TestDNS_ApexIsNoValue(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
-	o := testOptions(rec)
+	o := testOptions(t, rec)
 	o.Zones = []string{"x." + value}
 	s := startServer(t, o)
 
@@ -461,7 +462,7 @@ func TestDNS_RecordingIsDetachedAndHasItsOwnDeadline(t *testing.T) {
 		<-release
 		return Result{Outcome: OutcomeRecorded}, nil
 	}}
-	o := testOptions(&ctxRecorder{inner: rec, deadline: deadline})
+	o := testOptions(t, &ctxRecorder{inner: rec, deadline: deadline})
 	s := startServer(t, o)
 
 	start := time.Now()
@@ -520,7 +521,7 @@ func TestDNS_BoundsTheQueueOfRecordings(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
 	var logs bytes.Buffer
-	o := testOptions(rec)
+	o := testOptions(t, rec)
 	o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	h := New(o)
 
@@ -555,7 +556,7 @@ func TestDNS_BoundsTheQueueOfRecordings(t *testing.T) {
 func TestDNS_RecoversPanics(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
-	o := testOptions(&fakeRecorder{})
+	o := testOptions(t, &fakeRecorder{})
 	o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	h := New(o)
 
@@ -571,7 +572,7 @@ func TestDNS_RecoversPanics(t *testing.T) {
 func TestDNS_LogsWithoutTheName(t *testing.T) {
 	t.Parallel()
 	var logs syncBuffer
-	o := testOptions(&fakeRecorder{})
+	o := testOptions(t, &fakeRecorder{})
 	o.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	s := startServer(t, o)
 
@@ -613,7 +614,7 @@ func (s *syncBuffer) String() string {
 // truncated, and the client asks again over TCP, where it is complete.
 func TestDNS_LimitsTheSizeOfAnswersOverUDP(t *testing.T) {
 	t.Parallel()
-	o := testOptions(&fakeRecorder{})
+	o := testOptions(t, &fakeRecorder{})
 	o.Nameservers = []string{
 		"ns1.a-long-name-of-a-name-server.example.net", "ns2.a-long-name-of-a-name-server.example.net",
 		"ns3.a-long-name-of-a-name-server.example.net", "ns4.a-long-name-of-a-name-server.example.net",
@@ -686,7 +687,7 @@ func TestSourceLimiter(t *testing.T) {
 
 func TestDNS_UDPRateLimit(t *testing.T) {
 	t.Parallel()
-	h := New(testOptions(&fakeRecorder{}))
+	h := New(testOptions(t, &fakeRecorder{}))
 	udp := &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 4000}
 	var truncated, dropped int
 	for range sourceBurst + 10 {
@@ -767,7 +768,7 @@ func TestDNS_QueriesAfterTheRecordingStopped(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
 	rec := &fakeRecorder{}
-	o := testOptions(rec)
+	o := testOptions(t, rec)
 	o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	h := New(o)
 	h.startRecording(t.Context())()
@@ -786,7 +787,7 @@ func TestDNS_RecordsTheQueueWhenTheServerStops(t *testing.T) {
 	var canceled []bool
 	var mu sync.Mutex
 	rec := &fakeRecorder{behavior: func(Query) (Result, error) { return Result{Outcome: OutcomeRecorded}, nil }}
-	h := New(testOptions(&checkingRecorder{inner: rec, check: func(ctx context.Context) {
+	h := New(testOptions(t, &checkingRecorder{inner: rec, check: func(ctx context.Context) {
 		mu.Lock()
 		defer mu.Unlock()
 		canceled = append(canceled, ctx.Err() != nil)
@@ -818,7 +819,7 @@ func TestDNS_DropsQueriesThatWaitedTooLong(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
 	var logs bytes.Buffer
-	o := testOptions(rec)
+	o := testOptions(t, rec)
 	o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	h := New(o)
 	start := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
@@ -868,7 +869,7 @@ func TestDNS_RecordsAsManyQueriesAtATimeAsConfigured(t *testing.T) {
 		mu.Unlock()
 		return Result{Outcome: OutcomeRecorded}, nil
 	}}
-	o := testOptions(rec)
+	o := testOptions(t, rec)
 	o.Recorders = 3
 	h := New(o)
 	for range 8 {

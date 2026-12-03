@@ -17,7 +17,9 @@ import (
 // record_honeytoken_request, record_honeypot_session and
 // record_honeypot_heartbeat, the only privileges of the trigger's database
 // role. The collector records the requests and reports of an edge through it as
-// well.
+// well. Record checks a request itself; a session or a heartbeat is what
+// DecodeReport returned, which the collector applies to the bytes that it
+// fetched, as the trigger does to the body of a report.
 type Store struct {
 	q db.Querier
 }
@@ -45,8 +47,13 @@ func CheckPrivileges(ctx context.Context, q db.Querier) error {
 	return db.CheckScope(ctx, q, db.Scope{GroupRole: "nyktus_trigger", Functions: recordFunctions})
 }
 
-// Record implements Recorder.
+// Record implements Recorder. It refuses a request that does not have the form
+// of one that the handler builds, before it reaches the database, so that what
+// the collector records from an edge is checked like what the trigger sends.
 func (s *Store) Record(ctx context.Context, r Request) (Result, error) {
+	if err := r.Validate(); err != nil {
+		return Result{}, fmt.Errorf("record request: %w", err)
+	}
 	var ip *netip.Addr
 	if r.ClientIP.IsValid() {
 		ip = &r.ClientIP

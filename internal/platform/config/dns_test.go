@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	nyktusdns "nyktus.org/nyktus/internal/dns"
 )
 
 func dnsEnv() map[string]string {
@@ -217,5 +219,44 @@ func TestLoadServe_ConsoleAndDNSReportZonesOnce(t *testing.T) {
 	_, err = LoadServe(fakeSource{env: env}.source(), []Role{RoleConsole, RoleDNS})
 	if err == nil || !strings.Contains(err.Error(), "NYKTUS_DNS_ZONES is required") {
 		t.Errorf("LoadServe() error = %v, want the zones required", err)
+	}
+}
+
+// The DNS role checks every query that it records, also one of an edge, against
+// a rule for the zone of its own, because it does not import this package. A
+// zone that the configuration accepts and the rule refuses would be answered
+// but never recorded, so both must agree.
+func TestLoadServe_ZonesAgreeWithTheRuleOfTheDNSRole(t *testing.T) {
+	t.Parallel()
+	for _, zone := range []string{
+		"d.example.com",
+		"D.Example.COM",
+		"d.example.com.",
+		"a-b.example.com",
+		"x1.example1",
+		strings.Repeat(strings.Repeat("z", 63)+".", 3) + "example1",
+		strings.Repeat(strings.Repeat("z", 63)+".", 3) + "example12",
+		strings.Repeat("z", 64) + ".example.com",
+		"com",
+		"d..example.com",
+		"-d.example.com",
+		"d-.example.com",
+		"_d.example.com",
+		"192.0.2.1",
+	} {
+		env := dnsEnv()
+		env["NYKTUS_DNS_ZONES"] = zone
+		cfg, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleDNS})
+		// The DNS role records the zone as the configuration returns it, in
+		// lower case without a trailing dot; a refused zone is compared in that
+		// form as well.
+		recorded := strings.ToLower(strings.TrimSuffix(zone, "."))
+		if err == nil {
+			recorded = cfg.DNS.Zones[0]
+		}
+		q := nyktusdns.Query{Value: "q3xwz7a2kfm4ub6tyc5nre2lpa", Zone: recorded, QType: "A", Transport: "udp"}
+		if valid := q.Validate() == nil; valid != (err == nil) {
+			t.Errorf("zone %q: configuration error = %v, DNS role accepts %q = %t; want both to agree", zone, err, recorded, valid)
+		}
 	}
 }

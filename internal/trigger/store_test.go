@@ -74,6 +74,16 @@ func (f fixture) count(t *testing.T, query string, args ...any) int {
 
 func ptr(s string) *string { return &s }
 
+// recordDirectly calls the database function with the trigger's database role
+// without the checks of the store, as a compromised trigger could.
+func (f fixture) recordDirectly(t *testing.T, values []string, method string) (Outcome, error) {
+	t.Helper()
+	var outcome Outcome
+	err := f.store.q.QueryRow(t.Context(), `
+SELECT outcome FROM public.record_honeytoken_request($1, $2, NULL, '', '', '', '', NULL)`, values, method).Scan(&outcome)
+	return outcome, err
+}
+
 // The trigger refuses to start with a login that can do more than record
 // requests, or that cannot record them. db.CheckScope covers every privilege;
 // this test checks that the trigger names its own role and functions.
@@ -428,9 +438,11 @@ func TestStore_RecordsAPostWithItsBody(t *testing.T) {
 		t.Errorf("event = %s %q, want a POST with the body of %d bytes", method, body, len(worst))
 	}
 
+	// The store refuses these methods itself; the schema refuses them as well,
+	// in case a compromised trigger calls the function directly.
 	for _, method := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions} {
-		if _, err := f.store.Record(t.Context(), Request{Values: []string{value}, Method: method}); err == nil {
-			t.Errorf("Record(%s) recorded the request, want an error", method)
+		if _, err := f.recordDirectly(t, []string{value}, method); err == nil {
+			t.Errorf("record_honeytoken_request(%s) recorded the request, want an error", method)
 		}
 	}
 	if n := f.count(t, "SELECT count(*) FROM events"); n != 1 {
@@ -553,8 +565,12 @@ func TestStore_FirstKnownValueDecides(t *testing.T) {
 	if err != nil || res.Outcome != OutcomeUnknown {
 		t.Errorf("Record(unknown, unknown) = %+v, %v, want unknown", res, err)
 	}
-	if res, err = f.store.Record(t.Context(), Request{Method: http.MethodGet}); err != nil || res.Outcome != OutcomeUnknown {
-		t.Errorf("Record() without values = %+v, %v, want unknown", res, err)
+	// The store refuses a request without values; the function, called
+	// directly, finds nothing.
+	for name, values := range map[string][]string{"empty": {}, "NULL": nil} {
+		if outcome, err := f.recordDirectly(t, values, http.MethodGet); err != nil || outcome != OutcomeUnknown {
+			t.Errorf("record_honeytoken_request() with %s values = %s, %v, want unknown", name, outcome, err)
+		}
 	}
 }
 
@@ -573,8 +589,10 @@ func TestStore_AcceptsAsManyValuesAsTheTriggerSends(t *testing.T) {
 	if res, err := f.store.Record(t.Context(), Request{Values: slices.Concat(values, []string{enabled}), Method: http.MethodGet}); err != nil || res.Outcome != OutcomeRecorded {
 		t.Errorf("Record(%d values) = %+v, %v, want recorded", maxCandidates, res, err)
 	}
-	if _, err := f.store.Record(t.Context(), Request{Values: slices.Concat(values, []string{enabled, enabled}), Method: http.MethodGet}); err == nil {
-		t.Errorf("Record(%d values) error = nil, want a refusal", maxCandidates+1)
+	// The store refuses more values itself; the function refuses them as well,
+	// in case a compromised trigger calls it directly.
+	if _, err := f.recordDirectly(t, slices.Concat(values, []string{enabled, strings.Repeat("z", triggerValueLength)}), http.MethodGet); err == nil {
+		t.Errorf("record_honeytoken_request(%d values) error = nil, want a refusal", maxCandidates+1)
 	}
 	if n := f.count(t, "SELECT count(*) FROM events"); n != 1 {
 		t.Errorf("%d events, want 1: the refused call records nothing", n)

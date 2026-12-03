@@ -205,7 +205,7 @@ func TestStore_AcceptsWhatTheHandlerProduces(t *testing.T) {
 	if len(prefix) != maxPrefixLength {
 		t.Fatalf("prefix of %d bytes, want the longest", len(prefix))
 	}
-	h := New(testOptions(f.store))
+	h := New(testOptions(t, f.store))
 	zoneName := strings.Repeat(strings.Repeat("z", 63)+".", 3) + "example1"
 	for _, tt := range []Query{
 		{Value: v, Zone: zoneName, Prefix: prefix, QType: qtypeName(0), Transport: "udp"},
@@ -233,7 +233,7 @@ func TestDNS_IdenticalAnswersWithTheDatabase(t *testing.T) {
 	_, url := f.honeytoken(t, "web_url", true, nil)
 
 	var logs syncBuffer
-	o := testOptions(f.store)
+	o := testOptions(t, f.store)
 	o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	s := startServer(t, o)
 	t.Cleanup(func() {
@@ -243,7 +243,7 @@ func TestDNS_IdenticalAnswersWithTheDatabase(t *testing.T) {
 	})
 	closed := schematest.Open(t, schematest.New(t))
 	closed.Close()
-	failing := startServer(t, testOptions(NewStore(closed)))
+	failing := startServer(t, testOptions(t, NewStore(closed)))
 
 	for _, network := range []string{"udp", "tcp"} {
 		for _, qtype := range []uint16{dns.TypeA, dns.TypeAAAA, dns.TypeTXT, dns.TypeANY} {

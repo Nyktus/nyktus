@@ -34,8 +34,13 @@ func CheckPrivileges(ctx context.Context, q db.Querier) error {
 	return db.CheckFunctionOnly(ctx, q, "nyktus_dns", recordFunction)
 }
 
-// Record implements Recorder.
+// Record implements Recorder. It refuses a query that does not have the form
+// of one that the handler builds, before it reaches the database, so that what
+// the collector records from an edge is checked like what the DNS role sends.
 func (s *Store) Record(ctx context.Context, q Query) (Result, error) {
+	if err := q.Validate(); err != nil {
+		return Result{}, fmt.Errorf("record query: %w", err)
+	}
 	var ip *netip.Addr
 	if q.Resolver.IsValid() {
 		ip = &q.Resolver
