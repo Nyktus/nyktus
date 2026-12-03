@@ -476,6 +476,8 @@ func TestStore_HeartbeatMovesTheReportAtMostOncePerMinute(t *testing.T) {
 func TestStore_LateReportsShowWhenTheSensorWasSeen(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	trigger := f.store
+	f.store = f.collector(t)
 
 	// created returns a honeypot that was created two hours ago, unless it is
 	// new.
@@ -537,6 +539,14 @@ func TestStore_LateReportsShowWhenTheSensorWasSeen(t *testing.T) {
 	beat(t, secret, 3*time.Hour, "0.4.0")
 	near(t, "heartbeat that waited three hours", seenAgo(t, id), time.Hour)
 
+	// The trigger passes no delay; one that it passed anyway is cut to five
+	// minutes.
+	id, secret = created(t, "telnet", false)
+	if res, err := trigger.RecordHeartbeat(t.Context(), SecretHash(secret), Heartbeat{ReceivedAt: time.Now().Add(-50 * time.Minute)}); err != nil || res.Outcome != ReportRecorded {
+		t.Fatalf("RecordHeartbeat() = %+v, %v", res, err)
+	}
+	near(t, "heartbeat of 50 minutes from the trigger", seenAgo(t, id), 5*time.Minute)
+
 	id, secret = created(t, "telnet", true)
 	beat(t, secret, 30*time.Minute, "0.4.0")
 	near(t, "heartbeat older than the honeypot", seenAgo(t, id), 0)
@@ -596,7 +606,7 @@ func TestStore_AcceptedSessionCountsAsAHeartbeat(t *testing.T) {
 		t.Error("a session that arrived twice does not count as a report")
 	}
 
-	for range 10 {
+	for range 99 {
 		f.session(t, secret, f.newSession(t))
 	}
 	reset()
@@ -675,18 +685,18 @@ func TestStore_SessionIdentifierIsStoredOnce(t *testing.T) {
 	}
 }
 
-// At most ten events per honeypot and minute are stored, and the limit is per
-// honeypot.
+// At most a hundred events per honeypot and minute are stored, and the limit is
+// per honeypot.
 func TestStore_LimitsEventsPerHoneypotAndMinute(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
 	id, secret := f.honeypot(t, enabled("ssh"))
 	_, other := f.honeypot(t, enabled("ssh"))
-	for i := range 12 {
+	for i := range 102 {
 		res := f.session(t, secret, f.newSession(t))
 		want := ReportRecorded
-		if i >= 10 {
+		if i >= 100 {
 			want = ReportLimited
 		}
 		if res.Outcome != want || res.HoneypotID != id {
@@ -707,18 +717,20 @@ func TestStore_LimitsEventsPerHoneypotAndMinute(t *testing.T) {
 	if res := f.session(t, secret, f.newSession(t)); res.Outcome != ReportRecorded {
 		t.Errorf("61 seconds later: outcome = %s, want recorded", res.Outcome)
 	}
-	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 11 {
-		t.Errorf("%d events, want 11", n)
+	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 101 {
+		t.Errorf("%d events, want 101", n)
 	}
 }
 
 // The sensor says how long ago the session began when it sent the report, which
 // the database keeps between zero and five minutes, and the collector says how
-// long the report then waited on an edge, which it keeps within an hour. The
-// session began at most an hour before it is recorded.
+// long the report then waited on an edge, which it keeps within an hour for the
+// collector and within five minutes for the trigger. The session began at most
+// an hour before it is recorded.
 func TestStore_AgeAndDelayOfASessionAreKeptWithinTheirBounds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	collector := f.collector(t)
 
 	tests := []struct {
 		name       string
@@ -744,7 +756,9 @@ func TestStore_AgeAndDelayOfASessionAreKeptWithinTheirBounds(t *testing.T) {
 		if tt.delay != 0 {
 			s.ReceivedAt = time.Now().Add(-tt.delay)
 		}
-		f.session(t, secret, s)
+		if _, err := collector.RecordSession(t.Context(), SecretHash(secret), s); err != nil {
+			t.Fatalf("%s: RecordSession() error = %v", tt.name, err)
+		}
 		var micros int64
 		err := f.owner.QueryRow(t.Context(), `SELECT (extract(epoch FROM recorded_at - occurred_at) * 1000000)::bigint FROM events WHERE sensor_session_id = $1`, s.ID).Scan(&micros)
 		if err != nil {
@@ -756,6 +770,20 @@ func TestStore_AgeAndDelayOfASessionAreKeptWithinTheirBounds(t *testing.T) {
 		if diff := got - tt.want; diff < 0 || (tt.delay == 0 && diff != 0) || diff > 2*time.Second {
 			t.Errorf("%s: event began %v before it was recorded, want %v", tt.name, got, tt.want)
 		}
+	}
+
+	// The trigger passes no delay; one that it passed anyway is cut to five
+	// minutes.
+	_, secret := f.honeypot(t, enabled("telnet"))
+	s := f.newSession(t)
+	s.ReceivedAt = time.Now().Add(-50 * time.Minute)
+	f.session(t, secret, s)
+	var got time.Duration
+	if err := f.owner.QueryRow(t.Context(), `SELECT recorded_at - occurred_at FROM events WHERE sensor_session_id = $1`, s.ID).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := 5*time.Minute + 2*time.Second; got < want || got > want+2*time.Second {
+		t.Errorf("a delay of 50 minutes from the trigger: event began %v before it was recorded, want %v", got, want)
 	}
 }
 

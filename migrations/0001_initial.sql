@@ -1427,9 +1427,8 @@ CREATE TABLE public.events (
 	-- the recording functions from one reading of the clock, because two
 	-- defaults would read it twice in an order that nothing guarantees.
 	occurred_at     timestamptz NOT NULL,
-	-- When the event was written. The limit of events per honeytoken counts
-	-- this time, which the DNS role cannot choose, so that a compromised host
-	-- cannot evade the limit with earlier times.
+	-- When the event was written, which no caller chooses. Lists of events
+	-- follow it.
 	recorded_at     timestamptz NOT NULL,
 	-- How the request arrived: 'http' at the trigger, 'dns' at the DNS role,
 	-- 'sensor' for a session that a sensor reported. The columns of the other
@@ -1591,9 +1590,9 @@ CREATE TABLE public.events (
 	CONSTRAINT events_dns_transport_check CHECK (dns_transport IN ('udp', 'tcp'))
 );
 
--- The limit of events per honeytoken counts its events written in the last
--- minute.
-CREATE INDEX events_resource_id_recorded_at_idx ON public.events (resource_id, recorded_at);
+-- The limit of events per resource counts its events that occurred since a
+-- minute before an event.
+CREATE INDEX events_resource_id_occurred_at_idx ON public.events (resource_id, occurred_at);
 
 -- A report that reaches the trigger twice is stored once. Only sessions are
 -- indexed, because the events of the other channels have no identifier and
@@ -1677,16 +1676,28 @@ CREATE TABLE public.event_tool_calls (
 	CONSTRAINT event_tool_calls_arguments_excerpt_check CHECK (public.untrusted_text_valid(arguments_excerpt, 2048))
 );
 
--- At most 10 events per resource and minute are recorded, over HTTP, DNS and
--- from sensors together, so that a flood of requests for one known value cannot fill the
--- database; the outcome "limited" lets the trigger and the DNS role count the
--- rest. Concurrent requests can exceed the limit slightly, which is accepted.
+-- At most 100 events per resource and minute are recorded, over HTTP, DNS and
+-- from sensors together, so that a flood of requests for one known value cannot
+-- fill the database: a resource flooded for the whole retention of half a year
+-- holds about 16 GB of requests, or 155 GB of POST requests with their bodies.
+-- The outcome "limited" lets the trigger and the DNS role count the rest.
+-- Concurrent requests can exceed the limit slightly, which is accepted.
 -- Identifiers are random UUIDs, so the identifier alone names the resource,
 -- whatever its type.
--- The window starts at statement_timestamp(), so that the index can be used.
+--
+-- The window starts a minute before the event occurred, not before it is
+-- written, so that what an edge buffered while the collector or the database
+-- was away is limited as it would have been when it arrived, not dropped
+-- beyond the first hundred. It has no end: events that occurred later, such as
+-- those written meanwhile, count as well, which only ever lowers the budget and
+-- keeps events of one instant, whose times the clocks of two hosts may order
+-- either way, within it. A caller moves the time back by at most what
+-- record_delay allows, so a compromised trigger or DNS role gains at most five
+-- minutes of budget, and the collector, inside, at most an hour. The time is a
+-- parameter, so that the index can be used.
 -- Only the recording functions below call this function, with the rights of
 -- the owner.
-CREATE FUNCTION public.event_limit_reached(resource uuid) RETURNS boolean
+CREATE FUNCTION public.event_limit_reached(resource uuid, occurred timestamptz) RETURNS boolean
 	LANGUAGE plpgsql
 	STABLE
 	SET search_path = ''
@@ -1696,10 +1707,31 @@ BEGIN
 		SELECT count(*) FROM (
 			SELECT FROM public.events AS e
 			WHERE e.resource_id = resource
-				AND e.recorded_at >= statement_timestamp() - interval '1 minute'
-			LIMIT 10
+				AND e.occurred_at > occurred - interval '1 minute'
+			LIMIT 100
 		) AS recent
-	) >= 10;
+	) >= 100;
+END
+$$;
+
+-- How long before it is written an event occurred, from the delay that the
+-- caller of a recording function passes: never negative, at most five minutes
+-- for the trigger and the DNS role, whose queue holds a query that long, and at
+-- most an hour for the collector, which records what an edge buffered while it
+-- or the database was away. The login of the session decides, because the
+-- recording functions run with the rights of their owner; a role that only the
+-- collector holds moves an event back an hour, so a compromised internet-facing
+-- host can date an event back by no more than five minutes. A superuser counts
+-- as a member of every role, but no server role runs as one.
+CREATE FUNCTION public.record_delay(requested interval) RETURNS interval
+	LANGUAGE plpgsql
+	STABLE
+	SET search_path = ''
+AS $$
+BEGIN
+	RETURN least(greatest(coalesce(requested, interval '0'), interval '0'),
+		CASE WHEN pg_catalog.pg_has_role(session_user, 'nyktus_collector', 'MEMBER') THEN interval '1 hour'
+			ELSE interval '5 minutes' END);
 END
 $$;
 
@@ -1711,8 +1743,8 @@ $$;
 -- cannot list honeytokens or write an event without a job.
 --
 -- The collector records the requests that an edge answered earlier and passes
--- how long each waited, which the function keeps between zero and an hour, as
--- for DNS. The trigger records while it answers and passes none.
+-- how long each waited, which record_delay bounds. The trigger records while it
+-- answers and passes none.
 --
 -- A disabled honeytoken still returns its redirect target, so that disabling
 -- it does not change what a client sees.
@@ -1746,6 +1778,7 @@ DECLARE
 	h record;
 	new_event_id uuid;
 	now_at timestamptz := clock_timestamp();
+	event_at timestamptz;
 BEGIN
 	IF cardinality(requested_values) > 8 THEN
 		RAISE EXCEPTION 'too many trigger values' USING ERRCODE = 'program_limit_exceeded';
@@ -1767,15 +1800,15 @@ BEGIN
 		outcome := 'disabled';
 		RETURN;
 	END IF;
-	IF public.event_limit_reached(h.id) THEN
+	event_at := now_at - public.record_delay(request_delay);
+	IF public.event_limit_reached(h.id, event_at) THEN
 		outcome := 'limited';
 		RETURN;
 	END IF;
 
 	INSERT INTO public.events (resource_type, resource_id, resource_name, scenario_id, scenario_name, honeytoken_type,
 		techniques, severity, occurred_at, recorded_at, channel, client_ip, method, user_agent, referer, accept_language, body)
-	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity,
-		now_at - least(greatest(coalesce(request_delay, interval '0'), interval '0'), interval '1 hour'), now_at,
+	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity, event_at, now_at,
 		'http', request_client_ip, request_method, request_user_agent, request_referer, request_accept_language, request_body)
 	RETURNING id INTO new_event_id;
 	INSERT INTO public.event_jobs (event_id) VALUES (new_event_id);
@@ -1791,10 +1824,9 @@ $$;
 --
 -- The DNS role passes how long the query waited, measured with its own clock,
 -- so that the time of the event does not depend on the clocks of two hosts
--- agreeing. The delay is kept between zero and an hour, so that a compromised
--- DNS role cannot write events into the future or the distant past; the hour
--- leaves room for the collector, which records what an edge buffered while the
--- collector or the database was away.
+-- agreeing. record_delay keeps the delay between zero and five minutes, so that
+-- a compromised DNS role cannot write events into the future or the distant
+-- past, and allows the collector an hour.
 CREATE FUNCTION public.record_dns_query(
 	requested_value text,
 	query_zone text,
@@ -1814,6 +1846,7 @@ DECLARE
 	h record;
 	new_event_id uuid;
 	now_at timestamptz := clock_timestamp();
+	event_at timestamptz;
 BEGIN
 	SELECT t.id, t.type, t.name, t.enabled, t.techniques, t.severity, t.scenario_id,
 		(SELECT s.name FROM public.scenarios AS s WHERE s.id = t.scenario_id) AS scenario_name INTO h
@@ -1829,15 +1862,15 @@ BEGIN
 		outcome := 'disabled';
 		RETURN;
 	END IF;
-	IF public.event_limit_reached(h.id) THEN
+	event_at := now_at - public.record_delay(query_delay);
+	IF public.event_limit_reached(h.id, event_at) THEN
 		outcome := 'limited';
 		RETURN;
 	END IF;
 
 	INSERT INTO public.events (resource_type, resource_id, resource_name, scenario_id, scenario_name, honeytoken_type,
 		techniques, severity, occurred_at, recorded_at, channel, client_ip, dns_zone, dns_prefix, dns_qtype, dns_transport)
-	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity,
-		now_at - least(greatest(coalesce(query_delay, interval '0'), interval '0'), interval '1 hour'), now_at,
+	VALUES ('honeytoken', h.id, h.name, h.scenario_id, h.scenario_name, h.type, h.techniques, h.severity, event_at, now_at,
 		'dns', query_resolver_ip, query_zone, query_prefix, query_type, query_transport)
 	RETURNING id INTO new_event_id;
 	INSERT INTO public.event_jobs (event_id) VALUES (new_event_id);
@@ -1864,8 +1897,8 @@ $$;
 -- connection with none of them. The sensor passes how long ago the session
 -- began when it sent the report, measured with its own clock, which the function
 -- keeps between zero and five minutes; the collector passes how long the report
--- then waited on an edge, which it keeps within an hour, and the trigger passes
--- none. The event began at most an hour ago in all, as for DNS. A session of a
+-- then waited on an edge, which record_delay bounds, and the trigger passes
+-- none. The event began at most an hour ago in all. A session of a
 -- disabled honeypot is not stored. A session that is stored, or that the limit
 -- of events or the identifier of an earlier report turns away, proves that a
 -- sensor was alive when it sent the report, which counts as its last report:
@@ -1908,6 +1941,7 @@ DECLARE
 	kind_techniques text[];
 	event_techniques text[];
 	seen_at timestamptz;
+	event_at timestamptz;
 BEGIN
 	-- The lock keeps the console from replacing the secret while the report
 	-- is recorded: a secret that was replaced meanwhile finds no honeypot, so
@@ -1955,12 +1989,15 @@ BEGIN
 		RETURN;
 	END IF;
 
-	seen_at := greatest(now_at - least(greatest(coalesce(report_delay, interval '0'), interval '0'), interval '1 hour'),
-		h.created_at);
+	seen_at := greatest(now_at - public.record_delay(report_delay), h.created_at);
 	UPDATE public.honeypots AS p SET last_seen_at = seen_at
 	WHERE p.id = h.id AND (p.last_seen_at IS NULL OR p.last_seen_at < seen_at - interval '1 minute');
 
-	IF public.event_limit_reached(h.id) THEN
+	event_at := now_at - least(
+		least(greatest(coalesce(report_age, interval '0'), interval '0'), interval '5 minutes')
+			+ public.record_delay(report_delay),
+		interval '1 hour');
+	IF public.event_limit_reached(h.id, event_at) THEN
 		outcome := 'limited';
 		RETURN;
 	END IF;
@@ -1978,11 +2015,7 @@ BEGIN
 		severity, occurred_at, recorded_at, channel, client_ip, sensor_session_id, sensor_service, sensor_event_type,
 		sensor_port, sensor_duration_ms, sensor_client_version, sensor_database, sensor_application_name,
 		sensor_base_dn, sensor_filter)
-	VALUES ('honeypot', h.id, h.name, h.scenario_id, h.scenario_name, event_techniques, h.severity,
-		now_at - least(
-			least(greatest(coalesce(report_age, interval '0'), interval '0'), interval '5 minutes')
-				+ least(greatest(coalesce(report_delay, interval '0'), interval '0'), interval '1 hour'),
-			interval '1 hour'), now_at,
+	VALUES ('honeypot', h.id, h.name, h.scenario_id, h.scenario_name, event_techniques, h.severity, event_at, now_at,
 		'sensor', report_client_ip, report_session_id, h.service, report_event_type, report_port, report_duration_ms,
 		report_client_version, report_database, report_application_name, report_base_dn, report_filter)
 	ON CONFLICT (sensor_session_id, resource_id) WHERE sensor_session_id IS NOT NULL DO NOTHING
@@ -2011,8 +2044,8 @@ $$;
 -- console shows whether its sensor runs.
 --
 -- The collector passes how long a heartbeat waited on an edge, and the time of
--- the last report is when it was sent, kept within an hour like the time of an
--- event: a heartbeat that the collector records after an outage must not make a
+-- the last report is when it was sent, bounded by record_delay like the time of
+-- an event: a heartbeat that the collector records after an outage must not make a
 -- sensor look alive that has stopped since. The time never moves back, and
 -- never before the honeypot was created; a heartbeat older than the last report
 -- changes nothing, not even the version, which a sensor may have changed since.
@@ -2052,8 +2085,7 @@ BEGIN
 		RETURN;
 	END IF;
 
-	seen_at := greatest(now_at - least(greatest(coalesce(report_delay, interval '0'), interval '0'), interval '1 hour'),
-		h.created_at);
+	seen_at := greatest(now_at - public.record_delay(report_delay), h.created_at);
 	UPDATE public.honeypots AS p SET last_seen_at = seen_at, sensor_version = coalesce(report_sensor_version, p.sensor_version)
 	WHERE p.id = h.id
 		AND (p.last_seen_at IS NULL OR p.last_seen_at < seen_at - interval '1 minute'
@@ -2222,7 +2254,8 @@ REVOKE ALL ON public.events, public.event_attempts, public.event_tool_calls, pub
 	FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.incidents_change_status() FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.untrusted_text_valid(text, integer) FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.event_limit_reached(uuid) FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.event_limit_reached(uuid, timestamptz) FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.record_delay(interval) FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)
 	FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.record_dns_query(text, text, text, text, text, inet, interval) FROM PUBLIC, nyktus_console;
@@ -2286,7 +2319,8 @@ BEGIN
 		FROM unnest(ARRAY[
 			'public.incidents_change_status()',
 			'public.untrusted_text_valid(text, integer)',
-			'public.event_limit_reached(uuid)',
+			'public.event_limit_reached(uuid, timestamptz)',
+			'public.record_delay(interval)',
 			'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)',
 			'public.record_dns_query(text, text, text, text, text, inet, interval)',
 			'public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)',

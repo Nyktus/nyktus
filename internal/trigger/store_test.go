@@ -23,14 +23,24 @@ import (
 // fixture holds a migrated database, a pool of the owner to set up and inspect
 // rows, and a store that connects with the trigger's database role.
 type fixture struct {
-	owner *pgxpool.Pool
-	store *Store
+	ownerURL string
+	owner    *pgxpool.Pool
+	store    *Store
 }
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	ownerURL, triggerURL := schematest.Trigger(t)
-	return fixture{owner: schematest.Open(t, ownerURL), store: NewStore(schematest.Open(t, triggerURL))}
+	return fixture{ownerURL: ownerURL, owner: schematest.Open(t, ownerURL), store: NewStore(schematest.Open(t, triggerURL))}
+}
+
+// collector returns a store on the same database that connects as a member of
+// the collector's group role, which records what an edge buffered through the
+// same functions and may pass longer delays.
+func (f fixture) collector(t *testing.T) *Store {
+	t.Helper()
+	_, collectorURL := dbtest.Role(t, f.ownerURL, "collector", "IN ROLE "+pgx.Identifier{schematest.CollectorRole}.Sanitize())
+	return NewStore(schematest.Open(t, collectorURL))
 }
 
 // honeytoken creates a honeytoken with a new trigger value and returns its
@@ -120,30 +130,37 @@ FROM events AS e`).Scan(&resourceType, &resourceID, &typ, &techniques, &ip, &met
 }
 
 // A request that an edge answered is recorded later. The event keeps the time
-// the request arrived, from how long it waited, within the hour that the
-// database accepts: a negative delay counts as none, a longer one as an hour.
-// The trigger records while it answers and passes no time of receipt.
-func TestStore_KeepsTheTimeOfReceiptWithinAnHour(t *testing.T) {
+// the request arrived, from how long it waited: a negative delay counts as none,
+// and a delay is cut to five minutes for the trigger and to an hour for the
+// collector, decided by the login. The trigger records while it answers and
+// passes no time of receipt.
+func TestStore_KeepsTheTimeOfReceiptWithinTheBoundOfTheCaller(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	collector := f.collector(t)
 
 	for _, tt := range []struct {
 		name      string
+		store     *Store
 		received  time.Duration // before now; negative is in the future
 		wantDelay time.Duration // how long before writing the event occurred
 	}{
-		{"while answering", -1, 0},
-		{"now", 0, 0},
-		{"ten minutes ago", 10 * time.Minute, 10 * time.Minute},
-		{"negative delay", -time.Hour, 0},
-		{"two hours ago", 2 * time.Hour, time.Hour},
+		{"trigger while answering", f.store, -1, 0},
+		{"trigger now", f.store, 0, 0},
+		{"trigger four minutes ago", f.store, 4 * time.Minute, 4 * time.Minute},
+		{"trigger ten minutes ago", f.store, 10 * time.Minute, 5 * time.Minute},
+		{"trigger negative delay", f.store, -time.Hour, 0},
+		{"collector ten minutes ago", collector, 10 * time.Minute, 10 * time.Minute},
+		{"collector 59 minutes ago", collector, 59 * time.Minute, 59 * time.Minute},
+		{"collector two hours ago", collector, 2 * time.Hour, time.Hour},
+		{"collector negative delay", collector, -time.Hour, 0},
 	} {
 		id, v := f.honeytoken(t, "web_url", true, nil, nil)
 		r := Request{Values: []string{v}, Method: http.MethodGet}
 		if tt.received != -1 {
 			r.ReceivedAt = time.Now().Add(-tt.received)
 		}
-		if res, err := f.store.Record(t.Context(), r); err != nil || res.Outcome != OutcomeRecorded {
+		if res, err := tt.store.Record(t.Context(), r); err != nil || res.Outcome != OutcomeRecorded {
 			t.Fatalf("%s: Record() = %+v, %v", tt.name, res, err)
 		}
 		var delay time.Duration
@@ -156,6 +173,45 @@ func TestStore_KeepsTheTimeOfReceiptWithinAnHour(t *testing.T) {
 		if diff := delay - tt.wantDelay; diff < -2*time.Second || diff > 2*time.Second {
 			t.Errorf("%s: event occurred %v before it was written, want about %v", tt.name, delay, tt.wantDelay)
 		}
+	}
+}
+
+// The limit counts from a minute before an event occurred, so that what an edge
+// buffered during an outage is limited as it would have been when it arrived:
+// three requests a minute over 40 minutes are all recorded, a hundred of one
+// instant fill it, and a later minute has a budget of its own.
+func TestStore_LimitCountsTheMinuteBeforeTheEvent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	collector := f.collector(t)
+
+	id, v := f.honeytoken(t, "web_url", true, nil, nil)
+	now := time.Now()
+	for m := range 40 {
+		for range 3 {
+			r := Request{Values: []string{v}, Method: http.MethodGet, ReceivedAt: now.Add(-time.Duration(45-m) * time.Minute)}
+			if res, err := collector.Record(t.Context(), r); err != nil || res.Outcome != OutcomeRecorded {
+				t.Fatalf("minute %d: Record() = %+v, %v; want recorded", m, res, err)
+			}
+		}
+	}
+	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 120 {
+		t.Errorf("%d events of the backlog, want 120", n)
+	}
+
+	_, v = f.honeytoken(t, "web_url", true, nil, nil)
+	at := now.Add(-30 * time.Minute)
+	for i := range 101 {
+		want := OutcomeRecorded
+		if i >= 100 {
+			want = OutcomeLimited
+		}
+		if res, err := collector.Record(t.Context(), Request{Values: []string{v}, Method: http.MethodGet, ReceivedAt: at}); err != nil || res.Outcome != want {
+			t.Fatalf("request %d of one minute: Record() = %+v, %v; want %s", i, res, err, want)
+		}
+	}
+	if res, err := f.store.Record(t.Context(), Request{Values: []string{v}, Method: http.MethodGet}); err != nil || res.Outcome != OutcomeRecorded {
+		t.Errorf("request of a later minute: Record() = %+v, %v; want recorded", res, err)
 	}
 }
 
@@ -189,10 +245,10 @@ func TestStore_LimitsEventsPerHoneytokenAndMinute(t *testing.T) {
 
 	id, value := f.honeytoken(t, "web_image", true, nil, nil)
 	_, other := f.honeytoken(t, "web_image", true, nil, nil)
-	for i := range 12 {
+	for i := range 102 {
 		res, err := f.store.Record(t.Context(), Request{Values: []string{value}, Method: http.MethodGet})
 		want := OutcomeRecorded
-		if i >= 10 {
+		if i >= 100 {
 			want = OutcomeLimited
 		}
 		if err != nil || res.Outcome != want || res.HoneytokenID != id {
@@ -211,8 +267,8 @@ func TestStore_LimitsEventsPerHoneytokenAndMinute(t *testing.T) {
 	if res, err := f.store.Record(t.Context(), Request{Values: []string{value}, Method: http.MethodHead}); err != nil || res.Outcome != OutcomeRecorded {
 		t.Errorf("Record() after a minute = %+v, %v; want recorded", res, err)
 	}
-	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 11 {
-		t.Errorf("%d events, want 11", n)
+	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 101 {
+		t.Errorf("%d events, want 101", n)
 	}
 }
 
@@ -233,20 +289,19 @@ func TestStore_LimitUsesTheIndex(t *testing.T) {
 	// The statement as the function runs it, with the identifier as a
 	// parameter.
 	if _, err := conn.Exec(t.Context(), `
-PREPARE recent (uuid) AS
+PREPARE recent (uuid, timestamptz) AS
 SELECT count(*) FROM (
 	SELECT FROM public.events AS e
 	WHERE e.resource_id = $1
-		AND e.resource_type = 'honeytoken'
-		AND e.recorded_at >= statement_timestamp() - interval '1 minute'
-	LIMIT 10
+		AND e.occurred_at > $2 - interval '1 minute'
+	LIMIT 100
 ) AS recent`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(t.Context(), "SET enable_seqscan = off"); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := conn.Query(t.Context(), "EXPLAIN EXECUTE recent (gen_random_uuid())")
+	rows, err := conn.Query(t.Context(), "EXPLAIN EXECUTE recent (gen_random_uuid(), now())")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +316,7 @@ SELECT count(*) FROM (
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(plan.String(), "Index Cond: ((resource_id = $1) AND (recorded_at >= (statement_timestamp()") {
+	if !strings.Contains(plan.String(), "Index Cond: ((resource_id = $1) AND (occurred_at > ($2 - '00:01:00'::interval)))") {
 		t.Errorf("plan does not seek into the index by honeytoken and time:\n%s", plan.String())
 	}
 }

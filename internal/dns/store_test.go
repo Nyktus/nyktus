@@ -145,7 +145,7 @@ func TestStore_SharesTheLimitWithHTTP(t *testing.T) {
 	f := newFixture(t)
 
 	id, v := f.honeytoken(t, "dns", true, nil)
-	for range 6 {
+	for range 60 {
 		var outcome string
 		err := f.owner.QueryRow(t.Context(),
 			"SELECT outcome FROM public.record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '', NULL)", v).Scan(&outcome)
@@ -153,17 +153,17 @@ func TestStore_SharesTheLimitWithHTTP(t *testing.T) {
 			t.Fatalf("HTTP request = %q, %v; want recorded", outcome, err)
 		}
 	}
-	for i := range 6 {
+	for i := range 60 {
 		want := OutcomeRecorded
-		if i >= 4 {
+		if i >= 40 {
 			want = OutcomeLimited
 		}
 		if res, err := f.store.Record(t.Context(), dnsQuery(v)); err != nil || res.Outcome != want || res.HoneytokenID != id {
 			t.Errorf("query %d: Record() = %+v, %v; want %s", i, res, err, want)
 		}
 	}
-	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 10 {
-		t.Errorf("%d events, want 10", n)
+	if n := f.count(t, "SELECT count(*) FROM events WHERE resource_id = $1", id); n != 100 {
+		t.Errorf("%d events, want 100", n)
 	}
 }
 
@@ -270,8 +270,9 @@ func TestDNS_IdenticalAnswersWithTheDatabase(t *testing.T) {
 }
 
 // The event keeps the time the query arrived, from how long it waited, within
-// the hour that the database accepts: a negative delay counts as none, a longer
-// one as an hour.
+// the five minutes that the database accepts from the DNS role: a negative delay
+// counts as none, a longer one as five minutes. Only the collector may pass an
+// hour.
 func TestStore_KeepsTheTimeOfReceiptWithinTheWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -284,8 +285,8 @@ func TestStore_KeepsTheTimeOfReceiptWithinTheWindow(t *testing.T) {
 		{"now", 0, 0},
 		{"four minutes ago", 4 * time.Minute, 4 * time.Minute},
 		{"negative delay", -time.Hour, 0},
-		{"ten minutes ago", 10 * time.Minute, 10 * time.Minute},
-		{"two hours ago", 2 * time.Hour, time.Hour},
+		{"ten minutes ago", 10 * time.Minute, 5 * time.Minute},
+		{"two hours ago", 2 * time.Hour, 5 * time.Minute},
 	} {
 		id, v := f.honeytoken(t, "dns", true, nil)
 		q := dnsQuery(v)
@@ -303,23 +304,29 @@ func TestStore_KeepsTheTimeOfReceiptWithinTheWindow(t *testing.T) {
 	}
 }
 
-// The limit counts the time of writing, which the DNS role cannot choose:
-// events that claim to have occurred minutes ago still count.
-func TestStore_LimitCountsTheTimeOfWriting(t *testing.T) {
+// The limit counts the minute before a query arrived. The DNS role can move that
+// time back by five minutes at most, so earlier times gain it no more budget
+// than that: queries that claim to be ten minutes old count as five minutes old,
+// and fill the same minute.
+func TestStore_LimitCountsTheMinuteBeforeTheQuery(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
 	_, v := f.honeytoken(t, "dns", true, nil)
 	q := dnsQuery(v)
-	q.ReceivedAt = time.Now().Add(-4 * time.Minute)
-	for i := range 11 {
+	for i := range 101 {
+		q.ReceivedAt = time.Now().Add(-time.Duration(5+i%2*5) * time.Minute)
 		want := OutcomeRecorded
-		if i >= 10 {
+		if i >= 100 {
 			want = OutcomeLimited
 		}
 		if res, err := f.store.Record(t.Context(), q); err != nil || res.Outcome != want {
-			t.Errorf("query %d: Record() = %+v, %v; want %s", i, res, err, want)
+			t.Fatalf("query %d: Record() = %+v, %v; want %s", i, res, err, want)
 		}
+	}
+	q.ReceivedAt = time.Now()
+	if res, err := f.store.Record(t.Context(), q); err != nil || res.Outcome != OutcomeRecorded {
+		t.Errorf("query of a later minute: Record() = %+v, %v; want recorded", res, err)
 	}
 }
 

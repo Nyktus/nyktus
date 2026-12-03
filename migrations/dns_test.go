@@ -69,7 +69,8 @@ func TestDNSRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"INSERT INTO event_jobs (event_id) VALUES (gen_random_uuid())",
 		"UPDATE honeytokens SET enabled = true",
 		recordRequest,
-		"SELECT public.event_limit_reached(gen_random_uuid())",
+		"SELECT public.event_limit_reached(gen_random_uuid(), now())",
+		"SELECT public.record_delay(interval '1 minute')",
 		"SELECT public.untrusted_text_valid('a', 1)",
 		"SELECT public.attack_technique_ids_valid('{T1078}')",
 		"SELECT * FROM public.event_tool_calls",
@@ -80,7 +81,7 @@ func TestDNSRole_HasOnlyGrantedPrivileges(t *testing.T) {
 	_, triggerURL := dbtest.Role(t, ownerURL, "trigger", "IN ROLE "+pgx.Identifier{schematest.TriggerRole}.Sanitize())
 	triggerPool := schematest.Open(t, triggerURL)
 	expectDenied(t, triggerPool, recordQuery)
-	expectDenied(t, triggerPool, "SELECT public.event_limit_reached(gen_random_uuid())")
+	expectDenied(t, triggerPool, "SELECT public.event_limit_reached(gen_random_uuid(), now())")
 }
 
 func TestDNSRole_HasNoPrivilegesBeyondItsFunction(t *testing.T) {
