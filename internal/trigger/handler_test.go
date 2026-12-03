@@ -62,6 +62,21 @@ func (f *fakeRecorder) Record(ctx context.Context, r Request) (Result, error) {
 	return Result{Outcome: OutcomeUnknown}, nil
 }
 
+// validatingRecorder fails the test for every request that the handler
+// builds and Request.Validate refuses, so that every test of the handler checks
+// that the rule fits what the handler sends.
+type validatingRecorder struct {
+	t     *testing.T
+	inner Recorder
+}
+
+func (v validatingRecorder) Record(ctx context.Context, r Request) (Result, error) {
+	if err := r.Validate(); err != nil {
+		v.t.Errorf("the handler built a request that Validate refuses: %v", err)
+	}
+	return v.inner.Record(ctx, r)
+}
+
 func (f *fakeRecorder) recorded() []Request {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -86,7 +101,7 @@ func newReportingServer(t *testing.T, rec Recorder, rep Reporter, trusted ...net
 	var log bytes.Buffer
 	h := New(Options{
 		Logger:          slog.New(slog.NewJSONHandler(&log, nil)),
-		Recorder:        rec,
+		Recorder:        validatingRecorder{t: t, inner: rec},
 		Reporter:        rep,
 		DefaultRedirect: defaultRedirect,
 		TrustedProxies:  trusted,

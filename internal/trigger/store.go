@@ -45,8 +45,13 @@ func CheckPrivileges(ctx context.Context, q db.Querier) error {
 	return db.CheckScope(ctx, q, db.Scope{GroupRole: "nyktus_trigger", Functions: recordFunctions})
 }
 
-// Record implements Recorder.
+// Record implements Recorder. It refuses a request that does not have the form
+// of one that the handler builds, before it reaches the database, so that what
+// the collector records from an edge is checked like what the trigger sends.
 func (s *Store) Record(ctx context.Context, r Request) (Result, error) {
+	if err := r.Validate(); err != nil {
+		return Result{}, fmt.Errorf("record request: %w", err)
+	}
 	var ip *netip.Addr
 	if r.ClientIP.IsValid() {
 		ip = &r.ClientIP
