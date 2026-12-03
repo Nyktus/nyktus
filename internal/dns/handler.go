@@ -23,9 +23,11 @@ const (
 	// recordTimeout bounds the wait for the database. The answer has already
 	// been written, so it only bounds how long a recording takes.
 	recordTimeout = 2 * time.Second
-	// maxRecordDelay is how long a query may wait to be recorded. The database
-	// accepts no longer delay, so that a recording cannot move an event far
-	// into the past; an older query is dropped and counted in the log.
+	// maxRecordDelay is how long a query may wait in the queue to be recorded;
+	// an older query is dropped and counted in the log. A queue that holds
+	// queries longer stands for a database that is gone, and an edge, not the
+	// queue, is the way to outlast that. The database accepts up to an hour,
+	// for the edge.
 	maxRecordDelay = 5 * time.Minute
 	// maxQueued bounds the queries that wait to be recorded, so that a burst
 	// is recorded in full while a flood cannot grow the memory without bound.

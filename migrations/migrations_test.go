@@ -56,7 +56,7 @@ func TestApply_FailsWithoutSchemaOwnership(t *testing.T) {
 func TestApply_FailsWithoutGroupRole(t *testing.T) {
 	t.Parallel()
 
-	for _, role := range []string{schematest.ConsoleRole, schematest.TriggerRole, schematest.DNSRole, schematest.WorkerRole} {
+	for _, role := range schematest.AllRoles {
 		t.Run(role, func(t *testing.T) {
 			t.Parallel()
 
@@ -117,7 +117,7 @@ func TestRolesScript_CreatesGroupRolesIdempotently(t *testing.T) {
 	}
 	// Group roles are global and other tests create them, so their presence
 	// proves nothing about the script; the script must create each of them.
-	for _, role := range []string{schematest.ConsoleRole, schematest.TriggerRole, schematest.DNSRole, schematest.WorkerRole} {
+	for _, role := range schematest.AllRoles {
 		if !strings.Contains(string(script), "CREATE ROLE "+role+" NOLOGIN;") {
 			t.Errorf("the roles script does not create %s", role)
 		}
@@ -125,7 +125,7 @@ func TestRolesScript_CreatesGroupRolesIdempotently(t *testing.T) {
 	dbURL := dbtest.New(t)
 	dbtest.Exec(t, dbURL, string(script), string(script))
 
-	for _, role := range []string{schematest.ConsoleRole, schematest.TriggerRole, schematest.DNSRole, schematest.WorkerRole} {
+	for _, role := range schematest.AllRoles {
 		var canLogin bool
 		err = schematest.Open(t, dbURL).QueryRow(t.Context(), "SELECT rolcanlogin FROM pg_roles WHERE rolname = $1", role).Scan(&canLogin)
 		if err != nil {
@@ -343,7 +343,7 @@ func TestConsoleRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"DELETE FROM events",
 		"SELECT count(*) FROM event_jobs",
 		"INSERT INTO event_jobs (event_id) VALUES (gen_random_uuid())",
-		"SELECT * FROM public.record_honeytoken_request(ARRAY[repeat('a', 26)], 'GET', NULL, '', '', '', '')",
+		"SELECT * FROM public.record_honeytoken_request(ARRAY[repeat('a', 26)], 'GET', NULL, '', '', '', '', NULL)",
 		"SELECT * FROM public.record_dns_query(repeat('a', 26), 'd.example.com', '', 'A', 'udp', NULL, interval '0')",
 		"SELECT public.event_limit_reached(gen_random_uuid())",
 		"SELECT public.untrusted_text_valid('a', 1)",
@@ -501,7 +501,7 @@ func TestApply_IgnoresDefaultPrivileges(t *testing.T) {
 		"has_column_privilege($1, 'public.scenario_deceptions', 'created_at', 'INSERT')",
 		"has_table_privilege($1, 'public.events', 'INSERT')",
 		"has_table_privilege($1, 'public.event_jobs', 'INSERT')",
-		"has_function_privilege($1, 'public.record_honeytoken_request(text[], text, inet, text, text, text, text)', 'EXECUTE')",
+		"has_function_privilege($1, 'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)', 'EXECUTE')",
 		"has_function_privilege($1, 'public.record_dns_query(text, text, text, text, text, inet, interval)', 'EXECUTE')",
 		"has_function_privilege($1, 'public.event_limit_reached(uuid)', 'EXECUTE')",
 		"has_function_privilege($1, 'public.untrusted_text_valid(text, integer)', 'EXECUTE')",

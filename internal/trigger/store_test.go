@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -115,6 +116,46 @@ FROM events AS e`).Scan(&resourceType, &resourceID, &typ, &techniques, &ip, &met
 		referer != "https://intranet.example.com/" || acceptLanguage != "de" || jobs != 1 {
 		t.Errorf("event = %s %s %s %v %v %s %q %q %q, %d jobs", resourceType, resourceID, typ, techniques, ip, method,
 			userAgent, referer, acceptLanguage, jobs)
+	}
+}
+
+// A request that an edge answered is recorded later. The event keeps the time
+// the request arrived, from how long it waited, within the hour that the
+// database accepts: a negative delay counts as none, a longer one as an hour.
+// The trigger records while it answers and passes no time of receipt.
+func TestStore_KeepsTheTimeOfReceiptWithinAnHour(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	for _, tt := range []struct {
+		name      string
+		received  time.Duration // before now; negative is in the future
+		wantDelay time.Duration // how long before writing the event occurred
+	}{
+		{"while answering", -1, 0},
+		{"now", 0, 0},
+		{"ten minutes ago", 10 * time.Minute, 10 * time.Minute},
+		{"negative delay", -time.Hour, 0},
+		{"two hours ago", 2 * time.Hour, time.Hour},
+	} {
+		id, v := f.honeytoken(t, "web_url", true, nil, nil)
+		r := Request{Values: []string{v}, Method: http.MethodGet}
+		if tt.received != -1 {
+			r.ReceivedAt = time.Now().Add(-tt.received)
+		}
+		if res, err := f.store.Record(t.Context(), r); err != nil || res.Outcome != OutcomeRecorded {
+			t.Fatalf("%s: Record() = %+v, %v", tt.name, res, err)
+		}
+		var delay time.Duration
+		if err := f.owner.QueryRow(t.Context(), "SELECT recorded_at - occurred_at FROM events WHERE resource_id = $1", id).Scan(&delay); err != nil {
+			t.Fatal(err)
+		}
+		if tt.received == -1 && delay != 0 {
+			t.Errorf("%s: event occurred %v before it was written, want at the time of writing", tt.name, delay)
+		}
+		if diff := delay - tt.wantDelay; diff < -2*time.Second || diff > 2*time.Second {
+			t.Errorf("%s: event occurred %v before it was written, want about %v", tt.name, delay, tt.wantDelay)
+		}
 	}
 }
 

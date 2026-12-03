@@ -115,10 +115,10 @@ const (
 	maxToolArguments   = 2048
 	maxPasswordLength  = 65535
 	// maxAge is the oldest age that the trigger passes on, and the longest
-	// duration. The database keeps the age within five minutes as well, and a
-	// session is reported within that window of its beginning, so it cannot
-	// have lasted longer; a sensor that reports more has waited so long that
-	// the exact time no longer matters.
+	// duration. A session is reported within that window of its beginning, so
+	// it cannot have lasted longer; a sensor that reports more has waited so
+	// long that the exact time no longer matters. The database accepts an hour,
+	// which leaves room for the time a report waits on an edge.
 	maxAge = 5 * time.Minute
 )
 

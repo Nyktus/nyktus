@@ -148,7 +148,7 @@ func TestStore_SharesTheLimitWithHTTP(t *testing.T) {
 	for range 6 {
 		var outcome string
 		err := f.owner.QueryRow(t.Context(),
-			"SELECT outcome FROM public.record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '')", v).Scan(&outcome)
+			"SELECT outcome FROM public.record_honeytoken_request(ARRAY[$1], 'GET', NULL, '', '', '', '', NULL)", v).Scan(&outcome)
 		if err != nil || outcome != "recorded" {
 			t.Fatalf("HTTP request = %q, %v; want recorded", outcome, err)
 		}
@@ -270,8 +270,8 @@ func TestDNS_IdenticalAnswersWithTheDatabase(t *testing.T) {
 }
 
 // The event keeps the time the query arrived, from how long it waited, within
-// the five minutes that the database accepts: a negative delay counts as none,
-// a longer one as five minutes.
+// the hour that the database accepts: a negative delay counts as none, a longer
+// one as an hour.
 func TestStore_KeepsTheTimeOfReceiptWithinTheWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -284,7 +284,8 @@ func TestStore_KeepsTheTimeOfReceiptWithinTheWindow(t *testing.T) {
 		{"now", 0, 0},
 		{"four minutes ago", 4 * time.Minute, 4 * time.Minute},
 		{"negative delay", -time.Hour, 0},
-		{"ten minutes ago", 10 * time.Minute, 5 * time.Minute},
+		{"ten minutes ago", 10 * time.Minute, 10 * time.Minute},
+		{"two hours ago", 2 * time.Hour, time.Hour},
 	} {
 		id, v := f.honeytoken(t, "dns", true, nil)
 		q := dnsQuery(v)

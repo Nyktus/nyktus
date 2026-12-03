@@ -156,7 +156,7 @@ func TestSchema_ChecksEventsOfChannels(t *testing.T) {
 		{"long type", with(dnsRow, 5, strings.Repeat("A", 17)), "events_dns_qtype_check"},
 		{"unknown transport", with(dnsRow, 6, "quic"), "events_dns_transport_check"},
 		{"occurred after it was recorded", with(dnsRow, 7, "-1s"), "events_occurred_at_check"},
-		{"occurred more than five minutes before", with(dnsRow, 7, "5m 1s"), "events_occurred_at_check"},
+		{"occurred more than an hour before", with(dnsRow, 7, "1h 1s"), "events_occurred_at_check"},
 	} {
 		_, err := pool.Exec(t.Context(), insert, tt.args...)
 		var pgErr *pgconn.PgError
@@ -164,7 +164,7 @@ func TestSchema_ChecksEventsOfChannels(t *testing.T) {
 			t.Errorf("%s: error = %v, want a violation of %s", tt.name, err, tt.constraint)
 		}
 	}
-	for name, row := range map[string][]any{"HTTP": httpRow, "DNS": dnsRow, "DNS without prefix labels": with(dnsRow, 4, "")} {
+	for name, row := range map[string][]any{"HTTP": httpRow, "DNS": dnsRow, "DNS without prefix labels": with(dnsRow, 4, ""), "DNS an hour late": with(dnsRow, 7, "1h")} {
 		if _, err := pool.Exec(t.Context(), insert, row...); err != nil {
 			t.Errorf("valid %s row: %v", name, err)
 		}

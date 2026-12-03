@@ -18,6 +18,7 @@ package trigger
 import (
 	"context"
 	"net/netip"
+	"time"
 )
 
 // Request is what the trigger records about a request of a trigger value.
@@ -37,6 +38,11 @@ type Request struct {
 	// Body is the start of the body of a POST request, empty for every other
 	// method. It is untrusted like the headers, and may hold personal data.
 	Body string
+	// ReceivedAt is when the request arrived, if it is recorded later, such as by
+	// the collector for an edge; the event keeps that time, from how long the
+	// request waited. The zero time stands for the time of writing, which the
+	// trigger uses because it records while it answers.
+	ReceivedAt time.Time
 }
 
 // Outcome says what became of a request.

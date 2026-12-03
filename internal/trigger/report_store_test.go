@@ -612,9 +612,9 @@ func TestStore_LimitsEventsPerHoneypotAndMinute(t *testing.T) {
 	}
 }
 
-// The sensor says how long ago the session began; the database keeps it between
-// zero and five minutes.
-func TestStore_AgeOfASessionIsKeptWithinFiveMinutes(t *testing.T) {
+// The sensor says how long ago the session began, and the collector adds how long
+// the report waited on an edge; the database keeps it between zero and an hour.
+func TestStore_AgeOfASessionIsKeptWithinAnHour(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
@@ -626,10 +626,11 @@ func TestStore_AgeOfASessionIsKeptWithinFiveMinutes(t *testing.T) {
 		{"negative", -time.Second, 0},
 		{"zero", 0, 0},
 		{"one second", time.Second, time.Second},
-		{"just under five minutes", 5*time.Minute - time.Millisecond, 5*time.Minute - time.Millisecond},
 		{"five minutes", 5 * time.Minute, 5 * time.Minute},
-		{"just over five minutes", 5*time.Minute + time.Millisecond, 5 * time.Minute},
-		{"an hour", time.Hour, 5 * time.Minute},
+		{"just under an hour", time.Hour - time.Millisecond, time.Hour - time.Millisecond},
+		{"an hour", time.Hour, time.Hour},
+		{"just over an hour", time.Hour + time.Millisecond, time.Hour},
+		{"a day", 24 * time.Hour, time.Hour},
 	}
 	for _, tt := range tests {
 		// A honeypot of its own keeps the limit of events out of the way.

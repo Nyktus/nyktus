@@ -16,7 +16,8 @@ import (
 // Store records requests and reports through the database functions
 // record_honeytoken_request, record_honeypot_session and
 // record_honeypot_heartbeat, the only privileges of the trigger's database
-// role.
+// role. The collector records the requests and reports of an edge through it as
+// well.
 type Store struct {
 	q db.Querier
 }
@@ -32,7 +33,7 @@ func NewStore(q db.Querier) *Store {
 // recordFunctions are the database functions through which the trigger
 // records requests and reports, the only privileges of its database role.
 var recordFunctions = []string{
-	"public.record_honeytoken_request(text[], text, inet, text, text, text, text)",
+	"public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)",
 	"public.record_honeypot_session(bytea, uuid, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)",
 	"public.record_honeypot_heartbeat(bytea, text)",
 }
@@ -57,8 +58,8 @@ func (s *Store) Record(ctx context.Context, r Request) (Result, error) {
 	)
 	err := s.q.QueryRow(ctx, `
 SELECT outcome, honeytoken_id, redirect_url
-FROM public.record_honeytoken_request($1, $2, $3, $4, $5, $6, $7)`,
-		r.Values, r.Method, ip, r.UserAgent, r.Referer, r.AcceptLanguage, r.Body,
+FROM public.record_honeytoken_request($1, $2, $3, $4, $5, $6, $7, $8)`,
+		r.Values, r.Method, ip, r.UserAgent, r.Referer, r.AcceptLanguage, r.Body, db.Delay(r.ReceivedAt),
 	).Scan(&outcome, &honeytokenID, &redirectURL)
 	if err != nil {
 		return Result{}, fmt.Errorf("record request: %w", err)
