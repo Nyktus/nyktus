@@ -77,6 +77,7 @@ func TestLoadServe_EdgeRefuses(t *testing.T) {
 	}{
 		{"the console", []Role{RoleTrigger, RoleConsole}, nil, "", "the role console needs the database"},
 		{"the worker", []Role{RoleTrigger, RoleWorker}, nil, "", "the role worker needs the database"},
+		{"the collector", []Role{RoleTrigger, RoleCollector}, nil, "", "the role collector needs the database"},
 		{"no role that records", []Role{RoleWorker}, nil, "", "neither the role trigger nor dns"},
 		{"no certificate", both, nil, "NYKTUS_EDGE_TLS_CERT_FILE", "NYKTUS_EDGE_TLS_CERT_FILE and"},
 		{"no key", both, nil, "NYKTUS_EDGE_TLS_KEY_FILE", "NYKTUS_EDGE_TLS_KEY_FILE are required"},

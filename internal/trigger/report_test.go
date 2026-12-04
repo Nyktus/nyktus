@@ -610,3 +610,18 @@ func TestDecodeReport_CleansTheToolCalls(t *testing.T) {
 		t.Errorf("second call = %+v, want its text kept and cleaned", calls[1])
 	}
 }
+
+// The collector tells a report of a later version apart, which it must not
+// drop, from one that no server of its time accepts.
+func TestDecodeReport_TellsALaterVersionApart(t *testing.T) {
+	t.Parallel()
+
+	for version, newer := range map[string]bool{
+		"4": true, "17": true, "1": false, "0": false, "-4": false, "4.5": false, `"4"`: false, "null": false,
+	} {
+		_, err := DecodeReport([]byte(`{"version":` + version + `,"type":"heartbeat"}`))
+		if !errors.Is(err, ErrUnsupportedVersion) || errors.Is(err, ErrNewerVersion) != newer {
+			t.Errorf("version %s: error = %v, want newer %t", version, err, newer)
+		}
+	}
+}

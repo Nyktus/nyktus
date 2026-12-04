@@ -2926,10 +2926,67 @@ REVOKE ALL ON FUNCTION public.delete_expired_sign_in_data(integer) FROM PUBLIC, 
 REVOKE ALL ON FUNCTION public.delete_expired_audit_entries(integer, integer) FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.delete_expired_incident_data(integer, integer) FROM PUBLIC, nyktus_console;
 
--- The state of the queues, the incidents and the periodic tasks, for the
--- metrics of the console. The console reads neither the jobs nor the alerts
--- nor the periodic tasks; through this function it learns their numbers and
--- ages, never a row. Every value is an aggregate, and the only labels are
+-- An edge runs the trigger or the DNS role where the database cannot be
+-- reached, such as in a perimeter network, and buffers what it would have
+-- recorded. The collector, inside, fetches it and records it through the same
+-- functions as the trigger and the DNS role. An edge numbers its entries from
+-- the start of its process, which it names by a random epoch, and forgets an
+-- entry once the collector has asked for those after it.
+--
+-- The collector keeps, per edge, the number of the last entry it recorded, and
+-- moves it in the transaction that records the entries, so that an entry is
+-- recorded once even if the collector stops before the edge learns that it was.
+-- The row is locked while a batch is recorded, so that two collectors never
+-- record the same entries. The time of the last fetch tells whether an edge is
+-- still reached; the database sets it.
+CREATE TABLE public.edge_cursors (
+	-- The name of the edge in the configuration of the collector.
+	edge      text PRIMARY KEY,
+	epoch     uuid NOT NULL,
+	seq       bigint NOT NULL,
+	-- '-infinity' until the first fetch: the collector stores a place for
+	-- every edge that it is configured with, whether or not it reaches it.
+	pulled_at timestamptz NOT NULL DEFAULT '-infinity',
+
+	CONSTRAINT edge_cursors_edge_check CHECK (edge ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
+	CONSTRAINT edge_cursors_seq_check CHECK (seq >= 0)
+);
+
+-- A cursor never moves back on the same run of an edge, because the entries
+-- before it were recorded and HTTP requests and DNS queries carry nothing by
+-- which a second recording could be recognized. A new epoch starts anew. The
+-- collector checks this; the trigger is the last line of defense, and it sets
+-- the time of the fetch, which every update after the first fetch stands for.
+CREATE FUNCTION public.edge_cursors_move() RETURNS trigger
+	LANGUAGE plpgsql
+	SET search_path = ''
+AS $$
+BEGIN
+	IF TG_OP = 'UPDATE' AND NEW.epoch = OLD.epoch AND NEW.seq < OLD.seq THEN
+		RAISE EXCEPTION 'the cursor of edge % cannot move from % back to %', OLD.edge, OLD.seq, NEW.seq
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'edge_cursors_seq_forward';
+	END IF;
+	NEW.pulled_at := CASE TG_OP WHEN 'UPDATE' THEN clock_timestamp() ELSE '-infinity'::timestamptz END;
+	RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER edge_cursors_move
+	BEFORE INSERT OR UPDATE ON public.edge_cursors
+	FOR EACH ROW EXECUTE FUNCTION public.edge_cursors_move();
+
+-- Default privileges set by an operator could grant more than this migration
+-- intends, so everything is revoked before the grants. The console reads
+-- nothing of it.
+REVOKE ALL ON public.edge_cursors FROM PUBLIC, nyktus_console;
+REVOKE ALL ON FUNCTION public.edge_cursors_move() FROM PUBLIC, nyktus_console;
+
+-- The state of the queues, the incidents, the periodic tasks and the edges, for
+-- the metrics of the console. The console reads neither the jobs nor the alerts
+-- nor the periodic tasks nor the places on the edges; through this function it
+-- learns their numbers and ages, never a row. An edge is current if the
+-- collector fetched from it within the last five minutes, which it does twice a
+-- minute also without entries. Every value is an aggregate, and the only labels are
 -- fixed names, such as a status or a task, so that nothing of the inventory
 -- or of personal data leaves through it. Ages are in seconds, times in seconds
 -- since the epoch, and 0 where there is nothing to measure.
@@ -2968,6 +3025,10 @@ AS $$
 	FROM public.periodic_tasks
 	UNION ALL
 	SELECT 'periodic_task_last_rows', name, coalesce(last_rows, 0) FROM public.periodic_tasks
+	UNION ALL
+	SELECT 'edges', s.status, (SELECT count(*) FROM public.edge_cursors AS c
+		WHERE (c.pulled_at > statement_timestamp() - interval '5 minutes') = (s.status = 'current'))
+	FROM unnest(ARRAY['current', 'stale']) AS s (status)
 $$;
 
 REVOKE ALL ON FUNCTION public.read_metrics() FROM PUBLIC, nyktus_console;
@@ -2982,59 +3043,6 @@ BEGIN
 	END IF;
 END
 $$;
-
--- An edge runs the trigger or the DNS role where the database cannot be
--- reached, such as in a perimeter network, and buffers what it would have
--- recorded. The collector, inside, fetches it and records it through the same
--- functions as the trigger and the DNS role. An edge numbers its entries from
--- the start of its process, which it names by a random epoch, and forgets an
--- entry once the collector has asked for those after it.
---
--- The collector keeps, per edge, the number of the last entry it recorded, and
--- moves it in the transaction that records the entries, so that an entry is
--- recorded once even if the collector stops before the edge learns that it was.
--- The row is locked while a batch is recorded, so that two collectors never
--- record the same entries. The time of the last fetch tells whether an edge is
--- still reached; the database sets it.
-CREATE TABLE public.edge_cursors (
-	-- The name of the edge in the configuration of the collector.
-	edge      text PRIMARY KEY,
-	epoch     uuid NOT NULL,
-	seq       bigint NOT NULL,
-	pulled_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-
-	CONSTRAINT edge_cursors_edge_check CHECK (edge ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
-	CONSTRAINT edge_cursors_seq_check CHECK (seq >= 0)
-);
-
--- A cursor never moves back on the same run of an edge, because the entries
--- before it were recorded and HTTP requests and DNS queries carry nothing by
--- which a second recording could be recognized. A new epoch starts anew. The
--- collector checks this; the trigger is the last line of defense, and it sets
--- the time of the fetch.
-CREATE FUNCTION public.edge_cursors_move() RETURNS trigger
-	LANGUAGE plpgsql
-	SET search_path = ''
-AS $$
-BEGIN
-	IF TG_OP = 'UPDATE' AND NEW.epoch = OLD.epoch AND NEW.seq < OLD.seq THEN
-		RAISE EXCEPTION 'the cursor of edge % cannot move from % back to %', OLD.edge, OLD.seq, NEW.seq
-			USING ERRCODE = 'check_violation', CONSTRAINT = 'edge_cursors_seq_forward';
-	END IF;
-	NEW.pulled_at := clock_timestamp();
-	RETURN NEW;
-END
-$$;
-
-CREATE TRIGGER edge_cursors_move
-	BEFORE INSERT OR UPDATE ON public.edge_cursors
-	FOR EACH ROW EXECUTE FUNCTION public.edge_cursors_move();
-
--- Default privileges set by an operator could grant more than this migration
--- intends, so everything is revoked before the grants. The console reads
--- nothing of it.
-REVOKE ALL ON public.edge_cursors FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.edge_cursors_move() FROM PUBLIC, nyktus_console;
 
 -- The trigger and the DNS role reach nothing but their functions, the collector
 -- nothing but theirs and its cursors, and the worker nothing but its tables.

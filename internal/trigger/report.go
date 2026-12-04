@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"strconv"
@@ -34,12 +35,20 @@ const (
 	previousReportVersion = 2
 )
 
+// MaxReportBytes is the largest report that the trigger reads, and with it the
+// largest that the collector decodes.
+const MaxReportBytes = maxBodyBytes
+
 // Errors of a report that is not stored. The response is the same for every
 // outcome; the log tells them apart.
 var (
 	// ErrUnsupportedVersion means that the report names a version that the
 	// trigger does not accept, or none.
 	ErrUnsupportedVersion = errors.New("unsupported report version")
+	// ErrNewerVersion means that the report names a later version than this
+	// server knows, such as one that an edge queued that is newer than the
+	// collector. It wraps ErrUnsupportedVersion.
+	ErrNewerVersion = fmt.Errorf("%w: newer than this server", ErrUnsupportedVersion)
 	// ErrInvalidReport means that the report is not JSON of a known form or
 	// holds a value that the trigger refuses.
 	ErrInvalidReport = errors.New("invalid report")
@@ -287,8 +296,8 @@ var (
 	sensorVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$`)
 )
 
-// DecodeReport decodes the body of a report. It returns ErrUnsupportedVersion
-// or ErrInvalidReport, never details of the body, which the sensor chose.
+// DecodeReport decodes the body of a report. It returns ErrUnsupportedVersion,
+// as ErrNewerVersion for a later version, or ErrInvalidReport, never details of the body, which the sensor chose.
 func DecodeReport(body []byte) (Report, error) {
 	// The version decides how the rest is read, so it is read first and
 	// without objection to the other members.
@@ -297,6 +306,9 @@ func DecodeReport(body []byte) (Report, error) {
 		return Report{}, ErrInvalidReport
 	}
 	if !acceptedVersion(env.Version) {
+		if v, err := strconv.Atoi(string(env.Version)); err == nil && v > ReportVersion {
+			return Report{}, ErrNewerVersion
+		}
 		return Report{}, ErrUnsupportedVersion
 	}
 	switch string(env.Type) {

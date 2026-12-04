@@ -131,6 +131,30 @@ linters:
               desc: an edge records nothing itself
             - pkg: nyktus.org/nyktus/internal/worker
               desc: an edge records nothing itself
+        # The collector connects only outwards and records what edges, which
+        # are reached from the internet, send it: it holds no code of the
+        # console, reads no inventory and sends no alerts.
+        collector:
+          list-mode: lax
+          files:
+            - "**/internal/collector/**"
+          deny:
+            - pkg: nyktus.org/nyktus/internal/console
+              desc: the collector answers no requests and holds no code of the console
+            - pkg: nyktus.org/nyktus/internal/auth
+              desc: the collector answers no requests and holds no code of the console
+            - pkg: nyktus.org/nyktus/internal/platform/httpx
+              desc: the collector answers no requests
+            - pkg: nyktus.org/nyktus/internal/honeytoken
+              desc: the collector never reads the inventory
+            - pkg: nyktus.org/nyktus/internal/honeypot
+              desc: the collector never reads the inventory
+            - pkg: nyktus.org/nyktus/internal/scenario
+              desc: the collector never reads the inventory
+            - pkg: nyktus.org/nyktus/internal/alerting
+              desc: the collector sends no alerts
+            - pkg: nyktus.org/nyktus/internal/incident
+              desc: the collector records events; the worker correlates them
         # The worker connects only outwards and holds no code that answers
         # requests: no handlers of the console, no sign-in, no trigger. Its
         # domain packages stay free of HTTP, so that the worker can run on a

@@ -191,6 +191,7 @@ func TestLoadServe_AllRolesShareTheZones(t *testing.T) {
 		"NYKTUS_DNS_ZONES":                "d.example.org",
 		"NYKTUS_WORKER_DATABASE_URL":      "postgres://worker@db/nyktus",
 	})
+	maps.Copy(env, collectorEnv())
 	cfg, err := LoadServe(fakeSource{env: env}.source(), Roles)
 	if err != nil {
 		t.Fatalf("LoadServe() error = %v", err)

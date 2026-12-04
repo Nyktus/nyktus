@@ -46,7 +46,7 @@ The documentation at https://docs.nyktus.org covers the deception concepts, the 
 
 - **Self-hosted and compact.** Your decoy inventory never leaves your infrastructure. There is no telemetry, no phone-home and no external resource loaded at runtime.
 - **High precision signal.** A decoy has no legitimate use, so every alert deserves attention.
-- **Fits your infrastructure.** Run Nyktus where it suits you: everything on one host, with the container images and the reference Docker Compose setup, or as single binaries for Linux. The server roles (console, worker, trigger and DNS) run in one process or on separate hosts.
+- **Fits your infrastructure.** Run Nyktus where it suits you: everything on one host, with the container images and the reference Docker Compose setup, or as single binaries for Linux. The server roles (console, worker, trigger, DNS and collector) run in one process or on separate hosts.
 - **Secure by default.** Security is a property of the code, not a configuration option. See the [secure coding guidelines](docs/development/secure-coding.md).
 
 ## Contributing

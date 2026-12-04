@@ -461,7 +461,7 @@ func TestParseRoles_RequiresAList(t *testing.T) {
 			}
 			continue
 		}
-		if err == nil || !strings.Contains(err.Error(), "console, trigger, dns, worker") {
+		if err == nil || !strings.Contains(err.Error(), "console, trigger, dns, worker, collector") {
 			t.Errorf("ParseRoles(%q) = %v, %v; want an error that names the roles", s, roles, err)
 		}
 	}

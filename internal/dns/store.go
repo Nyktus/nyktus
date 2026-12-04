@@ -11,9 +11,10 @@ import (
 	"nyktus.org/nyktus/internal/platform/db"
 )
 
-// recordFunction is the database function through which the DNS role records
-// queries, the only privilege of its database role.
-const recordFunction = "public.record_dns_query(text, text, text, text, text, inet, interval)"
+// RecordFunction is the signature of the database function through which a Store
+// records queries, the only privilege of the DNS role, which the database role
+// of the collector holds as well.
+const RecordFunction = "public.record_dns_query(text, text, text, text, text, inet, interval)"
 
 // Store records queries through the database function record_dns_query.
 type Store struct {
@@ -31,7 +32,7 @@ func NewStore(q db.Querier) *Store {
 // CheckPrivileges returns db.ErrRolePrivileges unless the connected role can
 // record queries and do nothing else, as a member of nyktus_dns.
 func CheckPrivileges(ctx context.Context, q db.Querier) error {
-	return db.CheckFunctionOnly(ctx, q, "nyktus_dns", recordFunction)
+	return db.CheckFunctionOnly(ctx, q, "nyktus_dns", RecordFunction)
 }
 
 // Record implements Recorder. It refuses a query that does not have the form

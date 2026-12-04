@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -39,6 +40,10 @@ var recordFunctions = []string{
 	"public.record_honeypot_session(bytea, uuid, interval, interval, integer, inet, integer, text, text, text, text, text, text, jsonb, jsonb)",
 	"public.record_honeypot_heartbeat(bytea, text, interval)",
 }
+
+// RecordFunctions returns the signatures of the functions through which a Store
+// records, which the database role of the collector holds as well.
+func RecordFunctions() []string { return slices.Clone(recordFunctions) }
 
 // CheckPrivileges returns db.ErrRolePrivileges unless the connected role can
 // record requests and reports and do nothing else, as a member of
