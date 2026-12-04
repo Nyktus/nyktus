@@ -10,7 +10,8 @@
 // learns nothing of what becomes of an entry and never receives anything from
 // inside but the number up to which its entries arrived. What it holds includes
 // the passwords that attackers typed into honeypots, so entries stay in memory,
-// never reach a disk or a log, and leave it after an hour at the latest.
+// never reach a disk or a log, and leave it after an hour, within a minute
+// of that at the latest.
 package edge
 
 import (
@@ -97,7 +98,7 @@ type report struct {
 
 // counts are what happened to entries since they were last logged.
 type counts struct {
-	queued, fetched, full, tooOld, tooLarge, refused int
+	queued, fetched, full, tooOld, tooLarge, refused, handshakes int
 }
 
 // Buffer holds what the trigger and the DNS role of an edge received until the
@@ -381,6 +382,9 @@ func (b *Buffer) flush(ctx context.Context) {
 		if d.n > 0 {
 			b.logger.WarnContext(ctx, "edge: entries dropped", slog.String("reason", d.reason), slog.Int("entries", d.n))
 		}
+	}
+	if c.handshakes > 0 {
+		b.logger.WarnContext(ctx, "edge: handshakes failed", slog.Int("connections", c.handshakes))
 	}
 	if c.refused > 0 {
 		b.logger.WarnContext(ctx, "edge: fetches refused", slog.Int("requests", c.refused))

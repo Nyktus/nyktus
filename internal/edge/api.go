@@ -243,7 +243,7 @@ func (b *Buffer) Serve(ctx context.Context, o ServeOptions) error {
 
 func (b *Buffer) serve(ctx context.Context, o ServeOptions, hold, drain time.Duration) error {
 	stop := make(chan struct{})
-	srv := newHTTPServer(b.logger)
+	srv := newHTTPServer(slog.New(handshakeCounter{b.logger.Handler(), b}))
 	srv.Handler = &api{b: b, secretHash: o.SecretHash, hold: hold, stop: stop}
 	// Both ends are Nyktus, so nothing older than TLS 1.3 is needed.
 	ln := tls.NewListener(o.Listener, &tls.Config{
@@ -271,6 +271,25 @@ func (b *Buffer) serve(ctx context.Context, o ServeOptions, hold, drain time.Dur
 
 // newHTTPServer returns the server of the API without its handler.
 func newHTTPServer(logger *slog.Logger) *http.Server { return httpx.NewServer(nil, logger) }
+
+// handshakeCounter counts the failed TLS handshakes that net/http reports one
+// by one, so that whoever reaches the port cannot fill the log with them, and
+// passes everything else on.
+type handshakeCounter struct {
+	slog.Handler
+	b *Buffer
+}
+
+// Handle implements slog.Handler.
+func (h handshakeCounter) Handle(ctx context.Context, r slog.Record) error {
+	if strings.HasPrefix(r.Message, "http: TLS handshake error") {
+		h.b.mu.Lock()
+		defer h.b.mu.Unlock()
+		h.b.counts.handshakes++
+		return nil
+	}
+	return h.Handler.Handle(ctx, r)
+}
 
 // waitEmpty returns once no entry waits, or after the time d, and logs how many
 // entries are lost then.

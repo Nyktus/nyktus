@@ -206,7 +206,7 @@ var edgeVariables = []string{
 // host could empty the buffer.
 var edgeForbidden = []string{
 	"DATABASE_URL", "CONSOLE_DATABASE_URL", "TRIGGER_DATABASE_URL", "DNS_DATABASE_URL", "WORKER_DATABASE_URL",
-	"ENCRYPTION_KEYS", "COLLECTOR_EDGE_SECRET",
+	"COLLECTOR_DATABASE_URL", "ENCRYPTION_KEYS", "COLLECTOR_EDGE_SECRET",
 }
 
 // edge reads the settings of an edge, which NYKTUS_EDGE_ADDR enables.

@@ -15,6 +15,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -296,9 +297,18 @@ func await(t *testing.T, done <-chan *httptest.ResponseRecorder) *httptest.Respo
 func TestAPI_AFetchWaitsForAnEntry(t *testing.T) {
 	t.Parallel()
 
-	b, _, _ := newBuffer(MinBufferBytes)
+	b, c, _ := newBuffer(MinBufferBytes)
+	// The fetch reads the time as it counts the entries, under the lock under
+	// which it takes the channel that the next entry closes. So an entry that
+	// is queued after that can only be found by waking the fetch.
+	looked := make(chan struct{})
+	var once sync.Once
+	b.now = func() time.Time {
+		once.Do(func() { close(looked) })
+		return c.Now()
+	}
 	done := startFetch(newAPI(b, time.Hour, nil))
-	// Whether the fetch waits already or not yet, it returns the entry.
+	<-looked
 	queue(t, b, request())
 	if body := await(t, done).Body.String(); !strings.Contains(body, `"seq":1`) {
 		t.Errorf("answer = %s", body)

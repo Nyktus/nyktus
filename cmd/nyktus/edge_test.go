@@ -137,6 +137,20 @@ func TestRun_ServesAnEdge(t *testing.T) { //nolint:paralleltest // It looks for 
 	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != "https://www.example.com/" {
 		t.Errorf("GET = %d %s, want a redirect to the default target", res.StatusCode, res.Header.Get("Location"))
 	}
+	// The port of the trigger knows nothing of the fetch API.
+	req, err = http.NewRequestWithContext(ctx, http.MethodGet, "http://"+triggerAddr+edge.ItemsPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+secret)
+	res, err = plain.Do(req)
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != "https://www.example.com/" {
+		t.Errorf("GET %s on the trigger = %d, want the redirect of every path", edge.ItemsPath, res.StatusCode)
+	}
 	query := new(dns.Msg)
 	query.SetQuestion(value+".t.example.com.", dns.TypeA)
 	if _, _, err := (&dns.Client{Net: "tcp"}).ExchangeContext(ctx, query, dnsAddr); err != nil {
@@ -219,6 +233,34 @@ func TestRun_EdgeRefusesACertificateItCannotRead(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "edge: open /does/not/exist") {
 		t.Errorf("stderr = %s", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "trigger: listening") {
+		t.Errorf("the trigger accepted requests before the edge was checked: %s", stderr.String())
+	}
+}
+
+func TestRun_EdgeRefusesAnAddressThatIsTaken(t *testing.T) {
+	t.Parallel()
+
+	taken, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = taken.Close() })
+	certFile, keyFile, _ := edgeCertificate(t)
+	env := map[string]string{
+		"NYKTUS_TRIGGER_ADDR":             "127.0.0.1:0",
+		"NYKTUS_TRIGGER_DEFAULT_REDIRECT": "https://www.example.com/",
+		"NYKTUS_EDGE_ADDR":                taken.Addr().String(),
+		"NYKTUS_EDGE_TLS_CERT_FILE":       certFile,
+		"NYKTUS_EDGE_TLS_KEY_FILE":        keyFile,
+		"NYKTUS_EDGE_SECRET_HASH":         strings.Repeat("ab", sha256.Size),
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	var stderr bytes.Buffer
+	if code := run(ctx, []string{"serve", "--roles=trigger"}, source(env), &bytes.Buffer{}, &stderr); code != exitFailure {
+		t.Fatalf("exit code = %d, want %d; stderr: %s", code, exitFailure, stderr.String())
 	}
 	if strings.Contains(stderr.String(), "trigger: listening") {
 		t.Errorf("the trigger accepted requests before the edge was checked: %s", stderr.String())

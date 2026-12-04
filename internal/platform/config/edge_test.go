@@ -106,7 +106,7 @@ func TestLoadServe_EdgeRefusesTheSecretsOfTheInside(t *testing.T) {
 
 	for _, setting := range []string{
 		"NYKTUS_DATABASE_URL", "NYKTUS_CONSOLE_DATABASE_URL", "NYKTUS_TRIGGER_DATABASE_URL", "NYKTUS_DNS_DATABASE_URL",
-		"NYKTUS_WORKER_DATABASE_URL", "NYKTUS_ENCRYPTION_KEYS", "NYKTUS_COLLECTOR_EDGE_SECRET",
+		"NYKTUS_WORKER_DATABASE_URL", "NYKTUS_COLLECTOR_DATABASE_URL", "NYKTUS_ENCRYPTION_KEYS", "NYKTUS_COLLECTOR_EDGE_SECRET",
 	} {
 		for _, name := range []string{setting, setting + "_FILE"} {
 			env := edgeEnv()

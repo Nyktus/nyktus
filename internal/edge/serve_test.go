@@ -224,6 +224,39 @@ func TestServe_DoesNotCountEntriesThatExpiredWhileStoppingAsLost(t *testing.T) {
 	}
 }
 
+// Anyone who reaches the port can fail a handshake in a loop.
+func TestServe_CountsFailedHandshakes(t *testing.T) {
+	t.Parallel()
+
+	b, _, log := newBuffer(MinBufferBytes)
+	errorLog := slog.NewLogLogger(handshakeCounter{b.logger.Handler(), b}, slog.LevelWarn)
+	errorLog.Print("http: TLS handshake error from 192.0.2.1:1234: EOF")
+	errorLog.Print("http: TLS handshake error from 192.0.2.1:1235: EOF")
+	errorLog.Print("http: panic serving")
+	b.flush(t.Context())
+
+	out := log.String()
+	if strings.Contains(out, "192.0.2.1") || !strings.Contains(out, `"msg":"edge: handshakes failed","connections":2`) || !strings.Contains(out, "http: panic serving") {
+		t.Errorf("log = %s, want two handshakes counted and every other error as it is", out)
+	}
+
+	s := serveBuffer(t, b, time.Millisecond)
+	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(t.Context(), "tcp", strings.TrimPrefix(s.url, "https://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = conn.Write([]byte("GET / HTTP/1.1\r\n\r\n"))
+	_, _ = io.ReadAll(conn)
+	_ = conn.Close()
+	close(s.stopped)
+	s.cancel()
+	s.wait(t)
+	b.flush(t.Context())
+	if strings.Contains(log.String(), "http: TLS handshake error") {
+		t.Errorf("log = %s, want the handshake of the server counted", log)
+	}
+}
+
 func TestNewSecret(t *testing.T) {
 	t.Parallel()
 
@@ -273,6 +306,7 @@ func TestTrigger_OfAnEdgeAnswersEveryRequestWithTheDefault(t *testing.T) {
 	}
 
 	const report = `{"version":3,"type":"heartbeat"}`
+	const sessionReport = `{"version":3,"type":"session","session_id":"` + sessionID + `","age_ms":0,"duration_ms":0,"client_ip":"203.0.113.9","port":22,"attempts":[]}`
 	get := answer(http.MethodGet, "/nothing", "", "")
 	post := answer(http.MethodPost, "/nothing", "", "")
 	if !strings.HasPrefix(get, "302") || !strings.Contains(get, "Location: https://www.example.com/") {
@@ -281,10 +315,12 @@ func TestTrigger_OfAnEdgeAnswersEveryRequestWithTheDefault(t *testing.T) {
 	check := func(state string) {
 		t.Helper()
 		for name, got := range map[string][2]string{
-			"value":    {answer(http.MethodGet, "/"+value, "", ""), get},
-			"API path": {answer(http.MethodGet, ItemsPath, "", "Bearer "+testSecret), get},
-			"POST":     {answer(http.MethodPost, "/"+value, "x", ""), post},
-			"report":   {answer(http.MethodPost, "/", report, "Bearer "+testSecret), post},
+			"value":            {answer(http.MethodGet, "/"+value, "", ""), get},
+			"API path":         {answer(http.MethodGet, ItemsPath, "", "Bearer "+testSecret), get},
+			"POST":             {answer(http.MethodPost, "/"+value, "x", ""), post},
+			"heartbeat":        {answer(http.MethodPost, "/", report, "Bearer "+testSecret), post},
+			"padded heartbeat": {answer(http.MethodPost, "/", report+strings.Repeat(" ", maxHeartbeatBytes), "Bearer "+testSecret), post},
+			"session":          {answer(http.MethodPost, "/", sessionReport, "Bearer "+testSecret), post},
 		} {
 			if got[0] != got[1] {
 				t.Errorf("%s, %s: %s, want %s", state, name, got[0], got[1])
@@ -297,10 +333,16 @@ func TestTrigger_OfAnEdgeAnswersEveryRequestWithTheDefault(t *testing.T) {
 		queue(t, b, request())
 	}
 	fill(t, func() bool { return queue(t, b, request()) == trigger.OutcomeQueued })
+	fill(t, func() bool { return queueSession(t, b, strings.Repeat("x", 60<<10)) == trigger.ReportQueued })
+	fill(t, func() bool { return queueSession(t, b, "{}") == trigger.ReportQueued })
 	check("full")
 	c.advance(2 * time.Hour)
 	check("after entries grew too old")
-	for _, want := range []string{`"outcome":"queued"`, `"outcome":"dropped"`} {
+	for _, want := range []string{
+		`"outcome":"queued"`, `"outcome":"dropped"`,
+		`"report":"session","event_type":"connection","outcome":"dropped"`,
+		`"report":"heartbeat","outcome":"dropped"`,
+	} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("log lacks %s", want)
 		}
