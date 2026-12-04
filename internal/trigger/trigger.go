@@ -61,6 +61,12 @@ const (
 	// OutcomeLimited means that the honeytoken reached its limit of events per
 	// minute, so the request was not recorded.
 	OutcomeLimited Outcome = "limited"
+	// OutcomeQueued means that an edge, which has no database, holds the
+	// request for the collector; whether the value is known is not decided yet.
+	OutcomeQueued Outcome = "queued"
+	// OutcomeDropped means that an edge had no room to hold the request, so it
+	// will not be recorded.
+	OutcomeDropped Outcome = "dropped"
 )
 
 // Result is what the trigger learns about a requested value: enough to answer
@@ -96,6 +102,10 @@ const (
 	// ReportInvalid means that the report does not fit the honeypot, such as a
 	// directory query to a honeypot that is not a directory.
 	ReportInvalid ReportOutcome = "invalid"
+	// ReportQueued means that an edge holds the report for the collector.
+	ReportQueued ReportOutcome = "queued"
+	// ReportDropped means that an edge had no room to hold the report.
+	ReportDropped ReportOutcome = "dropped"
 )
 
 // ReportResult is what the trigger learns about a report: enough to log it.

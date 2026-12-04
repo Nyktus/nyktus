@@ -185,6 +185,11 @@ type Session struct {
 	// ToolCalls are the first tool calls of the session, or nil if there were
 	// none.
 	ToolCalls []ToolCall
+	// Raw is the report as it arrived, set by DecodeReport. An edge keeps it
+	// instead of the decoded session, so that the collector decodes what the
+	// sensor sent on the same path as the trigger. It holds the passwords of the
+	// attempts.
+	Raw []byte
 }
 
 // EventType returns the highest stage that the session reached.
@@ -210,6 +215,8 @@ type Heartbeat struct {
 	// when the heartbeat is recorded. The zero time stands for the time of
 	// writing.
 	ReceivedAt time.Time
+	// Raw is the report as it arrived, see Session.Raw.
+	Raw []byte
 }
 
 // Report is a decoded report: exactly one of its members is set.
@@ -302,6 +309,7 @@ func DecodeReport(body []byte) (Report, error) {
 		if !ok {
 			return Report{}, ErrInvalidReport
 		}
+		s.Raw = body
 		return Report{Session: &s}, nil
 	case `"heartbeat"`:
 		var w heartbeatWire
@@ -312,6 +320,7 @@ func DecodeReport(body []byte) (Report, error) {
 		if !ok {
 			return Report{}, ErrInvalidReport
 		}
+		h.Raw = body
 		return Report{Heartbeat: &h}, nil
 	default:
 		return Report{}, ErrInvalidReport

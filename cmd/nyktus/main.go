@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 	"nyktus.org/nyktus/internal/auth/setup"
 	"nyktus.org/nyktus/internal/console"
 	nyktusdns "nyktus.org/nyktus/internal/dns"
+	"nyktus.org/nyktus/internal/edge"
 	"nyktus.org/nyktus/internal/honeypot"
 	"nyktus.org/nyktus/internal/incident"
 	"nyktus.org/nyktus/internal/platform/buildinfo"
@@ -46,10 +48,11 @@ import (
 const usage = `Usage: nyktus <command> [flags]
 
 Commands:
-  serve     run the server roles
-  migrate   apply pending database migrations
-  admin     administer accounts when no administrator can sign in
-  version   print the version
+  serve         run the server roles
+  migrate       apply pending database migrations
+  admin         administer accounts when no administrator can sign in
+  edge-secret   print a new secret with which a collector fetches from an edge
+  version       print the version
 
 Run "nyktus <command> -h" for the flags of a command.
 `
@@ -86,6 +89,8 @@ func run(ctx context.Context, args []string, src config.Source, stdout, stderr i
 		err = runMigrate(ctx, rest, src, stderr)
 	case "admin":
 		err = runAdmin(ctx, rest, src, stdout, stderr)
+	case "edge-secret":
+		err = runEdgeSecret(rest, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, buildinfo.Version())
 	case "help", "-h", "--help":
@@ -168,14 +173,34 @@ func serve(ctx context.Context, args []string, src config.Source, stdout, stderr
 			return serveConsole(ctx, cfg, logger, stdout, started, allStarted)
 		})
 	}
-	if cfg.Has(config.RoleTrigger) {
+	// The trigger and the DNS role of an edge record into one buffer, which is
+	// served until both have stopped.
+	var buffer *edge.Buffer
+	var producers sync.WaitGroup
+	if cfg.Edge != nil {
+		buffer = edge.New(logger, cfg.Edge.BufferBytes)
+	}
+	producer := func(serve func(context.Context, config.Serve, *slog.Logger, *edge.Buffer, func()) error) {
+		producers.Add(1)
 		runners = append(runners, func(ctx context.Context, started func(), _ <-chan struct{}) error {
-			return serveTrigger(ctx, cfg, logger, started)
+			defer producers.Done()
+			return serve(ctx, cfg, logger, buffer, started)
 		})
 	}
+	if cfg.Has(config.RoleTrigger) {
+		producer(serveTrigger)
+	}
 	if cfg.Has(config.RoleDNS) {
+		producer(serveDNS)
+	}
+	if buffer != nil {
+		stopped := make(chan struct{})
+		go func() {
+			producers.Wait()
+			close(stopped)
+		}()
 		runners = append(runners, func(ctx context.Context, started func(), _ <-chan struct{}) error {
-			return serveDNS(ctx, cfg, logger, started)
+			return serveEdge(ctx, cfg, logger, buffer, stopped, started)
 		})
 	}
 	if cfg.Has(config.RoleWorker) {
@@ -343,20 +368,35 @@ func serveConsole(ctx context.Context, cfg config.Serve, logger *slog.Logger, st
 // waits for a free connection instead of exhausting the database.
 const triggerMaxConns = 10
 
-func serveTrigger(ctx context.Context, cfg config.Serve, logger *slog.Logger, started func()) error {
-	pool, err := db.Open(ctx, cfg.Trigger.DatabaseURL.Value(), db.Options{MaxConns: triggerMaxConns})
-	if err != nil {
-		return fmt.Errorf("trigger: %w", err)
-	}
-	defer pool.Close()
+// recording is what the trigger records into: the database, or the buffer of an
+// edge.
+type recording interface {
+	trigger.Recorder
+	trigger.Reporter
+}
 
-	if cfg.Environment != config.Development {
-		if err := db.CheckLeastPrivilege(ctx, pool); err != nil {
+// serveTrigger runs the trigger, which records into buffer if it is not nil,
+// and otherwise into the database.
+func serveTrigger(ctx context.Context, cfg config.Serve, logger *slog.Logger, buffer *edge.Buffer, started func()) error {
+	var store recording
+	if buffer != nil {
+		store = buffer.Trigger()
+	} else {
+		pool, err := db.Open(ctx, cfg.Trigger.DatabaseURL.Value(), db.Options{MaxConns: triggerMaxConns})
+		if err != nil {
 			return fmt.Errorf("trigger: %w", err)
 		}
-		if err := trigger.CheckPrivileges(ctx, pool); err != nil {
-			return fmt.Errorf("trigger: %w", err)
+		defer pool.Close()
+
+		if cfg.Environment != config.Development {
+			if err := db.CheckLeastPrivilege(ctx, pool); err != nil {
+				return fmt.Errorf("trigger: %w", err)
+			}
+			if err := trigger.CheckPrivileges(ctx, pool); err != nil {
+				return fmt.Errorf("trigger: %w", err)
+			}
 		}
+		store = trigger.NewStore(pool)
 	}
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Trigger.Addr)
@@ -365,7 +405,6 @@ func serveTrigger(ctx context.Context, cfg config.Serve, logger *slog.Logger, st
 	}
 	logger.InfoContext(ctx, "trigger: listening", slog.String("addr", ln.Addr().String()))
 
-	store := trigger.NewStore(pool)
 	h := trigger.New(trigger.Options{
 		Logger:          logger,
 		Recorder:        store,
@@ -387,22 +426,36 @@ func serveTrigger(ctx context.Context, cfg config.Serve, logger *slog.Logger, st
 	return nil
 }
 
-func serveDNS(ctx context.Context, cfg config.Serve, logger *slog.Logger, started func()) error {
-	// The DNS role records as many queries at a time as it holds connections,
-	// so that no recording waits for one.
-	pool, err := db.Open(ctx, cfg.DNS.DatabaseURL.Value(), db.Options{MaxConns: int32(cfg.DNS.DatabaseMaxConns)}) //nolint:gosec // The configuration bounds it to 100.
-	if err != nil {
-		return fmt.Errorf("dns: %w", err)
-	}
-	defer pool.Close()
+// edgeRecorders is how many queries the DNS role of an edge moves into the
+// buffer at a time. Adding one takes no time that more of them would save.
+const edgeRecorders = 2
 
-	if cfg.Environment != config.Development {
-		if err := db.CheckLeastPrivilege(ctx, pool); err != nil {
+// serveDNS runs the DNS role, which records into buffer if it is not nil, and
+// otherwise into the database.
+func serveDNS(ctx context.Context, cfg config.Serve, logger *slog.Logger, buffer *edge.Buffer, started func()) error {
+	var recorder nyktusdns.Recorder
+	recorders := edgeRecorders
+	if buffer != nil {
+		recorder = buffer.DNS()
+	} else {
+		// The DNS role records as many queries at a time as it holds
+		// connections, so that no recording waits for one.
+		recorders = cfg.DNS.DatabaseMaxConns
+		pool, err := db.Open(ctx, cfg.DNS.DatabaseURL.Value(), db.Options{MaxConns: int32(recorders)}) //nolint:gosec // The configuration bounds it to 100.
+		if err != nil {
 			return fmt.Errorf("dns: %w", err)
 		}
-		if err := nyktusdns.CheckPrivileges(ctx, pool); err != nil {
-			return fmt.Errorf("dns: %w", err)
+		defer pool.Close()
+
+		if cfg.Environment != config.Development {
+			if err := db.CheckLeastPrivilege(ctx, pool); err != nil {
+				return fmt.Errorf("dns: %w", err)
+			}
+			if err := nyktusdns.CheckPrivileges(ctx, pool); err != nil {
+				return fmt.Errorf("dns: %w", err)
+			}
 		}
+		recorder = nyktusdns.NewStore(pool)
 	}
 
 	lc := net.ListenConfig{}
@@ -420,13 +473,13 @@ func serveDNS(ctx context.Context, cfg config.Serve, logger *slog.Logger, starte
 
 	h := nyktusdns.New(nyktusdns.Options{
 		Logger:      logger,
-		Recorder:    nyktusdns.NewStore(pool),
+		Recorder:    recorder,
 		Zones:       cfg.DNS.Zones,
 		Nameservers: cfg.DNS.Nameservers,
 		AnswerIPv4:  cfg.DNS.AnswerIPv4,
 		AnswerIPv6:  cfg.DNS.AnswerIPv6,
 		TTL:         cfg.DNS.TTL,
-		Recorders:   cfg.DNS.DatabaseMaxConns,
+		Recorders:   recorders,
 		// The serial changes with every start, as with a zone that is edited;
 		// a constant would be the same in every installation.
 		Serial: uint32(time.Now().Unix()), //nolint:gosec // The serial wraps around by design (RFC 1982).
@@ -441,6 +494,50 @@ func serveDNS(ctx context.Context, cfg config.Serve, logger *slog.Logger, starte
 		return fmt.Errorf("dns: %w", err)
 	}
 	logger.InfoContext(ctx, "dns: stopped")
+	return nil
+}
+
+// serveEdge serves the buffer of an edge to the collector until ctx is canceled
+// and the roles that record into it have stopped.
+func serveEdge(ctx context.Context, cfg config.Serve, logger *slog.Logger, buffer *edge.Buffer, stopped <-chan struct{}, started func()) error {
+	cert, err := tls.LoadX509KeyPair(cfg.Edge.TLSCertFile, cfg.Edge.TLSKeyFile)
+	if err != nil {
+		return fmt.Errorf("edge: %w", err)
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Edge.Addr)
+	if err != nil {
+		return fmt.Errorf("edge: %w", err)
+	}
+	logger.InfoContext(ctx, "edge: listening", slog.String("addr", ln.Addr().String()),
+		slog.Int("buffer_bytes", cfg.Edge.BufferBytes))
+
+	// The log of the buffer ends after the last fetch.
+	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	var wg sync.WaitGroup
+	wg.Go(func() { buffer.Run(runCtx) })
+	started()
+	err = buffer.Serve(ctx, edge.ServeOptions{Listener: ln, Certificate: cert, SecretHash: cfg.Edge.SecretHash, Stopped: stopped})
+	stop()
+	wg.Wait()
+	if err != nil {
+		return fmt.Errorf("edge: %w", err)
+	}
+	logger.InfoContext(ctx, "edge: stopped")
+	return nil
+}
+
+// runEdgeSecret prints a new secret for the collector and the hash of it for
+// the edges, as settings of both.
+func runEdgeSecret(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("edge-secret", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
+	secret, hash := edge.NewSecret()
+	if _, err := fmt.Fprintf(stdout, "NYKTUS_COLLECTOR_EDGE_SECRET=%s\nNYKTUS_EDGE_SECRET_HASH=%x\n", secret, hash); err != nil {
+		return fmt.Errorf("write edge secret: %w", err)
+	}
 	return nil
 }
 

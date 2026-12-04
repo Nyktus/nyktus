@@ -1,0 +1,64 @@
+{
+  "epoch": "6f1c2a9e-3b7d-4e15-9a60-1d8f5c4b2e07",
+  "acked": 0,
+  "items": [
+    {
+      "seq": 1,
+      "age_ms": 2000,
+      "request": {
+        "values": [
+          "abcdefghijklmnopqrstuvwxy2"
+        ],
+        "method": "POST",
+        "client_ip": "203.0.113.9",
+        "user_agent": "curl/8",
+        "referer": "https://www.example.com/",
+        "accept_language": "de",
+        "body": "{\"a\":1}"
+      }
+    },
+    {
+      "seq": 2,
+      "age_ms": 2000,
+      "query": {
+        "value": "abcdefghijklmnopqrstuvwxy2",
+        "zone": "t.example.com",
+        "prefix": "vpn",
+        "qtype": "A",
+        "transport": "udp",
+        "resolver": "192.0.2.53"
+      }
+    },
+    {
+      "seq": 3,
+      "age_ms": 2000,
+      "report": {
+        "secret_hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "body": "eyJ2ZXJzaW9uIjozLCJ0eXBlIjoic2Vzc2lvbiIsInNlc3Npb25faWQiOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImFnZV9tcyI6MTUwMCwiZHVyYXRpb25fbXMiOjQyMDAsImNsaWVudF9pcCI6IjIwMy4wLjExMy45IiwicG9ydCI6MjIsImF0dGVtcHRzIjpbeyJ1c2VybmFtZSI6InJvb3QiLCJwYXNzd29yZCI6ImxldG1laW4xIn1dfQ=="
+      }
+    },
+    {
+      "seq": 4,
+      "age_ms": 2000,
+      "report": {
+        "secret_hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "body": "eyJ2ZXJzaW9uIjozLCJ0eXBlIjoiaGVhcnRiZWF0In0="
+      }
+    },
+    {
+      "seq": 5,
+      "age_ms": 2000,
+      "request": {
+        "values": [
+          "abcdefghijklmnopqrstuvwxy2"
+        ],
+        "method": "GET",
+        "client_ip": "",
+        "user_agent": "",
+        "referer": "",
+        "accept_language": "",
+        "body": ""
+      }
+    }
+  ]
+}

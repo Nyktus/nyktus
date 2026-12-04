@@ -62,6 +62,12 @@ const (
 	// OutcomeLimited means that the honeytoken reached its limit of events per
 	// minute, so the query was not recorded.
 	OutcomeLimited Outcome = "limited"
+	// OutcomeQueued means that an edge, which has no database, holds the query
+	// for the collector; whether the value is known is not decided yet.
+	OutcomeQueued Outcome = "queued"
+	// OutcomeDropped means that an edge had no room to hold the query, so it
+	// will not be recorded.
+	OutcomeDropped Outcome = "dropped"
 )
 
 // Result is what the DNS role learns about a queried value: enough to log it,
