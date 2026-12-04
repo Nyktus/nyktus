@@ -6,6 +6,8 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -177,6 +179,88 @@ type DNS struct {
 	TTL time.Duration
 }
 
+// Edge holds the settings of an edge: the trigger and the DNS role without a
+// database. Their database settings are not read then.
+type Edge struct {
+	// Addr is where the collector fetches the entries. It belongs on an address
+	// that only the collector reaches.
+	Addr string
+	// TLSCertFile and TLSKeyFile name the certificate of that address and its
+	// key, in PEM.
+	TLSCertFile, TLSKeyFile string
+	// SecretHash is the SHA-256 of the secret of the collector.
+	SecretHash [sha256.Size]byte
+	// BufferBytes bounds the entries that wait.
+	BufferBytes int
+}
+
+// edgeVariables are the settings of an edge other than its address, which
+// enables it.
+var edgeVariables = []string{
+	"EDGE_TLS_CERT_FILE", "EDGE_TLS_KEY_FILE", "EDGE_SECRET_HASH", "EDGE_SECRET_HASH_FILE", "EDGE_BUFFER_BYTES",
+}
+
+// edgeForbidden are the settings that must not reach the host of an edge, each
+// also with the suffix _FILE: the access to the database, the keys of the stored
+// secrets and the secret of the collector, with which whoever takes over the
+// host could empty the buffer.
+var edgeForbidden = []string{
+	"DATABASE_URL", "CONSOLE_DATABASE_URL", "TRIGGER_DATABASE_URL", "DNS_DATABASE_URL", "WORKER_DATABASE_URL",
+	"COLLECTOR_DATABASE_URL", "ENCRYPTION_KEYS", "COLLECTOR_EDGE_SECRET",
+}
+
+// edge reads the settings of an edge, which NYKTUS_EDGE_ADDR enables.
+func (r *reader) edge(cfg Serve) *Edge {
+	if r.get("EDGE_ADDR") == "" {
+		// Without the trigger and the DNS role, the settings of an edge are
+		// not those of this process.
+		if cfg.Has(RoleTrigger) || cfg.Has(RoleDNS) {
+			for _, name := range edgeVariables {
+				if r.get(name) != "" {
+					r.fail("%s%s is set, but %sEDGE_ADDR is not; set it to run an edge", prefix, name, prefix)
+				}
+			}
+		}
+		return nil
+	}
+	if !cfg.Has(RoleTrigger) && !cfg.Has(RoleDNS) {
+		r.fail("%sEDGE_ADDR is set, but neither the role trigger nor dns runs", prefix)
+		return nil
+	}
+	// An edge stands where nothing may reach the database, so a process that
+	// could is refused, instead of running as an edge with the access anyway.
+	for _, role := range []Role{RoleConsole, RoleWorker} {
+		if cfg.Has(role) {
+			r.fail("%sEDGE_ADDR: the role %s needs the database and cannot run with an edge", prefix, role)
+		}
+	}
+	for _, setting := range edgeForbidden {
+		for _, name := range []string{setting, setting + "_FILE"} {
+			if r.get(name) != "" {
+				r.fail("%s%s is set, but must not reach the host of an edge; remove it or %sEDGE_ADDR", prefix, name, prefix)
+			}
+		}
+	}
+	e := &Edge{
+		Addr:        r.addr("EDGE_ADDR", ""),
+		TLSCertFile: r.get("EDGE_TLS_CERT_FILE"),
+		TLSKeyFile:  r.get("EDGE_TLS_KEY_FILE"),
+		BufferBytes: r.integer("EDGE_BUFFER_BYTES", edgeDefaultBufferBytes, edgeMinBufferBytes, edgeMaxBufferBytes),
+	}
+	if e.TLSCertFile == "" || e.TLSKeyFile == "" {
+		r.fail("%sEDGE_TLS_CERT_FILE and %sEDGE_TLS_KEY_FILE are required with %sEDGE_ADDR", prefix, prefix, prefix)
+	}
+	if v := r.requiredSecret("EDGE_SECRET_HASH").Value(); v != "" {
+		// The value is not repeated: someone may have set the secret itself.
+		hash, err := hex.DecodeString(v)
+		if err != nil || len(hash) != len(e.SecretHash) {
+			r.fail("%sEDGE_SECRET_HASH: must be the 64 hexadecimal digits that \"nyktus edge-secret\" prints", prefix)
+		}
+		copy(e.SecretHash[:], hash)
+	}
+	return e
+}
+
 // Worker holds the settings of the worker role, which correlates events into
 // incidents and delivers their alerts. It listens on no port.
 type Worker struct {
@@ -246,6 +330,15 @@ const defaultConsoleAddr = "127.0.0.1:8080"
 
 // maxWorkerConcurrency bounds the connections of the worker.
 const maxWorkerConcurrency = 32
+
+// Bounds of the buffer of an edge in bytes. internal/edge has the same ones,
+// and a test compares them: this package is read by every role and does not
+// import the buffer.
+const (
+	edgeMinBufferBytes     = 1 << 20
+	edgeMaxBufferBytes     = 1 << 30
+	edgeDefaultBufferBytes = 64 << 20
+)
 
 // Limits of the DNS settings.
 const (
@@ -331,6 +424,9 @@ type Serve struct {
 	Trigger                 Trigger
 	DNS                     DNS
 	Worker                  Worker
+	// Edge is set if the trigger and the DNS role run without a database, as
+	// an edge whose entries the collector fetches, and nil otherwise.
+	Edge *Edge
 }
 
 // Has reports whether role is enabled.
@@ -372,11 +468,14 @@ func LoadServe(src Source, roles []Role) (Serve, error) {
 		cfg.Console.TriggerURL = r.triggerURL("TRIGGER_URL", cfg.Environment, cfg.Console.URL)
 		cfg.Console.DNSZones = r.zones("DNS_ZONES", false, cfg.Console.URL, cfg.Console.TriggerURL)
 	}
+	cfg.Edge = r.edge(cfg)
 	if cfg.Has(RoleTrigger) {
 		cfg.Trigger = Trigger{
 			Addr:            r.addr("TRIGGER_ADDR", "127.0.0.1:8081"),
-			DatabaseURL:     r.requiredSecret("TRIGGER_DATABASE_URL"),
 			DefaultRedirect: r.redirect("TRIGGER_DEFAULT_REDIRECT", cfg.Environment),
+		}
+		if cfg.Edge == nil {
+			cfg.Trigger.DatabaseURL = r.requiredSecret("TRIGGER_DATABASE_URL")
 		}
 	}
 	if cfg.Has(RoleDNS) {
@@ -393,14 +492,16 @@ func LoadServe(src Source, roles []Role) (Serve, error) {
 			zones = cfg.Console.DNSZones
 		}
 		cfg.DNS = DNS{
-			Addr:             r.addr("DNS_ADDR", "127.0.0.1:8053"),
-			DatabaseURL:      r.requiredSecret("DNS_DATABASE_URL"),
-			DatabaseMaxConns: r.integer("DNS_DATABASE_MAX_CONNS", 10, 1, maxDNSDatabaseConns),
-			Zones:            zones,
-			Nameservers:      r.nameservers("DNS_NAMESERVERS", zones),
-			AnswerIPv4:       r.answerAddr("DNS_ANSWER_IPV4", false),
-			AnswerIPv6:       r.answerAddr("DNS_ANSWER_IPV6", true),
-			TTL:              r.ttl("DNS_TTL"),
+			Addr:        r.addr("DNS_ADDR", "127.0.0.1:8053"),
+			Zones:       zones,
+			Nameservers: r.nameservers("DNS_NAMESERVERS", zones),
+			AnswerIPv4:  r.answerAddr("DNS_ANSWER_IPV4", false),
+			AnswerIPv6:  r.answerAddr("DNS_ANSWER_IPV6", true),
+			TTL:         r.ttl("DNS_TTL"),
+		}
+		if cfg.Edge == nil {
+			cfg.DNS.DatabaseURL = r.requiredSecret("DNS_DATABASE_URL")
+			cfg.DNS.DatabaseMaxConns = r.integer("DNS_DATABASE_MAX_CONNS", 10, 1, maxDNSDatabaseConns)
 		}
 	}
 	if cfg.Has(RoleWorker) {

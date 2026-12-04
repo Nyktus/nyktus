@@ -97,6 +97,40 @@ linters:
               desc: the DNS role records events and their jobs; the worker correlates them into incidents
             - pkg: nyktus.org/nyktus/internal/worker
               desc: the DNS role records events and their jobs; the worker processes them
+        # An edge runs the trigger and the DNS role without a database, such as
+        # in a perimeter network. The package of its buffer imports neither the
+        # driver of the database nor anything of the inventory, the console or
+        # the worker. depguard sees direct imports only: the driver is linked
+        # in with the stores of the trigger and the DNS role.
+        edge:
+          list-mode: lax
+          files:
+            - "**/internal/edge/**"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: an edge has no database
+            - pkg: nyktus.org/nyktus/internal/platform/db
+              desc: an edge has no database
+            - pkg: nyktus.org/nyktus/internal/honeytoken
+              desc: an edge never reads the inventory
+            - pkg: nyktus.org/nyktus/internal/scenario
+              desc: an edge never reads the inventory
+            - pkg: nyktus.org/nyktus/internal/honeypot
+              desc: an edge never reads the inventory
+            - pkg: nyktus.org/nyktus/internal/alerting
+              desc: an edge sends no alerts
+            - pkg: nyktus.org/nyktus/internal/console
+              desc: an edge is reached from the internet and holds no code of the console
+            - pkg: nyktus.org/nyktus/internal/auth
+              desc: an edge is reached from the internet and holds no code of the console
+            - pkg: nyktus.org/nyktus/internal/user
+              desc: an edge is reached from the internet and holds no code of the console
+            - pkg: nyktus.org/nyktus/internal/audit
+              desc: an edge is reached from the internet and holds no code of the console
+            - pkg: nyktus.org/nyktus/internal/incident
+              desc: an edge records nothing itself
+            - pkg: nyktus.org/nyktus/internal/worker
+              desc: an edge records nothing itself
         # The worker connects only outwards and holds no code that answers
         # requests: no handlers of the console, no sign-in, no trigger. Its
         # domain packages stay free of HTTP, so that the worker can run on a

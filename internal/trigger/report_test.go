@@ -4,6 +4,7 @@
 package trigger
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -97,6 +98,11 @@ func TestDecodeReport_GoldenFiles(t *testing.T) {
 			t.Errorf("DecodeReport(%s) error = %v", tt.file, err)
 			continue
 		}
+		// An edge buffers the bytes of the report, so that the collector decodes
+		// what the sensor sent.
+		if raw := rawOf(got); !bytes.Equal(raw, golden(t, tt.file)) {
+			t.Errorf("DecodeReport(%s) kept %q, want the report as it arrived", tt.file, raw)
+		}
 		if !sameReport(got, tt.want) {
 			t.Errorf("DecodeReport(%s) = %s, want %s", tt.file, describe(got), describe(tt.want))
 		}
@@ -110,7 +116,29 @@ func describe(r Report) string {
 	return fmt.Sprintf("heartbeat %+v", *r.Heartbeat)
 }
 
-func sameReport(a, b Report) bool { return reflect.DeepEqual(a, b) }
+// sameReport compares what two reports say, not the bytes that said it.
+func sameReport(a, b Report) bool { return reflect.DeepEqual(withoutRaw(a), withoutRaw(b)) }
+
+func withoutRaw(r Report) Report {
+	if r.Session != nil {
+		s := *r.Session
+		s.Raw = nil
+		r.Session = &s
+	}
+	if r.Heartbeat != nil {
+		h := *r.Heartbeat
+		h.Raw = nil
+		r.Heartbeat = &h
+	}
+	return r
+}
+
+func rawOf(r Report) []byte {
+	if r.Session != nil {
+		return r.Session.Raw
+	}
+	return r.Heartbeat.Raw
+}
 
 // Every rule of the form of a report has a case of its own, so that a rule that
 // stops working fails exactly one case. The reason is checked as well: a case
