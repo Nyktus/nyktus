@@ -26,6 +26,7 @@ import (
 	"nyktus.org/nyktus/internal/auth/secondfactor"
 	"nyktus.org/nyktus/internal/auth/session"
 	"nyktus.org/nyktus/internal/auth/setup"
+	"nyktus.org/nyktus/internal/collector"
 	"nyktus.org/nyktus/internal/console"
 	nyktusdns "nyktus.org/nyktus/internal/dns"
 	"nyktus.org/nyktus/internal/edge"
@@ -147,7 +148,7 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 func serve(ctx context.Context, args []string, src config.Source, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	rolesFlag := fs.String("roles", "", "comma-separated roles to run: console, trigger, dns, worker (required)")
+	rolesFlag := fs.String("roles", "", "comma-separated roles to run: console, trigger, dns, worker, collector (required)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -219,6 +220,11 @@ func serve(ctx context.Context, args []string, src config.Source, stdout, stderr
 	if cfg.Has(config.RoleWorker) {
 		runners = append(runners, func(ctx context.Context, started func(), _ <-chan struct{}) error {
 			return serveWorker(ctx, cfg, logger, started)
+		})
+	}
+	if cfg.Has(config.RoleCollector) {
+		runners = append(runners, func(ctx context.Context, started func(), _ <-chan struct{}) error {
+			return serveCollector(ctx, cfg, logger, started)
 		})
 	}
 	if err := runRoles(ctx, runners); err != nil {
@@ -528,6 +534,47 @@ func serveEdge(ctx context.Context, logger *slog.Logger, buffer *edge.Buffer, o 
 		return fmt.Errorf("edge: %w", err)
 	}
 	logger.InfoContext(ctx, "edge: stopped")
+	return nil
+}
+
+// serveCollector fetches what the edges buffered and records it until ctx is
+// canceled.
+func serveCollector(ctx context.Context, cfg config.Serve, logger *slog.Logger, started func()) error {
+	c := cfg.Collector
+	// Each edge holds one connection while it records.
+	pool, err := db.Open(ctx, c.DatabaseURL.Value(), db.Options{MaxConns: int32(len(c.Edges))}) //nolint:gosec // The configuration bounds the edges to 32.
+	if err != nil {
+		return fmt.Errorf("collector: %w", err)
+	}
+	defer pool.Close()
+
+	if cfg.Environment != config.Development {
+		if err := db.CheckLeastPrivilege(ctx, pool); err != nil {
+			return fmt.Errorf("collector: %w", err)
+		}
+		if err := collector.CheckPrivileges(ctx, pool); err != nil {
+			return fmt.Errorf("collector: %w", err)
+		}
+	}
+
+	edges := make([]collector.Edge, len(c.Edges))
+	names := make([]string, len(c.Edges))
+	for i, e := range c.Edges {
+		edges[i] = collector.Edge{Name: e.Name, URL: e.URL}
+		names[i] = e.Name
+	}
+	col := collector.New(collector.Options{
+		Logger: logger, DB: pool, Edges: edges, Secret: c.Secret.Value(), RootCAs: c.RootCAs,
+	})
+	// An edge that is not reached does not keep the collector from starting,
+	// but a database that does not take its places does.
+	if err := col.Register(ctx); err != nil {
+		return fmt.Errorf("collector: %w", err)
+	}
+	logger.InfoContext(ctx, "collector: started", slog.Any("edges", names))
+	started()
+	col.Run(ctx)
+	logger.InfoContext(ctx, "collector: stopped")
 	return nil
 }
 

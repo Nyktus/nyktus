@@ -33,12 +33,14 @@ const (
 	attackerSecret = "attacker-password-qx"
 	attackerIP     = "198.51.100.78"
 	clientVersion  = "client-version-qx"
+	edgeName       = "edge-name-qx"
 )
 
 // placeState writes a honeytoken with an event and its job, three honeypots of
 // the three states, one of which reported a session, an open and an
 // acknowledged incident, a pending and a dead delivery, and a run of a
-// periodic task, as the owner.
+// periodic task, and places on an edge that was fetched from within five minutes
+// and on two that were not, as the owner.
 func placeState(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
@@ -59,6 +61,13 @@ VALUES ('honeytoken', gen_random_uuid(), 'acknowledged', 'low', now(), now(), cl
 SELECT incident_id, gen_random_uuid(), 'webhook', '` + channelName + `', clock_timestamp() - interval '90 seconds' FROM alerts WHERE severity = 'high'`,
 		`INSERT INTO alert_deliveries (alert_id, channel_id, channel_type, channel_name, status, attempts, last_attempt_at, last_error)
 SELECT incident_id, gen_random_uuid(), 'slack', '` + channelName + `', 'dead', 10, clock_timestamp(), 'timeout' FROM alerts WHERE severity = 'low'`,
+		// The database sets the time of a fetch, so the trigger is off while
+		// the test moves it.
+		"INSERT INTO edge_cursors (edge, epoch, seq) VALUES ('" + edgeName + "-1', gen_random_uuid(), 1), ('" + edgeName + "-2', gen_random_uuid(), 0), ('" + edgeName + "-3', gen_random_uuid(), 0)",
+		"ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_move",
+		"UPDATE edge_cursors SET pulled_at = clock_timestamp() - interval '4 minutes' WHERE edge = '" + edgeName + "-1'",
+		"UPDATE edge_cursors SET pulled_at = clock_timestamp() - interval '6 minutes' WHERE edge <> '" + edgeName + "-1'",
+		"ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_move",
 		"UPDATE periodic_tasks SET last_succeeded_at = clock_timestamp(), last_rows = 5 WHERE name = 'delete_expired_sign_in_data'",
 	} {
 		if _, err := owner.Exec(t.Context(), statement); err != nil {
@@ -124,6 +133,8 @@ func TestHandler_ReportsTheState(t *testing.T) {
 		`nyktus_honeypots{status="online"} 1` + "\n",
 		`nyktus_honeypots{status="offline"} 1` + "\n",
 		`nyktus_periodic_task_last_rows{task="delete_expired_sign_in_data"} 5` + "\n",
+		`nyktus_edges{status="current"} 1` + "\n",
+		`nyktus_edges{status="stale"} 2` + "\n",
 		`nyktus_periodic_task_last_failure_timestamp_seconds{task="delete_expired_sign_in_data"} 0` + "\n",
 		"# TYPE nyktus_build_info gauge\n",
 	} {
@@ -158,7 +169,7 @@ func TestHandler_ReportsNoInventoryOrPersonalData(t *testing.T) {
 	text := get(t, schematest.Open(t, consoleURL)).body
 	for _, secret := range []string{
 		honeytokenName, clientIP, userAgent, notes, channelName, strings.Repeat("a", 26),
-		honeypotName, attackerName, attackerSecret, attackerIP, clientVersion, "ssh", "ldap",
+		honeypotName, attackerName, attackerSecret, attackerIP, clientVersion, edgeName, "ssh", "ldap",
 	} {
 		if strings.Contains(text, secret) {
 			t.Errorf("metrics contain %q:\n%s", secret, text)
@@ -177,7 +188,7 @@ func TestHandler_ReportsNoInventoryOrPersonalData(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := map[string][]string{
-		"status": {"pending", "dead", "open", "acknowledged", "never", "online", "offline"},
+		"status": {"pending", "dead", "open", "acknowledged", "never", "online", "offline", "current", "stale"},
 		"task":   tasks,
 	}
 	for line := range strings.SplitSeq(strings.TrimSuffix(text, "\n"), "\n") {

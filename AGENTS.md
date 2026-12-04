@@ -38,10 +38,11 @@ The server binary `nyktus` runs one or more roles in a process:
 | `trigger` | HTTP trigger and health endpoints | Internet |
 | `dns` | Authoritative DNS for DNS honeytokens | Internet |
 | `worker` | Incident correlation, alert delivery, scheduled jobs | Internal, outbound only |
+| `collector` | Fetches what edges buffered and records it | Internal, outbound only |
 
 Roles communicate only through PostgreSQL and use separate database roles with least privilege. The `trigger` and `dns` roles have no table read access: they resolve the trigger values of one request (the trigger up to eight, the DNS role one) through a database function and can never enumerate the inventory. The sensor `nyktus-sensor` runs inside monitored networks and reports to the trigger endpoint.
 
-The `trigger` and `dns` roles can instead run as an edge (`NYKTUS_EDGE_ADDR`), without a database, such as in a perimeter network: they buffer what they receive in memory, answer without knowing whether anything exists, and serve the buffer to a collector that fetches it from inside.
+The `trigger` and `dns` roles can instead run as an edge (`NYKTUS_EDGE_ADDR`), without a database, such as in a perimeter network: they buffer what they receive in memory, answer without knowing whether anything exists, and serve the buffer to a `collector` that fetches it from inside over HTTPS, the one connection between roles that does not go through PostgreSQL.
 
 ## Repository layout
 

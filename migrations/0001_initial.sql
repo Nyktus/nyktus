@@ -2926,63 +2926,6 @@ REVOKE ALL ON FUNCTION public.delete_expired_sign_in_data(integer) FROM PUBLIC, 
 REVOKE ALL ON FUNCTION public.delete_expired_audit_entries(integer, integer) FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.delete_expired_incident_data(integer, integer) FROM PUBLIC, nyktus_console;
 
--- The state of the queues, the incidents and the periodic tasks, for the
--- metrics of the console. The console reads neither the jobs nor the alerts
--- nor the periodic tasks; through this function it learns their numbers and
--- ages, never a row. Every value is an aggregate, and the only labels are
--- fixed names, such as a status or a task, so that nothing of the inventory
--- or of personal data leaves through it. Ages are in seconds, times in seconds
--- since the epoch, and 0 where there is nothing to measure.
-CREATE FUNCTION public.read_metrics() RETURNS TABLE (metric text, label text, value double precision)
-	LANGUAGE sql
-	STABLE
-	SECURITY DEFINER
-	SET search_path = ''
-AS $$
-	SELECT 'event_jobs', NULL, count(*)::double precision FROM public.event_jobs
-	UNION ALL
-	SELECT 'event_jobs_due', NULL, count(*) FROM public.event_jobs WHERE not_before <= statement_timestamp()
-	UNION ALL
-	SELECT 'event_jobs_retrying', NULL, count(*) FROM public.event_jobs WHERE attempts > 0
-	UNION ALL
-	SELECT 'event_jobs_oldest_age_seconds', NULL,
-		coalesce(extract(epoch FROM statement_timestamp() - min(created_at)), 0) FROM public.event_jobs
-	UNION ALL
-	SELECT 'alert_deliveries', s.status, (SELECT count(*) FROM public.alert_deliveries AS d WHERE d.status = s.status)
-	FROM unnest(ARRAY['pending', 'dead']) AS s (status)
-	UNION ALL
-	SELECT 'alert_deliveries_oldest_due_age_seconds', NULL,
-		coalesce(extract(epoch FROM statement_timestamp() - min(not_before)), 0)
-	FROM public.alert_deliveries WHERE status = 'pending' AND not_before <= statement_timestamp()
-	UNION ALL
-	SELECT 'incidents', s.status, (SELECT count(*) FROM public.incidents AS i WHERE i.status = s.status)
-	FROM unnest(ARRAY['open', 'acknowledged']) AS s (status)
-	UNION ALL
-	SELECT 'honeypots', s.status, (SELECT count(*) FROM public.honeypots AS p WHERE public.honeypot_status(p.last_seen_at) = s.status)
-	FROM unnest(ARRAY['never', 'online', 'offline']) AS s (status)
-	UNION ALL
-	SELECT 'periodic_task_last_success_timestamp_seconds', name, coalesce(extract(epoch FROM last_succeeded_at), 0)
-	FROM public.periodic_tasks
-	UNION ALL
-	SELECT 'periodic_task_last_failure_timestamp_seconds', name, coalesce(extract(epoch FROM last_failed_at), 0)
-	FROM public.periodic_tasks
-	UNION ALL
-	SELECT 'periodic_task_last_rows', name, coalesce(last_rows, 0) FROM public.periodic_tasks
-$$;
-
-REVOKE ALL ON FUNCTION public.read_metrics() FROM PUBLIC, nyktus_console;
-GRANT EXECUTE ON FUNCTION public.read_metrics() TO nyktus_console;
-
--- GRANT and REVOKE only warn when the executing role lacks the privilege, so the
--- result is verified instead of assumed. The other roles lose it below.
-DO $$
-BEGIN
-	IF NOT has_function_privilege('nyktus_console', 'public.read_metrics()', 'EXECUTE') THEN
-		RAISE EXCEPTION 'nyktus_console lacks privileges on public.read_metrics(); run migrations as the owner of the schema';
-	END IF;
-END
-$$;
-
 -- An edge runs the trigger or the DNS role where the database cannot be
 -- reached, such as in a perimeter network, and buffers what it would have
 -- recorded. The collector, inside, fetches it and records it through the same
@@ -3035,6 +2978,69 @@ CREATE TRIGGER edge_cursors_move
 -- nothing of it.
 REVOKE ALL ON public.edge_cursors FROM PUBLIC, nyktus_console;
 REVOKE ALL ON FUNCTION public.edge_cursors_move() FROM PUBLIC, nyktus_console;
+
+-- The state of the queues, the incidents, the periodic tasks and the edges, for
+-- the metrics of the console. The console reads neither the jobs nor the alerts
+-- nor the periodic tasks nor the places on the edges; through this function it
+-- learns their numbers and ages, never a row. An edge is current if the
+-- collector fetched from it within the last five minutes, which it does twice a
+-- minute also without entries. Every value is an aggregate, and the only labels are
+-- fixed names, such as a status or a task, so that nothing of the inventory
+-- or of personal data leaves through it. Ages are in seconds, times in seconds
+-- since the epoch, and 0 where there is nothing to measure.
+CREATE FUNCTION public.read_metrics() RETURNS TABLE (metric text, label text, value double precision)
+	LANGUAGE sql
+	STABLE
+	SECURITY DEFINER
+	SET search_path = ''
+AS $$
+	SELECT 'event_jobs', NULL, count(*)::double precision FROM public.event_jobs
+	UNION ALL
+	SELECT 'event_jobs_due', NULL, count(*) FROM public.event_jobs WHERE not_before <= statement_timestamp()
+	UNION ALL
+	SELECT 'event_jobs_retrying', NULL, count(*) FROM public.event_jobs WHERE attempts > 0
+	UNION ALL
+	SELECT 'event_jobs_oldest_age_seconds', NULL,
+		coalesce(extract(epoch FROM statement_timestamp() - min(created_at)), 0) FROM public.event_jobs
+	UNION ALL
+	SELECT 'alert_deliveries', s.status, (SELECT count(*) FROM public.alert_deliveries AS d WHERE d.status = s.status)
+	FROM unnest(ARRAY['pending', 'dead']) AS s (status)
+	UNION ALL
+	SELECT 'alert_deliveries_oldest_due_age_seconds', NULL,
+		coalesce(extract(epoch FROM statement_timestamp() - min(not_before)), 0)
+	FROM public.alert_deliveries WHERE status = 'pending' AND not_before <= statement_timestamp()
+	UNION ALL
+	SELECT 'incidents', s.status, (SELECT count(*) FROM public.incidents AS i WHERE i.status = s.status)
+	FROM unnest(ARRAY['open', 'acknowledged']) AS s (status)
+	UNION ALL
+	SELECT 'honeypots', s.status, (SELECT count(*) FROM public.honeypots AS p WHERE public.honeypot_status(p.last_seen_at) = s.status)
+	FROM unnest(ARRAY['never', 'online', 'offline']) AS s (status)
+	UNION ALL
+	SELECT 'periodic_task_last_success_timestamp_seconds', name, coalesce(extract(epoch FROM last_succeeded_at), 0)
+	FROM public.periodic_tasks
+	UNION ALL
+	SELECT 'periodic_task_last_failure_timestamp_seconds', name, coalesce(extract(epoch FROM last_failed_at), 0)
+	FROM public.periodic_tasks
+	UNION ALL
+	SELECT 'periodic_task_last_rows', name, coalesce(last_rows, 0) FROM public.periodic_tasks
+	UNION ALL
+	SELECT 'edges', s.status, (SELECT count(*) FROM public.edge_cursors AS c
+		WHERE (c.pulled_at > statement_timestamp() - interval '5 minutes') = (s.status = 'current'))
+	FROM unnest(ARRAY['current', 'stale']) AS s (status)
+$$;
+
+REVOKE ALL ON FUNCTION public.read_metrics() FROM PUBLIC, nyktus_console;
+GRANT EXECUTE ON FUNCTION public.read_metrics() TO nyktus_console;
+
+-- GRANT and REVOKE only warn when the executing role lacks the privilege, so the
+-- result is verified instead of assumed. The other roles lose it below.
+DO $$
+BEGIN
+	IF NOT has_function_privilege('nyktus_console', 'public.read_metrics()', 'EXECUTE') THEN
+		RAISE EXCEPTION 'nyktus_console lacks privileges on public.read_metrics(); run migrations as the owner of the schema';
+	END IF;
+END
+$$;
 
 -- The trigger and the DNS role reach nothing but their functions, the collector
 -- nothing but theirs and its cursors, and the worker nothing but its tables.

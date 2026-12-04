@@ -7,6 +7,8 @@ package config
 
 import (
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -48,10 +50,12 @@ const (
 	RoleTrigger Role = "trigger"
 	RoleDNS     Role = "dns"
 	RoleWorker  Role = "worker"
+	// RoleCollector records what edges buffered.
+	RoleCollector Role = "collector"
 )
 
 // Roles lists every implemented role in a stable order.
-var Roles = []Role{RoleConsole, RoleTrigger, RoleDNS, RoleWorker}
+var Roles = []Role{RoleConsole, RoleTrigger, RoleDNS, RoleWorker, RoleCollector}
 
 // ParseRoles parses a comma-separated list of role names. The list is required:
 // the roles are meant for different hosts, and some of them listen on the
@@ -229,7 +233,7 @@ func (r *reader) edge(cfg Serve) *Edge {
 	}
 	// An edge stands where nothing may reach the database, so a process that
 	// could is refused, instead of running as an edge with the access anyway.
-	for _, role := range []Role{RoleConsole, RoleWorker} {
+	for _, role := range []Role{RoleConsole, RoleWorker, RoleCollector} {
 		if cfg.Has(role) {
 			r.fail("%sEDGE_ADDR: the role %s needs the database and cannot run with an edge", prefix, role)
 		}
@@ -259,6 +263,140 @@ func (r *reader) edge(cfg Serve) *Edge {
 		copy(e.SecretHash[:], hash)
 	}
 	return e
+}
+
+// Collector holds the settings of the collector role, which fetches what edges
+// buffered and records it. It listens on no port.
+type Collector struct {
+	DatabaseURL Secret
+	// Edges are the edges to fetch from, with names and addresses that differ
+	// from each other.
+	Edges []CollectorEdge
+	// Secret is the secret with which the collector fetches, whose hash the
+	// edges hold.
+	Secret Secret
+	// RootCAs are the certificates of NYKTUS_COLLECTOR_CA_FILE, against which
+	// the certificates of the edges are checked instead of those of the
+	// system, or nil.
+	RootCAs *x509.CertPool
+}
+
+// CollectorEdge is an edge that the collector fetches from.
+type CollectorEdge struct {
+	// Name identifies the edge in the database and in the log.
+	Name string
+	// URL is the address of its fetch API, "https://" followed by host and
+	// port.
+	URL string
+}
+
+// maxCollectorEdges bounds the edges of a collector, each of which holds a
+// connection to the database while it records.
+const maxCollectorEdges = 32
+
+// collectorEdges reads NYKTUS_COLLECTOR_EDGES, a list of "name=https://host".
+// Two edges with one name or one address are refused: the place on an edge is
+// kept by its name, so an edge under two names would be recorded twice.
+func (r *reader) collectorEdges() []CollectorEdge {
+	const name = "COLLECTOR_EDGES"
+	entries := r.list(name)
+	if len(entries) == 0 {
+		r.fail("%s%s is required", prefix, name)
+		return nil
+	}
+	if len(entries) > maxCollectorEdges {
+		r.fail("%s%s: names more than %d edges", prefix, name, maxCollectorEdges)
+		return nil
+	}
+	var edges []CollectorEdge
+	names, addresses := map[string]bool{}, map[string]bool{}
+	for _, entry := range entries {
+		// The entry is not repeated: someone may have put credentials into it.
+		edge, value, found := strings.Cut(entry, "=")
+		// The rule of a label of a host name is the one of the column
+		// edge_cursors.edge, which a test compares.
+		if !found || !validLabel(edge) {
+			r.fail("%s%s: every entry has the form name=https://host:port, with a name of 1 to 63 lower-case letters, digits and hyphens, without a hyphen at either end", prefix, name)
+			continue
+		}
+		u, address, ok := parseEdgeURL(value)
+		switch {
+		case !ok:
+			r.fail("%s%s: the address of %q must consist of https://, host and port only", prefix, name, edge)
+		case names[edge]:
+			r.fail("%s%s: %q is named twice", prefix, name, edge)
+		case addresses[address]:
+			r.fail("%s%s: the address of %q is named twice; an edge under two names would be recorded twice", prefix, name, edge)
+		default:
+			names[edge], addresses[address] = true, true
+			edges = append(edges, CollectorEdge{Name: edge, URL: u})
+		}
+	}
+	return edges
+}
+
+// parseEdgeURL returns the address of a fetch API without a trailing slash,
+// and its host and port in one spelling, by which two are compared. There is no
+// plain text, also in development, because the API has none.
+func parseEdgeURL(value string) (base, address string, ok bool) {
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Opaque != "" ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || strings.Contains(value, "#") {
+		return "", "", false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.String()
+	} else if !validHost(host) {
+		return "", "", false
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 {
+		return "", "", false
+	}
+	return "https://" + u.Host, net.JoinHostPort(host, strconv.FormatUint(n, 10)), true
+}
+
+// collectorSecret reads the secret of the collector, which has the form that
+// "nyktus edge-secret" prints.
+func (r *reader) collectorSecret() Secret {
+	const name = "COLLECTOR_EDGE_SECRET"
+	secret := r.requiredSecret(name)
+	if v := secret.Value(); v != "" {
+		// The length of the text as well, because the decoder skips line
+		// breaks.
+		raw, err := base64.RawURLEncoding.DecodeString(v)
+		if err != nil || len(raw) != 32 || len(v) != base64.RawURLEncoding.EncodedLen(32) {
+			// The value is not repeated.
+			r.fail("%s%s: must be the secret that \"nyktus edge-secret\" prints", prefix, name)
+			return ""
+		}
+	}
+	return secret
+}
+
+// certPool reads the certificates, in PEM, of the file that a setting names,
+// or returns nil if it is not set.
+func (r *reader) certPool(name string) *x509.CertPool {
+	file := r.get(name)
+	if file == "" {
+		return nil
+	}
+	content, err := r.src.ReadFile(file)
+	if err != nil {
+		r.fail("%s%s: %w", prefix, name, err)
+		return nil
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(content) {
+		r.fail("%s%s: %q holds no certificate in PEM", prefix, name, file)
+		return nil
+	}
+	return pool
 }
 
 // Worker holds the settings of the worker role, which correlates events into
@@ -424,6 +562,7 @@ type Serve struct {
 	Trigger                 Trigger
 	DNS                     DNS
 	Worker                  Worker
+	Collector               Collector
 	// Edge is set if the trigger and the DNS role run without a database, as
 	// an edge whose entries the collector fetches, and nil otherwise.
 	Edge *Edge
@@ -518,6 +657,14 @@ func LoadServe(src Source, roles []Role) (Serve, error) {
 			EventRetentionDays:  r.integer("EVENT_RETENTION_DAYS", 180, MinEventRetentionDays, MaxRetentionDays),
 			AutoCloseDays:       r.integer("INCIDENT_AUTO_CLOSE_DAYS", 14, 0, MaxAutoCloseDays),
 			SMTP:                r.smtp(cfg.Environment),
+		}
+	}
+	if cfg.Has(RoleCollector) {
+		cfg.Collector = Collector{
+			DatabaseURL: r.requiredSecret("COLLECTOR_DATABASE_URL"),
+			Edges:       r.collectorEdges(),
+			Secret:      r.collectorSecret(),
+			RootCAs:     r.certPool("COLLECTOR_CA_FILE"),
 		}
 	}
 	// The console encrypts the secrets of second factors and alert channels,

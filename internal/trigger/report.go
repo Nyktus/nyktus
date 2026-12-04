@@ -34,6 +34,10 @@ const (
 	previousReportVersion = 2
 )
 
+// MaxReportBytes is the largest report that the trigger reads, and with it the
+// largest that the collector decodes.
+const MaxReportBytes = maxBodyBytes
+
 // Errors of a report that is not stored. The response is the same for every
 // outcome; the log tells them apart.
 var (
