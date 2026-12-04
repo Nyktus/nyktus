@@ -85,6 +85,7 @@ func TestLoadServe_CollectorRefuses(t *testing.T) {
 		{"one name twice", edges("dmz=https://a.example.com,dmz=https://b.example.com"), "", `"dmz" is named twice`},
 		{"one address twice", edges("a=https://Edge.example.com.,b=https://edge.example.com:443/"), "", "recorded twice"},
 		{"one IP address in two spellings", edges("a=https://[2001:db8::1]:1,b=https://[2001:DB8:0::1]:1"), "", "recorded twice"},
+		{"one IPv4 address as mapped", edges("a=https://10.0.0.1:1,b=https://[::ffff:10.0.0.1]:1"), "", "recorded twice"},
 		{"a short secret", env{"NYKTUS_COLLECTOR_EDGE_SECRET": secret[:42]}, "", "must be the secret"},
 		{"a long secret", env{"NYKTUS_COLLECTOR_EDGE_SECRET": secret + "AA"}, "", "must be the secret"},
 		{"a line break within", env{"NYKTUS_COLLECTOR_EDGE_SECRET": secret[:20] + "\n" + secret[20:]}, "", "must be the secret"},

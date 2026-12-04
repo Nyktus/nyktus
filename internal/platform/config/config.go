@@ -346,7 +346,7 @@ func parseEdgeURL(value string) (base, address string, ok bool) {
 	}
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
 	if ip, err := netip.ParseAddr(host); err == nil {
-		host = ip.String()
+		host = ip.Unmap().String()
 	} else if !validHost(host) {
 		return "", "", false
 	}

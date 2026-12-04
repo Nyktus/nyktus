@@ -184,7 +184,9 @@ func (c *Collector) pull(ctx context.Context, e Edge, counts *tally) (int, error
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
 	b, err := c.record(recordCtx, e.Name, before, a)
-	if err != nil {
+	// With errNewerEdge, what preceded the entry was committed and is told
+	// like any other batch before the error.
+	if err != nil && b.tally == (tally{}) {
 		return 0, err
 	}
 	if b.discarded {
@@ -209,7 +211,7 @@ func (c *Collector) pull(ctx context.Context, e Edge, counts *tally) (int, error
 			slog.Uint64("recorded_up_to", recorded), slog.Uint64("released_up_to", a.Acked))
 	}
 	counts.add(b.tally)
-	return len(a.Items), nil
+	return len(a.Items), err
 }
 
 // tally counts what became of entries. Edges and attackers decide how many

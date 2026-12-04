@@ -203,3 +203,20 @@ func TestNewHTTPClient_UsesNoProxyAndIsBounded(t *testing.T) {
 		t.Errorf("limits = %v %v %d", client.Timeout, tr.ResponseHeaderTimeout, tr.MaxResponseHeaderBytes)
 	}
 }
+
+// Only JSON of another form points at the version of the collector.
+func TestDecodeAnswer_NamesWhatIsWrong(t *testing.T) {
+	t.Parallel()
+
+	for body, want := range map[string]string{
+		"<html>":                                "check the address",
+		"":                                      "check the address",
+		`{"epoch":"` + testEpoch + `","new":1}`: "at least as new as the edge",
+		`{"epoch":"` + testEpoch + `","acked":"1"}`: "at least as new as the edge",
+	} {
+		_, err := decodeAnswer([]byte(body), position{})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want %q", body, err, want)
+		}
+	}
+}

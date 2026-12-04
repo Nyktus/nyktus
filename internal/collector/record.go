@@ -93,8 +93,14 @@ type batch struct {
 // The entries lock the rows of their honeypots until the commit, in the order
 // of their arrival. A deadlock with another transaction fails the batch like
 // any other error, and it is repeated.
+//
+// An entry of a later version ends the batch with errNewerEdge. What precedes
+// it is recorded and counted in the batch that is returned with the error. If
+// nothing does, nothing is written, not the time of the fetch either, so that
+// the edge shows as stale while it is stuck.
 func (c *Collector) record(ctx context.Context, edgeName string, before position, a answer) (batch, error) {
 	var b batch
+	var later error
 	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '10s'`); err != nil {
 			return err
@@ -112,9 +118,14 @@ func (c *Collector) record(ctx context.Context, edgeName string, before position
 		// What someone else released is gone, and the place passes it, so
 		// that it is reported once.
 		next := position{a.Epoch, max(before.on(a.Epoch), a.Acked)}
-		for _, it := range a.Items[:min(len(a.Items), maxBatch)] {
+		for i, it := range a.Items[:min(len(a.Items), maxBatch)] {
 			if err := b.entry(ctx, tx, it, a.fetched); err != nil {
-				return fmt.Errorf("entry %d: %w", it.Seq, err)
+				err = fmt.Errorf("entry %d: %w", it.Seq, err)
+				if !errors.Is(err, errNewerEdge) || i == 0 {
+					return err
+				}
+				later = err
+				break
 			}
 			next.seq = max(next.seq, it.Seq)
 		}
@@ -127,6 +138,9 @@ func (c *Collector) record(ctx context.Context, edgeName string, before position
 	})
 	if err != nil {
 		return batch{}, fmt.Errorf("record: %w", err)
+	}
+	if later != nil {
+		return b, fmt.Errorf("record: %w", later)
 	}
 	return b, nil
 }
@@ -194,8 +208,9 @@ var (
 )
 
 // errNewerEdge means that an entry has a form that only a later version knows.
-// It fails the batch instead of being skipped, so that the edge keeps it until
-// the collector is updated.
+// It is not skipped: the place stops before it, so that the edge keeps it, and
+// with it what comes after, until the collector is updated. An edge releases
+// its entries in order only.
 var errNewerEdge = errors.New("report of a later version; the collector must be at least as new as the edge")
 
 // prepare turns an entry into what records it. The entry was received as long

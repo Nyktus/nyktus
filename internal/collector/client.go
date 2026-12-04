@@ -110,6 +110,10 @@ func decodeAnswer(body []byte, after position) (edge.Response, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&r); err != nil {
+		// Neither text names the error, which may quote the answer.
+		if !json.Valid(body) {
+			return edge.Response{}, fmt.Errorf("%w: not JSON; check the address of the edge", errAnswer)
+		}
 		return edge.Response{}, fmt.Errorf("%w: not the JSON of this version; the collector must be at least as new as the edge", errAnswer)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {

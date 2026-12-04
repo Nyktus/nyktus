@@ -488,29 +488,43 @@ func TestPull_WarnsOnlyOfEntriesReleasedBeforeTheFirstFetch(t *testing.T) {
 }
 
 // A report of a later version comes from an edge that is newer than the
-// collector. Skipping it would lose it, so the edge keeps it.
+// collector. Skipping it would lose it, so the place stops before it: what
+// precedes it is recorded, and the edge keeps it with what follows.
 func TestPull_KeepsAReportOfALaterVersionOnTheEdge(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
-	e := newFakeEdge(t)
 	later := reportItem(`{"version":4,"type":"heartbeat"}`)
 	later.Seq = 2
-	e.set(t, 0, requestItem(1, ""), later)
+	e := newFakeEdge(t)
+	e.set(t, 0, requestItem(1, ""), later, requestItem(3, ""))
 	c := f.collector(t, e)
 	var counts tally
-	_, err := c.pull(t.Context(), c.edges[0], &counts)
-	if !errors.Is(err, errNewerEdge) {
+	if _, err := c.pull(t.Context(), c.edges[0], &counts); !errors.Is(err, errNewerEdge) {
 		t.Fatalf("pull() error = %v, want errNewerEdge", err)
 	}
-	if counts != (tally{}) || f.events(t) != 0 || f.place(t, "dmz") != (position{epoch: noEpoch}) {
-		t.Errorf("counts %+v, %d events, place %+v; want nothing", counts, f.events(t), f.place(t, "dmz"))
+	if counts != (tally{recorded: 1}) || f.events(t) != 1 || f.place(t, "dmz") != (position{testEpoch, 1}) {
+		t.Errorf("counts %+v, %d events, place %+v; want what precedes", counts, f.events(t), f.place(t, "dmz"))
+	}
+
+	// At the head, nothing is written, so that the edge shows as stale.
+	f.exec(t, "ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_move")
+	f.exec(t, "UPDATE edge_cursors SET pulled_at = now() - interval '1 hour'")
+	f.exec(t, "ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_move")
+	e.set(t, 1, later, requestItem(3, ""))
+	counts = tally{}
+	if _, err := c.pull(t.Context(), c.edges[0], &counts); !errors.Is(err, errNewerEdge) {
+		t.Fatalf("pull() error = %v, want errNewerEdge", err)
+	}
+	if counts != (tally{}) || f.events(t) != 1 || f.place(t, "dmz") != (position{testEpoch, 1}) ||
+		f.count(t, "SELECT count(*) FROM edge_cursors WHERE pulled_at > now() - interval '59 minutes'") != 0 {
+		t.Errorf("counts %+v, %d events, place %+v; want nothing written", counts, f.events(t), f.place(t, "dmz"))
 	}
 
 	// A version that no server of this time accepts is the entry's own fault.
 	older := reportItem(`{"version":1,"type":"heartbeat"}`)
 	older.Seq = 2
-	e.set(t, 0, requestItem(1, ""), older)
+	e.set(t, 1, older, requestItem(3, ""))
 	if got := pull(t, c); got.recorded != 1 || got.skipped != 1 {
 		t.Errorf("counts = %+v, want one recorded and one skipped", got)
 	}
