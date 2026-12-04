@@ -468,6 +468,80 @@ func TestPull_ReportsEntriesReleasedBySomeoneElse(t *testing.T) {
 	}
 }
 
+// Without a place on the edge, such as after a renaming, what was released
+// before is no sign of someone else, so it is no alarm.
+func TestPull_WarnsOnlyOfEntriesReleasedBeforeTheFirstFetch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	e := newFakeEdge(t)
+	e.set(t, 8, requestItem(9, ""))
+	pull(t, f.collector(t, e))
+	out := f.log.String()
+	if !strings.Contains(out, `"level":"WARN","msg":"collector: entries were released before the first fetch","edge":"dmz","released_up_to":8`) ||
+		strings.Contains(out, `"level":"ERROR"`) || strings.Contains(out, "edge restarted") {
+		t.Errorf("log = %s, want a warning only", out)
+	}
+	if got := f.place(t, "dmz"); got != (position{testEpoch, 9}) {
+		t.Errorf("place = %+v", got)
+	}
+}
+
+// A report of a later version comes from an edge that is newer than the
+// collector. Skipping it would lose it, so the edge keeps it.
+func TestPull_KeepsAReportOfALaterVersionOnTheEdge(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	e := newFakeEdge(t)
+	later := reportItem(`{"version":4,"type":"heartbeat"}`)
+	later.Seq = 2
+	e.set(t, 0, requestItem(1, ""), later)
+	c := f.collector(t, e)
+	var counts tally
+	_, err := c.pull(t.Context(), c.edges[0], &counts)
+	if !errors.Is(err, errNewerEdge) {
+		t.Fatalf("pull() error = %v, want errNewerEdge", err)
+	}
+	if counts != (tally{}) || f.events(t) != 0 || f.place(t, "dmz") != (position{epoch: noEpoch}) {
+		t.Errorf("counts %+v, %d events, place %+v; want nothing", counts, f.events(t), f.place(t, "dmz"))
+	}
+
+	// A version that no server of this time accepts is the entry's own fault.
+	older := reportItem(`{"version":1,"type":"heartbeat"}`)
+	older.Seq = 2
+	e.set(t, 0, requestItem(1, ""), older)
+	if got := pull(t, c); got.recorded != 1 || got.skipped != 1 {
+		t.Errorf("counts = %+v, want one recorded and one skipped", got)
+	}
+}
+
+// A transaction records at most as many entries as PostgreSQL keeps savepoints
+// cheaply; the place stops there, so that the edge sends the rest again.
+func TestPull_RecordsALongAnswerInParts(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	var items []edge.Item
+	for n := range uint64(maxBatch + 2) {
+		items = append(items, requestItem(n+1, ""))
+	}
+	e := newFakeEdge(t)
+	e.set(t, 0, items...)
+	c := f.collector(t, e)
+	if got := pull(t, c); got.recorded != maxBatch || f.place(t, "dmz") != (position{testEpoch, maxBatch}) {
+		t.Fatalf("counts = %+v, place %+v; want %d", got, f.place(t, "dmz"), maxBatch)
+	}
+	// The edge released what was asked for and sends what is left.
+	e.set(t, maxBatch, items[maxBatch:]...)
+	if got := pull(t, c); got.recorded != 2 || f.events(t) != maxBatch+2 {
+		t.Errorf("counts = %+v, %d events; want the rest", got, f.events(t))
+	}
+	if maxBatch > 64 {
+		t.Errorf("maxBatch = %d, beyond the subtransactions that PostgreSQL keeps cheaply", maxBatch)
+	}
+}
+
 // Each fetch sets the time of the last one, also without entries.
 func TestPull_SetsTheTimeOfTheLastFetch(t *testing.T) {
 	t.Parallel()
@@ -476,6 +550,9 @@ func TestPull_SetsTheTimeOfTheLastFetch(t *testing.T) {
 	e := newFakeEdge(t)
 	c := f.collector(t, e)
 	e.set(t, 0)
+	if n := f.count(t, "SELECT count(*) FROM edge_cursors WHERE pulled_at = '-infinity'"); n != 1 {
+		t.Error("an edge that was never fetched from has a time of a fetch")
+	}
 	for range 2 {
 		f.exec(t, "ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_move")
 		f.exec(t, "UPDATE edge_cursors SET pulled_at = now() - interval '1 hour'")

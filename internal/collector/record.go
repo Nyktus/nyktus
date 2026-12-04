@@ -30,6 +30,13 @@ const noEpoch = "00000000-0000-0000-0000-000000000000"
 // longer, and the database keeps the delay within it.
 const maxAge = time.Hour
 
+// maxBatch is how many entries one transaction records at most; the rest of an
+// answer is fetched again. Each entry has a savepoint, and beyond 64
+// subtransactions of one transaction, PostgreSQL no longer keeps them where the
+// snapshots of other sessions see them without a lookup, which would slow down
+// every role during a backlog.
+const maxBatch = 50
+
 // position is the place of the collector on an edge: the number of the last
 // entry that it recorded of the run of the edge that the epoch names.
 type position struct {
@@ -76,7 +83,7 @@ type batch struct {
 	discarded bool
 }
 
-// record records the entries of a and moves the place on the edge, in one
+// record records the first entries of a and moves the place on the edge, in one
 // transaction, unless the place is no longer before, which another collector
 // moved then. Every entry has a savepoint of its own: one that is at fault
 // itself is skipped, so that it does not hold up the others. Any other failure
@@ -105,7 +112,7 @@ func (c *Collector) record(ctx context.Context, edgeName string, before position
 		// What someone else released is gone, and the place passes it, so
 		// that it is reported once.
 		next := position{a.Epoch, max(before.on(a.Epoch), a.Acked)}
-		for _, it := range a.Items {
+		for _, it := range a.Items[:min(len(a.Items), maxBatch)] {
 			if err := b.entry(ctx, tx, it, a.fetched); err != nil {
 				return fmt.Errorf("entry %d: %w", it.Seq, err)
 			}
@@ -128,6 +135,9 @@ func (c *Collector) record(ctx context.Context, edgeName string, before position
 // returns an error only if the batch has to fail.
 func (b *batch) entry(ctx context.Context, tx pgx.Tx, it edge.Item, fetched time.Time) error {
 	write, err := prepare(it, fetched)
+	if errors.Is(err, errNewerEdge) {
+		return err
+	}
 	if err != nil {
 		b.skip(err.Error())
 		return nil
@@ -182,6 +192,11 @@ var (
 	errAddress = errors.New("unreadable address")
 	errReport  = errors.New("report that the trigger would not accept")
 )
+
+// errNewerEdge means that an entry has a form that only a later version knows.
+// It fails the batch instead of being skipped, so that the edge keeps it until
+// the collector is updated.
+var errNewerEdge = errors.New("report of a later version; the collector must be at least as new as the edge")
 
 // prepare turns an entry into what records it. The entry was received as long
 // before it was fetched as the edge says, and the time it waits here until it
@@ -248,6 +263,9 @@ func prepareReport(w edge.Report, received time.Time) (writeFunc, error) {
 		return nil, errReport
 	}
 	report, err := trigger.DecodeReport(w.Body)
+	if errors.Is(err, trigger.ErrNewerVersion) {
+		return nil, errNewerEdge
+	}
 	if err != nil {
 		return nil, errReport
 	}

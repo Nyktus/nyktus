@@ -2944,7 +2944,9 @@ CREATE TABLE public.edge_cursors (
 	edge      text PRIMARY KEY,
 	epoch     uuid NOT NULL,
 	seq       bigint NOT NULL,
-	pulled_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+	-- '-infinity' until the first fetch: the collector stores a place for
+	-- every edge that it is configured with, whether or not it reaches it.
+	pulled_at timestamptz NOT NULL DEFAULT '-infinity',
 
 	CONSTRAINT edge_cursors_edge_check CHECK (edge ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
 	CONSTRAINT edge_cursors_seq_check CHECK (seq >= 0)
@@ -2954,7 +2956,7 @@ CREATE TABLE public.edge_cursors (
 -- before it were recorded and HTTP requests and DNS queries carry nothing by
 -- which a second recording could be recognized. A new epoch starts anew. The
 -- collector checks this; the trigger is the last line of defense, and it sets
--- the time of the fetch.
+-- the time of the fetch, which every update after the first fetch stands for.
 CREATE FUNCTION public.edge_cursors_move() RETURNS trigger
 	LANGUAGE plpgsql
 	SET search_path = ''
@@ -2964,7 +2966,7 @@ BEGIN
 		RAISE EXCEPTION 'the cursor of edge % cannot move from % back to %', OLD.edge, OLD.seq, NEW.seq
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'edge_cursors_seq_forward';
 	END IF;
-	NEW.pulled_at := clock_timestamp();
+	NEW.pulled_at := CASE TG_OP WHEN 'UPDATE' THEN clock_timestamp() ELSE '-infinity'::timestamptz END;
 	RETURN NEW;
 END
 $$;

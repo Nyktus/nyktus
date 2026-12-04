@@ -197,7 +197,14 @@ func (c *Collector) pull(ctx context.Context, e Edge, counts *tally) (int, error
 		c.logger.WarnContext(ctx, "collector: edge restarted, entries that were not fetched are lost",
 			slog.String("edge", e.Name))
 	}
-	if recorded := before.on(a.Epoch); a.Acked > recorded {
+	switch recorded := before.on(a.Epoch); {
+	case a.Acked <= recorded:
+	case before.epoch == noEpoch:
+		// Also after an edge was renamed or the database was created anew,
+		// while the edge kept running.
+		c.logger.WarnContext(ctx, "collector: entries were released before the first fetch", slog.String("edge", e.Name),
+			slog.Uint64("released_up_to", a.Acked))
+	default:
 		c.logger.ErrorContext(ctx, "collector: entries released by someone else", slog.String("edge", e.Name),
 			slog.Uint64("recorded_up_to", recorded), slog.Uint64("released_up_to", a.Acked))
 	}

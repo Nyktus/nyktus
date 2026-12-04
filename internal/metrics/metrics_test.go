@@ -40,7 +40,7 @@ const (
 // the three states, one of which reported a session, an open and an
 // acknowledged incident, a pending and a dead delivery, and a run of a
 // periodic task, and places on an edge that was fetched from within five minutes
-// and on two that were not, as the owner.
+// and on three that were not, one of them never, as the owner.
 func placeState(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
@@ -68,6 +68,8 @@ SELECT incident_id, gen_random_uuid(), 'slack', '` + channelName + `', 'dead', 1
 		"UPDATE edge_cursors SET pulled_at = clock_timestamp() - interval '4 minutes' WHERE edge = '" + edgeName + "-1'",
 		"UPDATE edge_cursors SET pulled_at = clock_timestamp() - interval '6 minutes' WHERE edge <> '" + edgeName + "-1'",
 		"ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_move",
+		// A place that was only stored: never fetched from.
+		"INSERT INTO edge_cursors (edge, epoch, seq) VALUES ('" + edgeName + "-4', gen_random_uuid(), 0)",
 		"UPDATE periodic_tasks SET last_succeeded_at = clock_timestamp(), last_rows = 5 WHERE name = 'delete_expired_sign_in_data'",
 	} {
 		if _, err := owner.Exec(t.Context(), statement); err != nil {
@@ -134,7 +136,7 @@ func TestHandler_ReportsTheState(t *testing.T) {
 		`nyktus_honeypots{status="offline"} 1` + "\n",
 		`nyktus_periodic_task_last_rows{task="delete_expired_sign_in_data"} 5` + "\n",
 		`nyktus_edges{status="current"} 1` + "\n",
-		`nyktus_edges{status="stale"} 2` + "\n",
+		`nyktus_edges{status="stale"} 3` + "\n",
 		`nyktus_periodic_task_last_failure_timestamp_seconds{task="delete_expired_sign_in_data"} 0` + "\n",
 		"# TYPE nyktus_build_info gauge\n",
 	} {

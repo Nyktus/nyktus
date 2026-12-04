@@ -99,12 +99,20 @@ func TestCollectorRole_MovesItsCursorsButNotTheTimeOfAFetch(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), insertCursor); err != nil {
 		t.Fatalf("insert cursor: %v", err)
 	}
+	// A place that was only stored has no fetch.
+	var never bool
+	if err := owner.QueryRow(t.Context(), "SELECT pulled_at = '-infinity' FROM edge_cursors").Scan(&never); err != nil {
+		t.Fatalf("query cursor: %v", err)
+	}
+	if !never {
+		t.Error("a stored place counts as fetched")
+	}
 	// The time of the fetch moves with every change, also one that keeps the
 	// number, as a fetch that found nothing does. The trigger would overwrite
 	// the time that the owner sets back, so it is off for that update only.
 	dbtest.Exec(t, ownerURL,
 		"ALTER TABLE edge_cursors DISABLE TRIGGER edge_cursors_move",
-		"UPDATE edge_cursors SET pulled_at = pulled_at - interval '1 hour'",
+		"UPDATE edge_cursors SET pulled_at = clock_timestamp() - interval '1 hour'",
 		"ALTER TABLE edge_cursors ENABLE TRIGGER edge_cursors_move",
 	)
 	var age time.Duration
