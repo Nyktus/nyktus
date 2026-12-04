@@ -98,8 +98,10 @@ linters:
             - pkg: nyktus.org/nyktus/internal/worker
               desc: the DNS role records events and their jobs; the worker processes them
         # An edge runs the trigger and the DNS role without a database, such as
-        # in a perimeter network. Its buffer holds no driver of the database
-        # and nothing of the inventory, the console or the worker.
+        # in a perimeter network. The package of its buffer imports neither the
+        # driver of the database nor anything of the inventory, the console or
+        # the worker. depguard sees direct imports only: the driver is linked
+        # in with the stores of the trigger and the DNS role.
         edge:
           list-mode: lax
           files:

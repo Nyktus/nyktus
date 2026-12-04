@@ -220,6 +220,9 @@ func TestRun_EdgeRefusesACertificateItCannotRead(t *testing.T) {
 	if !strings.Contains(stderr.String(), "edge: open /does/not/exist") {
 		t.Errorf("stderr = %s", stderr.String())
 	}
+	if strings.Contains(stderr.String(), "trigger: listening") {
+		t.Errorf("the trigger accepted requests before the edge was checked: %s", stderr.String())
+	}
 }
 
 func TestRun_EdgeSecretPrintsTheSecretAndItsHash(t *testing.T) {

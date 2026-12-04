@@ -75,10 +75,6 @@ func TestLoadServe_EdgeRefuses(t *testing.T) {
 		unset string
 		want  string
 	}{
-		{"the database of the trigger", both, env{"NYKTUS_TRIGGER_DATABASE_URL": "postgres://t@db/n"}, "", "NYKTUS_TRIGGER_DATABASE_URL is set"},
-		{"its file", both, env{"NYKTUS_TRIGGER_DATABASE_URL_FILE": "/run/s"}, "", "NYKTUS_TRIGGER_DATABASE_URL_FILE is set"},
-		{"the database of a role that does not run", []Role{RoleTrigger}, env{"NYKTUS_DNS_DATABASE_URL": "postgres://d@db/n"}, "", "NYKTUS_DNS_DATABASE_URL is set"},
-		{"its file too", []Role{RoleTrigger}, env{"NYKTUS_DNS_DATABASE_URL_FILE": "/run/s"}, "", "NYKTUS_DNS_DATABASE_URL_FILE is set"},
 		{"the console", []Role{RoleTrigger, RoleConsole}, nil, "", "the role console needs the database"},
 		{"the worker", []Role{RoleTrigger, RoleWorker}, nil, "", "the role worker needs the database"},
 		{"no role that records", []Role{RoleWorker}, nil, "", "neither the role trigger nor dns"},
@@ -99,6 +95,27 @@ func TestLoadServe_EdgeRefuses(t *testing.T) {
 		}
 		if err != nil && strings.Contains(err.Error(), "s3cret") {
 			t.Errorf("%s: the error repeats the value: %v", tt.name, err)
+		}
+	}
+}
+
+// Each setting is listed here by itself, so that one that is dropped from the
+// code fails.
+func TestLoadServe_EdgeRefusesTheSecretsOfTheInside(t *testing.T) {
+	t.Parallel()
+
+	for _, setting := range []string{
+		"NYKTUS_DATABASE_URL", "NYKTUS_CONSOLE_DATABASE_URL", "NYKTUS_TRIGGER_DATABASE_URL", "NYKTUS_DNS_DATABASE_URL",
+		"NYKTUS_WORKER_DATABASE_URL", "NYKTUS_ENCRYPTION_KEYS", "NYKTUS_COLLECTOR_EDGE_SECRET",
+	} {
+		for _, name := range []string{setting, setting + "_FILE"} {
+			env := edgeEnv()
+			env[name] = "s3cret"
+			// Also for a role that does not run: the host holds it all the same.
+			_, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleTrigger})
+			if err == nil || !strings.Contains(err.Error(), name+" is set, but must not reach") || strings.Contains(err.Error(), "s3cret") {
+				t.Errorf("%s: error = %v", name, err)
+			}
 		}
 	}
 }

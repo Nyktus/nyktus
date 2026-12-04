@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -308,17 +309,43 @@ func TestBuffer_KeepsTheTimeOfArrival(t *testing.T) {
 	}
 }
 
-func TestBuffer_KeepsOnlyTheNewestHeartbeatOfASecret(t *testing.T) {
+// The oldest keeps its place in the queue, so that a secret is heard from
+// however often a newer heartbeat arrives.
+func TestBuffer_KeepsTheOldestAndTheNewestHeartbeatOfASecret(t *testing.T) {
 	t.Parallel()
 
-	b, _, _ := newBuffer(MinBufferBytes)
-	queueHeartbeat(t, b, secretHash(1), "old")
-	queueHeartbeat(t, b, secretHash(2), "other")
-	queueHeartbeat(t, b, secretHash(1), "new")
+	b, c, _ := newBuffer(MinBufferBytes)
+	bodies := func() []string {
+		var all []string
+		for _, e := range entries(b) {
+			all = append(all, string(e.report.body))
+		}
+		return all
+	}
+	for _, h := range []struct {
+		secret int
+		body   string
+	}{{1, "first"}, {2, "other"}, {1, "second"}, {1, "third"}} {
+		queueHeartbeat(t, b, secretHash(h.secret), h.body)
+	}
+	if got, want := bodies(), []string{"first", "other", "third"}; !slices.Equal(got, want) {
+		t.Fatalf("holds %v, want %v", got, want)
+	}
 
-	held := entries(b)
-	if len(held) != 2 || string(held[0].report.body) != "other" || string(held[1].report.body) != "new" || held[1].seq != 3 {
-		t.Errorf("holds %d entries, want the other one and then the new one with number 3", len(held))
+	// Once the oldest has been fetched, the newest keeps its place.
+	b.sent = b.last
+	if err := b.release(b.epoch, 1); err != nil {
+		t.Fatal(err)
+	}
+	queueHeartbeat(t, b, secretHash(1), "fourth")
+	queueHeartbeat(t, b, secretHash(1), "fifth")
+	if got, want := bodies(), []string{"other", "third", "fifth"}; !slices.Equal(got, want) {
+		t.Errorf("holds %v, want %v", got, want)
+	}
+
+	c.advance(time.Hour + time.Nanosecond)
+	if n, _ := b.len(); n != 0 || len(b.heartbeats) != 0 {
+		t.Errorf("after an hour: %d entries, %d secrets", n, len(b.heartbeats))
 	}
 }
 

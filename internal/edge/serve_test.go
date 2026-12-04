@@ -205,6 +205,25 @@ func TestServe_GivesUpOnACollectorThatDoesNotCome(t *testing.T) {
 	}
 }
 
+func TestServe_DoesNotCountEntriesThatExpiredWhileStoppingAsLost(t *testing.T) {
+	t.Parallel()
+
+	b, c, log := newBuffer(MinBufferBytes)
+	queue(t, b, request())
+	// The entry grows too old after it was first counted.
+	var calls int
+	b.now = func() time.Time {
+		if calls++; calls == 1 {
+			return c.Now()
+		}
+		return c.Now().Add(2 * time.Hour)
+	}
+	b.waitEmpty(t.Context(), time.Millisecond)
+	if strings.Contains(log.String(), "entries lost") {
+		t.Errorf("log = %s", log)
+	}
+}
+
 func TestNewSecret(t *testing.T) {
 	t.Parallel()
 

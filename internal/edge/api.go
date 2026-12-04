@@ -285,7 +285,10 @@ func (b *Buffer) waitEmpty(ctx context.Context, d time.Duration) {
 		select {
 		case <-changed:
 		case <-timer.C:
-			b.logger.WarnContext(ctx, "edge: entries lost on stop", slog.Int("entries", n))
+			// Entries that grew too old meanwhile are counted as that.
+			if n, _ = b.len(); n > 0 {
+				b.logger.WarnContext(ctx, "edge: entries lost on stop", slog.Int("entries", n))
+			}
 			return
 		}
 	}

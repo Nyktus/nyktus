@@ -200,9 +200,13 @@ var edgeVariables = []string{
 	"EDGE_TLS_CERT_FILE", "EDGE_TLS_KEY_FILE", "EDGE_SECRET_HASH", "EDGE_SECRET_HASH_FILE", "EDGE_BUFFER_BYTES",
 }
 
-// edgeForbidden are the settings that must not reach the host of an edge.
+// edgeForbidden are the settings that must not reach the host of an edge, each
+// also with the suffix _FILE: the access to the database, the keys of the stored
+// secrets and the secret of the collector, with which whoever takes over the
+// host could empty the buffer.
 var edgeForbidden = []string{
-	"TRIGGER_DATABASE_URL", "TRIGGER_DATABASE_URL_FILE", "DNS_DATABASE_URL", "DNS_DATABASE_URL_FILE",
+	"DATABASE_URL", "CONSOLE_DATABASE_URL", "TRIGGER_DATABASE_URL", "DNS_DATABASE_URL", "WORKER_DATABASE_URL",
+	"ENCRYPTION_KEYS", "COLLECTOR_EDGE_SECRET",
 }
 
 // edge reads the settings of an edge, which NYKTUS_EDGE_ADDR enables.
@@ -230,9 +234,11 @@ func (r *reader) edge(cfg Serve) *Edge {
 			r.fail("%sEDGE_ADDR: the role %s needs the database and cannot run with an edge", prefix, role)
 		}
 	}
-	for _, name := range edgeForbidden {
-		if r.get(name) != "" {
-			r.fail("%s%s is set, but an edge has no database; remove it or %sEDGE_ADDR", prefix, name, prefix)
+	for _, setting := range edgeForbidden {
+		for _, name := range []string{setting, setting + "_FILE"} {
+			if r.get(name) != "" {
+				r.fail("%s%s is set, but must not reach the host of an edge; remove it or %sEDGE_ADDR", prefix, name, prefix)
+			}
 		}
 	}
 	e := &Edge{

@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -110,8 +111,10 @@ type Buffer struct {
 
 	mu sync.Mutex
 	// entries holds every entry in the order of its number.
-	entries    list.List
-	heartbeats map[[sha256.Size]byte]*list.Element
+	entries list.List
+	// heartbeats holds the one or two that wait of each secret, the oldest
+	// first.
+	heartbeats map[[sha256.Size]byte][]*list.Element
 	used       [kinds]int
 	limit      [kinds]int
 	// last is the number of the newest entry, sent the highest that an answer
@@ -132,7 +135,7 @@ func New(logger *slog.Logger, size int) *Buffer {
 		logger:     logger,
 		epoch:      newEpoch(),
 		now:        time.Now,
-		heartbeats: map[[sha256.Size]byte]*list.Element{},
+		heartbeats: map[[sha256.Size]byte][]*list.Element{},
 		changed:    make(chan struct{}),
 	}
 	for k, share := range shares {
@@ -207,8 +210,10 @@ func (t Trigger) RecordSession(_ context.Context, secretHash []byte, s trigger.S
 	return reportResult(t.b.add(&entry{kind: kindReport, size: len(r.body) + len(r.secretHash), report: r}, s.ReceivedAt)), nil
 }
 
-// RecordHeartbeat implements trigger.Reporter. Only the newest heartbeat of a
-// secret waits, so h must come from trigger.DecodeReport.
+// RecordHeartbeat implements trigger.Reporter. Of a secret, the oldest and the
+// newest heartbeat wait: the newest alone would move to the end of the queue
+// again and again, and during a long backlog never reach the collector, so that
+// the honeypot would look offline. h must come from trigger.DecodeReport.
 func (t Trigger) RecordHeartbeat(_ context.Context, secretHash []byte, h trigger.Heartbeat) (trigger.ReportResult, error) {
 	r, err := newReport(secretHash, h.Raw)
 	if err != nil {
@@ -269,9 +274,10 @@ func (b *Buffer) add(e *entry, received time.Time) bool {
 			b.counts.tooLarge++
 			return false
 		}
-		if old, ok := b.heartbeats[e.report.secretHash]; ok {
-			b.remove(old)
-		} else if len(b.heartbeats) >= maxHeartbeats {
+		switch waiting := b.heartbeats[e.report.secretHash]; {
+		case len(waiting) == 2:
+			b.remove(waiting[1])
+		case len(waiting) == 0 && len(b.heartbeats) >= maxHeartbeats:
 			b.counts.full++
 			return false
 		}
@@ -284,7 +290,7 @@ func (b *Buffer) add(e *entry, received time.Time) bool {
 	e.seq = b.last
 	el := b.entries.PushBack(e)
 	if e.kind == kindHeartbeat {
-		b.heartbeats[e.report.secretHash] = el
+		b.heartbeats[e.report.secretHash] = append(b.heartbeats[e.report.secretHash], el)
 	} else {
 		b.used[e.kind] += e.size
 	}
@@ -297,7 +303,13 @@ func (b *Buffer) add(e *entry, received time.Time) bool {
 func (b *Buffer) remove(el *list.Element) {
 	e := b.entries.Remove(el).(*entry)
 	if e.kind == kindHeartbeat {
-		delete(b.heartbeats, e.report.secretHash)
+		hash := e.report.secretHash
+		rest := slices.DeleteFunc(b.heartbeats[hash], func(other *list.Element) bool { return other == el })
+		if len(rest) == 0 {
+			delete(b.heartbeats, hash)
+		} else {
+			b.heartbeats[hash] = rest
+		}
 	} else {
 		b.used[e.kind] -= e.size
 	}

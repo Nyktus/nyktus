@@ -194,13 +194,26 @@ func serve(ctx context.Context, args []string, src config.Source, stdout, stderr
 		producer(serveDNS)
 	}
 	if buffer != nil {
+		// The certificate and the address of the fetch API are checked before
+		// the trigger or the DNS role accepts anything, which nobody could
+		// fetch from an edge that then fails to start.
+		cert, err := tls.LoadX509KeyPair(cfg.Edge.TLSCertFile, cfg.Edge.TLSKeyFile)
+		if err != nil {
+			return logFailure(ctx, logger, "serve", fmt.Errorf("edge: %w", err))
+		}
+		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Edge.Addr)
+		if err != nil {
+			return logFailure(ctx, logger, "serve", fmt.Errorf("edge: %w", err))
+		}
 		stopped := make(chan struct{})
 		go func() {
 			producers.Wait()
 			close(stopped)
 		}()
 		runners = append(runners, func(ctx context.Context, started func(), _ <-chan struct{}) error {
-			return serveEdge(ctx, cfg, logger, buffer, stopped, started)
+			return serveEdge(ctx, logger, buffer, edge.ServeOptions{
+				Listener: ln, Certificate: cert, SecretHash: cfg.Edge.SecretHash, Stopped: stopped,
+			}, cfg.Edge.BufferBytes, started)
 		})
 	}
 	if cfg.Has(config.RoleWorker) {
@@ -499,24 +512,16 @@ func serveDNS(ctx context.Context, cfg config.Serve, logger *slog.Logger, buffer
 
 // serveEdge serves the buffer of an edge to the collector until ctx is canceled
 // and the roles that record into it have stopped.
-func serveEdge(ctx context.Context, cfg config.Serve, logger *slog.Logger, buffer *edge.Buffer, stopped <-chan struct{}, started func()) error {
-	cert, err := tls.LoadX509KeyPair(cfg.Edge.TLSCertFile, cfg.Edge.TLSKeyFile)
-	if err != nil {
-		return fmt.Errorf("edge: %w", err)
-	}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Edge.Addr)
-	if err != nil {
-		return fmt.Errorf("edge: %w", err)
-	}
-	logger.InfoContext(ctx, "edge: listening", slog.String("addr", ln.Addr().String()),
-		slog.Int("buffer_bytes", cfg.Edge.BufferBytes))
+func serveEdge(ctx context.Context, logger *slog.Logger, buffer *edge.Buffer, o edge.ServeOptions, bufferBytes int, started func()) error {
+	logger.InfoContext(ctx, "edge: listening", slog.String("addr", o.Listener.Addr().String()),
+		slog.Int("buffer_bytes", bufferBytes))
 
 	// The log of the buffer ends after the last fetch.
 	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	var wg sync.WaitGroup
 	wg.Go(func() { buffer.Run(runCtx) })
 	started()
-	err = buffer.Serve(ctx, edge.ServeOptions{Listener: ln, Certificate: cert, SecretHash: cfg.Edge.SecretHash, Stopped: stopped})
+	err := buffer.Serve(ctx, o)
 	stop()
 	wg.Wait()
 	if err != nil {
