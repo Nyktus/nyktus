@@ -41,7 +41,7 @@ x-trusted-proxies: &trusted-proxies 172.29.88.10,172.29.88.11
 
 services:
   db:
-    image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139 # 16.15
+    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f # 16.15
     restart: unless-stopped
     read_only: true
     # The entrypoint starts as root, fixes the ownership of the data directory and
