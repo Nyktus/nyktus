@@ -164,7 +164,7 @@ services:
   # HTTPS in front of the console. The configuration is a template: the host name
   # of the console is the only value that the entrypoint of the image substitutes.
   proxy:
-    image: nginx:stable-alpine@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 # 1.30.6
+    image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 # 1.30.6
     restart: unless-stopped
     user: "101:101"
     read_only: true
@@ -201,7 +201,7 @@ services:
   # answers like the trigger wherever it can, see nginx/trigger.conf.template.
   # It must not share an address and port with the proxy of the console.
   trigger-proxy:
-    image: nginx:stable-alpine@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 # 1.30.6
+    image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 # 1.30.6
     profiles: [trigger-proxy]
     restart: unless-stopped
     user: "101:101"
