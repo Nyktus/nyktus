@@ -1,6 +1,6 @@
 # Reference installation with Docker Compose
 
-This directory runs Nyktus on one host: PostgreSQL, the migrations, the server roles and an nginx that serves the console over HTTPS. It is a starting point for an installation that holds real data, unlike `deploy/dev`, whose passwords are public. The [operations documentation](https://docs.nyktus.org) explains every setting.
+This directory runs Nyktus on one host: PostgreSQL, the migrations, the server roles and an nginx that serves the console over HTTPS. The trigger and the DNS role can also run on a second host in a perimeter network, see [Edge in a perimeter network](#edge-in-a-perimeter-network). It is a starting point for an installation that holds real data, unlike `deploy/dev`, whose passwords are public. The [operations documentation](https://docs.nyktus.org) explains every setting.
 
 | Service | Role |
 |---|---|
@@ -12,6 +12,8 @@ This directory runs Nyktus on one host: PostgreSQL, the migrations, the server r
 | `dns` | Name server for DNS honeytokens (profile `dns`). |
 | `proxy` | nginx, HTTPS for the console. |
 | `trigger-proxy` | nginx, HTTPS for the trigger (profile `trigger-proxy`). |
+
+With edges, `collector.compose.yaml` adds `collector`, which fetches from them, and `collector-login`, which creates its database login and ends. `edge.compose.yaml` is the installation of the edge host.
 
 The sensor does not belong here, it runs in the networks that Nyktus watches. See `sensor.compose.yaml`.
 
@@ -81,9 +83,74 @@ The trigger is the role that the internet reaches. Choose one:
 
 This proxy must not give the trigger away. It logs nothing about requests, because the path of a request is the value of a honeytoken. Where it answers on its own, it answers as the trigger would: a trigger that does not respond leads to the redirect of `NYKTUS_TRIGGER_DEFAULT_REDIRECT` with an empty body; a `POST` that is too large to buffer is passed on; a malformed request gets the plain text of Go. What stays different: nginx adds `Server: nginx` and cannot be told not to without a module that stock nginx lacks, and the reason phrase of the status line of an HTTP/1.1 answer is that of nginx (`Moved Temporarily`).
 
+### Rate limit
+
+`trigger-proxy` passes on 30 requests a second per client address, with a burst of 60. A request beyond that never reaches the trigger: a `POST` receives the empty success of every `POST`, any other request the redirect of `NYKTUS_TRIGGER_DEFAULT_REDIRECT`. Nothing of it is recorded, and neither side sees an error. Sensors and log shippers that share one address, such as behind one NAT, share the limit, and so does whoever else sends from that address: raise `rate` and `burst` in `nginx/trigger.conf.template` for a large network. The limit counts the address of the connection. Docker Desktop shows the gateway of the network for every connection from outside, so that all clients share one limit there; use Linux for an installation that holds real data. A proxy of your own needs a limit of its own, and the DNS role is not behind the proxy: it limits UDP queries itself.
+
 ## DNS honeytokens
 
 Add the profile `dns` (`COMPOSE_PROFILES=dns`), set the zones, name servers and the answer address in `.env`, and delegate the zone to the host as the documentation describes. The role listens on port 8053 in the container, so it needs no capability, and Docker publishes port 53 for UDP and TCP. Do not put a resolver or a load balancer in front that changes the source address: the event records the address that sent the query.
+
+## Edge in a perimeter network
+
+The trigger and the DNS role can run on a host that has no access to the database and opens no connection inwards. There they are an **edge**: they keep what they receive in memory and answer without knowing whether anything exists. The **collector** inside fetches it over HTTPS and records it.
+
+```
+internet ──443, 53──▶ edge host (edge.compose.yaml) ◀──8443, 8444── collector ──▶ PostgreSQL
+                                                                    inside (compose.yaml + collector.compose.yaml)
+```
+
+Allow the collector to reach the fetch ports of the edge, and nothing from the edge host inwards. Ports that Docker publishes pass by `ufw` and `firewalld`: restrict the fetch ports in a firewall in front of the host or in the chain `DOCKER-USER`.
+
+1. **Secret.** Inside, create the secret of the collector and its hash:
+
+   ```sh
+   docker compose run --rm --no-deps migrate edge-secret
+   ```
+
+2. **Certificate of the fetch API.** The edge needs a certificate for the name under which the collector reaches it, in `certs/edge/fullchain.pem` and `privkey.pem`. A self-signed one is enough, because the collector then trusts exactly this certificate:
+
+   ```sh
+   mkdir -p certs/edge
+   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
+     -keyout certs/edge/privkey.pem -out certs/edge/fullchain.pem \
+     -subj "/CN=edge.example.net" -addext "subjectAltName=DNS:edge.example.net"
+   sudo chown root:65532 certs/edge/privkey.pem && sudo chmod 0640 certs/edge/privkey.pem
+   ```
+
+   The containers run as the user 65532. A new certificate takes effect with a restart of the edge. When it expires, the collector stops fetching.
+
+3. **Edge host.** Copy `edge.compose.yaml`, `edge.env.example`, `nginx/` and `certs/edge/` to it, never the `.env` of the installation inside. Copy `edge.env.example` to `.env`, fill it in, put the certificate of the trigger host into `certs/trigger/` as under [Certificates](#certificates), create `acme/`, and start:
+
+   ```sh
+   docker compose up --detach
+   ```
+
+   The profile `trigger-proxy` starts the nginx, `dns` the DNS role.
+
+4. **Inside.** If this installation ran the profiles `trigger-proxy` or `dns`, stop their services first, which Compose does not do for a profile that is removed:
+
+   ```sh
+   docker compose rm --stop --force trigger-proxy dns
+   ```
+
+   Put the certificate of the edge, not its key, into `certs/collector/ca.pem`; with several certificates, all of them. In `.env`, remove those two profiles, fill in the settings under "Edge in a perimeter network", set `NYKTUS_TRIGGER_URL` to the address of the edge and `NYKTUS_DNS_ZONES` to its zones, and run `docker compose up --detach`. The internal trigger stops. Point the DNS records of the trigger host and the delegation of the zones to the edge host.
+
+With the profile `dns`, the DNS role is a second edge with a fetch port of its own: name both in `NYKTUS_COLLECTOR_EDGES`. Without it, name the trigger only.
+
+What differs from the trigger inside:
+
+- An edge knows no target of a honeytoken, so it redirects everyone to `NYKTUS_TRIGGER_DEFAULT_REDIRECT`.
+- An entry waits for the collector for an hour at most, in memory only. What was not fetched is lost when the edge is killed; one that is stopped waits ten seconds for the collector.
+- An edge cannot tell an invented value from a real one. A flood while the collector does not fetch can fill the buffer, which then drops new entries.
+- Whoever holds the secret of the collector can empty the buffer. The collector logs `entries released by someone else`: create a new secret and check the firewall.
+- Upgrade the collector before the edges.
+
+The collector logs `pulling failed` while it cannot reach an edge, and the metric `nyktus_edges{status="stale"}` counts the edges without a fetch for five minutes. After you give up an edge, remove it from `NYKTUS_COLLECTOR_EDGES`, run `docker compose up --detach` and delete its place, or it stays stale:
+
+```sh
+docker compose exec db psql --username postgres --dbname nyktus --command "DELETE FROM edge_cursors WHERE edge = 'dns'"
+```
 
 ## Alert channels by mail
 

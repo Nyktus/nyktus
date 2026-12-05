@@ -16,7 +16,7 @@ import (
 // The files that name the release to install. The release pull request raises
 // the version in them, between the markers of release-please, together with the
 // manifest.
-var filesWithTheRelease = []string{"compose/.env.example", "compose/README.md"}
+var filesWithTheRelease = []string{"compose/.env.example", "compose/edge.env.example", "compose/README.md"}
 
 var imageVersion = regexp.MustCompile(`(?:NYKTUS_VERSION=|ghcr\.io/nyktus/nyktus:)(\d+\.\d+\.\d+[^\s@` + "`" + `]*)`)
 
