@@ -16,3 +16,4 @@ CREATE ROLE nyktus_console_login LOGIN PASSWORD 'dev' IN ROLE nyktus_console;
 CREATE ROLE nyktus_trigger_login LOGIN PASSWORD 'dev' IN ROLE nyktus_trigger;
 CREATE ROLE nyktus_dns_login LOGIN PASSWORD 'dev' IN ROLE nyktus_dns;
 CREATE ROLE nyktus_worker_login LOGIN PASSWORD 'dev' IN ROLE nyktus_worker;
+CREATE ROLE nyktus_collector_login LOGIN PASSWORD 'dev' IN ROLE nyktus_collector;

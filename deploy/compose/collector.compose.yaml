@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: The Nyktus Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The internal side of edges, in addition to compose.yaml: the collector, which
+# fetches from inside what the edges of edge.compose.yaml buffered, and records
+# it. Read README.md first. Add it to ".env":
+#
+#   COMPOSE_FILE=compose.yaml:collector.compose.yaml
+
+x-security: &security
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+  networks: [backend]
+
+services:
+  # The edge takes the place of the trigger of compose.yaml. Set
+  # NYKTUS_TRIGGER_SCALE=1 to run both, such as for sensors that cannot reach
+  # the edge.
+  trigger:
+    scale: ${NYKTUS_TRIGGER_SCALE:-0}
+
+  # Creates the login of the collector if it is missing, also in a database that
+  # existed before, where the scripts of the first start do not run again. It
+  # never changes the password of a login that exists.
+  collector-login:
+    <<: *security
+    image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139 # 16.15
+    restart: "no"
+    user: postgres
+    pids_limit: 64
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      NYKTUS_COLLECTOR_DB_PASSWORD: ${NYKTUS_COLLECTOR_DB_PASSWORD:?set NYKTUS_COLLECTOR_DB_PASSWORD in .env}
+    volumes:
+      - ./collector-login.sh:/nyktus/collector-login.sh:ro
+    entrypoint: [sh, /nyktus/collector-login.sh]
+    # The migrations check that the group role exists.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # It listens on no port. It connects to the edges and to the database, and
+  # nothing connects to it.
+  collector:
+    <<: *security
+    image: ${NYKTUS_IMAGE:-ghcr.io/nyktus/nyktus}:${NYKTUS_VERSION:?set NYKTUS_VERSION in .env}
+    restart: unless-stopped
+    # What was fetched is recorded before it stops.
+    stop_grace_period: 40s
+    pids_limit: 256
+    mem_limit: 256m
+    command: [serve, --roles=collector]
+    environment:
+      NYKTUS_ENV: production
+      NYKTUS_LOG_LEVEL: ${NYKTUS_LOG_LEVEL:-info}
+      NYKTUS_COLLECTOR_DATABASE_URL: postgres://nyktus_collector_login:${NYKTUS_COLLECTOR_DB_PASSWORD:?}@db/nyktus?sslmode=disable
+      NYKTUS_COLLECTOR_EDGES: ${NYKTUS_COLLECTOR_EDGES:?set NYKTUS_COLLECTOR_EDGES in .env}
+      NYKTUS_COLLECTOR_EDGE_SECRET: ${NYKTUS_COLLECTOR_EDGE_SECRET:?set NYKTUS_COLLECTOR_EDGE_SECRET in .env}
+      NYKTUS_COLLECTOR_CA_FILE: ${NYKTUS_COLLECTOR_CA_FILE:-}
+    # For the certificate of NYKTUS_COLLECTOR_CA_FILE.
+    volumes:
+      - ./certs/collector:/etc/nyktus-collector:ro
+    depends_on:
+      collector-login:
+        condition: service_completed_successfully

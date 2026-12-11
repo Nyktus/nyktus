@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: The Nyktus Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The edge on a host of a perimeter network: the trigger, and with the profile
+# "dns" the DNS role, without a database. They keep what they receive in memory
+# until the collector of the installation inside fetches it, see
+# collector.compose.yaml. Nothing connects from this host inwards. Read
+# README.md first. Every setting comes from the file ".env" next to this one,
+# made from edge.env.example, which also names this file, so that
+# "docker compose up --detach" starts it.
+
+name: nyktus-edge
+
+x-nyktus: &nyktus
+  image: ${NYKTUS_IMAGE:-ghcr.io/nyktus/nyktus}:${NYKTUS_VERSION:?set NYKTUS_VERSION in .env}
+  restart: unless-stopped
+  # A role that stops finishes its requests and then waits up to ten seconds for
+  # the collector to fetch what is left. The ten seconds that Docker waits by
+  # default would cut that off, and with it the entries.
+  stop_grace_period: 40s
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  # A full buffer of the default size holds about 75 MiB, and the garbage
+  # collector needs as much again. A process that is killed loses its buffer, so
+  # the limit leaves room. Raise it together with NYKTUS_EDGE_BUFFER_BYTES.
+  mem_limit: 384m
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+  networks: [backend]
+  # The certificate and the key of the fetch API.
+  volumes:
+    - ./certs/edge:/etc/nyktus-edge:ro
+
+x-environment: &environment
+  NYKTUS_ENV: production
+  NYKTUS_LOG_LEVEL: ${NYKTUS_LOG_LEVEL:-info}
+  # The fetch API, on a port of its own. Only the collector may reach it.
+  NYKTUS_EDGE_ADDR: 0.0.0.0:8443
+  NYKTUS_EDGE_TLS_CERT_FILE: /etc/nyktus-edge/fullchain.pem
+  NYKTUS_EDGE_TLS_KEY_FILE: /etc/nyktus-edge/privkey.pem
+  NYKTUS_EDGE_SECRET_HASH: ${NYKTUS_EDGE_SECRET_HASH:?set NYKTUS_EDGE_SECRET_HASH in .env}
+  # Empty stands for the default.
+  NYKTUS_EDGE_BUFFER_BYTES: ${NYKTUS_EDGE_BUFFER_BYTES:-}
+
+services:
+  # Answers the URLs of the honeytokens, and the reports of the sensors. The port
+  # of the trigger is published on the loopback address for a proxy of your own;
+  # the profile "trigger-proxy" starts the one of this file.
+  trigger:
+    <<: *nyktus
+    command: [serve, --roles=trigger]
+    environment:
+      <<: *environment
+      NYKTUS_TRIGGER_ADDR: 0.0.0.0:8081
+      NYKTUS_TRIGGER_DEFAULT_REDIRECT: ${NYKTUS_TRIGGER_DEFAULT_REDIRECT:?set NYKTUS_TRIGGER_DEFAULT_REDIRECT in .env}
+      # The address of "trigger-proxy" in the network "backend".
+      NYKTUS_TRUSTED_PROXIES: 172.29.89.11
+    ports:
+      - ${NYKTUS_TRIGGER_BIND:-127.0.0.1}:${NYKTUS_TRIGGER_PORT:-8081}:8081
+      - ${NYKTUS_EDGE_BIND:?set NYKTUS_EDGE_BIND in .env}:${NYKTUS_EDGE_PORT:-8443}:8443
+
+  # The authoritative name server, an edge of its own with a buffer and a fetch
+  # port of its own, so that a flood of queries takes nothing from the trigger.
+  # Start it with the profile "dns".
+  dns:
+    <<: *nyktus
+    profiles: [dns]
+    command: [serve, --roles=dns]
+    environment:
+      <<: *environment
+      NYKTUS_DNS_ADDR: 0.0.0.0:8053
+      NYKTUS_DNS_ZONES: ${NYKTUS_DNS_ZONES:?set NYKTUS_DNS_ZONES in .env}
+      NYKTUS_DNS_NAMESERVERS: ${NYKTUS_DNS_NAMESERVERS:?set NYKTUS_DNS_NAMESERVERS in .env}
+      NYKTUS_DNS_ANSWER_IPV4: ${NYKTUS_DNS_ANSWER_IPV4:?set NYKTUS_DNS_ANSWER_IPV4 in .env}
+    ports:
+      - ${NYKTUS_DNS_BIND:-0.0.0.0}:53:8053/udp
+      - ${NYKTUS_DNS_BIND:-0.0.0.0}:53:8053/tcp
+      - ${NYKTUS_EDGE_BIND:?set NYKTUS_EDGE_BIND in .env}:${NYKTUS_EDGE_DNS_PORT:-8444}:8443
+
+  # HTTPS in front of the trigger, the same as in compose.yaml.
+  trigger-proxy:
+    image: nginx:stable-alpine@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 # 1.30.6
+    profiles: [trigger-proxy]
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 128m
+    logging: *logging
+    environment:
+      NYKTUS_TRIGGER_HOST: ${NYKTUS_TRIGGER_HOST:?set NYKTUS_TRIGGER_HOST in .env}
+      NYKTUS_TRIGGER_DEFAULT_REDIRECT: ${NYKTUS_TRIGGER_DEFAULT_REDIRECT:?set NYKTUS_TRIGGER_DEFAULT_REDIRECT in .env}
+      NGINX_ENVSUBST_FILTER: ^NYKTUS_
+    networks:
+      frontend: {}
+      backend:
+        ipv4_address: 172.29.89.11
+    ports:
+      - ${NYKTUS_TRIGGER_PROXY_BIND:?set NYKTUS_TRIGGER_PROXY_BIND in .env}:${NYKTUS_TRIGGER_PROXY_HTTP_PORT:-80}:8080
+      - ${NYKTUS_TRIGGER_PROXY_BIND:?set NYKTUS_TRIGGER_PROXY_BIND in .env}:${NYKTUS_TRIGGER_PROXY_HTTPS_PORT:-443}:8443
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/trigger.conf.template:/etc/nginx/templates/trigger.conf.template:ro
+      - ./nginx/trigger-unlimited.conf:/etc/nginx/trigger-unlimited.conf:ro
+      - ./nginx/pixel.gif:/etc/nginx/pixel.gif:ro
+      - ./certs/trigger:/etc/nginx/certs:ro
+      - ./acme:/var/www/acme:ro
+    tmpfs:
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0750
+      - /tmp
+    depends_on:
+      trigger:
+        condition: service_started
+
+networks:
+  # The world reaches the proxy here.
+  frontend: {}
+  # The addresses are fixed because the proxy is listed as trusted by its
+  # address. The subnet differs from the one of compose.yaml, so that both can
+  # run on one host for a trial.
+  backend:
+    ipam:
+      config:
+        - subnet: 172.29.89.0/24

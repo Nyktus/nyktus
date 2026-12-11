@@ -77,6 +77,8 @@ CREATE ROLE nyktus_worker_login LOGIN PASSWORD 'worker-pass' IN ROLE nyktus_work
 SQL
 ```
 
+The DNS role and the collector need logins of their own as well, members of `nyktus_dns` and `nyktus_collector`.
+
 Put the settings into a file that only you can read, because it holds the encryption key, then apply the migrations and start the server:
 
 ```sh
