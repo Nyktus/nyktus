@@ -85,7 +85,13 @@ This proxy must not give the trigger away. It logs nothing about requests, becau
 
 ### Rate limit
 
-`trigger-proxy` passes on 30 requests a second per client address, with a burst of 60. A request beyond that never reaches the trigger: a `POST` receives the empty success of every `POST`, any other request the redirect of `NYKTUS_TRIGGER_DEFAULT_REDIRECT`. Nothing of it is recorded, and neither side sees an error. Sensors and log shippers that share one address, such as behind one NAT, share the limit, and so does whoever else sends from that address: raise `rate` and `burst` in `nginx/trigger.conf.template` for a large network. The limit counts the address of the connection. Docker Desktop shows the gateway of the network for every connection from outside, so that all clients share one limit there; use Linux for an installation that holds real data. A proxy of your own needs a limit of its own, and the DNS role is not behind the proxy: it limits UDP queries itself.
+`trigger-proxy` passes on 30 requests a second per client address, with a burst of 60. A request beyond that never reaches the trigger and is answered as the trigger answers: a `POST` with the empty success of every `POST`, a path that ends with `.gif` with the image, any other request with the redirect of `NYKTUS_TRIGGER_DEFAULT_REDIRECT`. **Nothing of it is recorded, and neither side sees an error.** Everyone behind one address shares its limit: the honeypots of a sensor, which can report many sessions at once when an attacker connects again and again, the log shippers of a network, and an attacker who floods the trigger from the same network. **List the addresses from which your sensors and log shippers reach the trigger in `nginx/trigger-unlimited.conf`**, one `<address or network> 1;` per line, and reload the proxy after you have checked the file, because a mistake in it keeps nginx from starting:
+
+```sh
+docker compose exec trigger-proxy nginx -t && docker compose exec trigger-proxy nginx -s reload
+```
+
+The limit counts the address of the connection. Docker Desktop shows the gateway of the network for every connection from outside, so that all clients share one limit there; use Linux for an installation that holds real data. A proxy of your own needs a limit of its own, and the DNS role is not behind the proxy: it limits UDP queries itself.
 
 ## DNS honeytokens
 
@@ -93,14 +99,21 @@ Add the profile `dns` (`COMPOSE_PROFILES=dns`), set the zones, name servers and 
 
 ## Edge in a perimeter network
 
-The trigger and the DNS role can run on a host that has no access to the database and opens no connection inwards. There they are an **edge**: they keep what they receive in memory and answer without knowing whether anything exists. The **collector** inside fetches it over HTTPS and records it.
+The trigger and the DNS role can run on a host that has no access to the database and opens no connection inwards. This needs version 0.5.0 or later of the images. There they are an **edge**: they keep what they receive in memory and answer without knowing whether anything exists. The **collector** inside fetches it over HTTPS and records it.
 
 ```
 internet ──443, 53──▶ edge host (edge.compose.yaml) ◀──8443, 8444── collector ──▶ PostgreSQL
                                                                     inside (compose.yaml + collector.compose.yaml)
 ```
 
-Allow the collector to reach the fetch ports of the edge, and nothing from the edge host inwards. Ports that Docker publishes pass by `ufw` and `firewalld`: restrict the fetch ports in a firewall in front of the host or in the chain `DOCKER-USER`.
+Allow the collector to reach the fetch ports of the edge, and nothing from the edge host inwards. Docker publishes ports past the rules of `ufw`, so restrict the fetch ports in a firewall in front of the host, or on the host in the chain `DOCKER-USER`. A rule there sees a packet after Docker has redirected it to the container, where the fetch ports and the HTTPS of `trigger-proxy` are all port 8443. Match the port that the client asked for, with `conntrack`, and only in that direction, or the rule also drops the answers of the container:
+
+```sh
+sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8443 --ctdir ORIGINAL ! -s 192.0.2.10 -j DROP
+sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8444 --ctdir ORIGINAL ! -s 192.0.2.10 -j DROP
+```
+
+Replace the address with that of the collector, and the ports if you changed `NYKTUS_EDGE_PORT` or `NYKTUS_EDGE_DNS_PORT`. Make the rules permanent as your distribution does for others. The experimental nftables backend of Docker has no `DOCKER-USER` chain, see its [documentation](https://docs.docker.com/engine/network/firewall-nftables/).
 
 1. **Secret.** Inside, create the secret of the collector and its hash:
 
@@ -115,12 +128,17 @@ Allow the collector to reach the fetch ports of the edge, and nothing from the e
    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
      -keyout certs/edge/privkey.pem -out certs/edge/fullchain.pem \
      -subj "/CN=edge.example.net" -addext "subjectAltName=DNS:edge.example.net"
+   ```
+
+   A new certificate takes effect with a restart of the edge. When it expires, the collector stops fetching.
+
+3. **Edge host.** Copy `edge.compose.yaml`, `edge.env.example`, `nginx/` and `certs/edge/` to it, never the `.env` of the installation inside. The containers run as the user 65532, so give the key to it there, after the copy, which does not keep the owner:
+
+   ```sh
    sudo chown root:65532 certs/edge/privkey.pem && sudo chmod 0640 certs/edge/privkey.pem
    ```
 
-   The containers run as the user 65532. A new certificate takes effect with a restart of the edge. When it expires, the collector stops fetching.
-
-3. **Edge host.** Copy `edge.compose.yaml`, `edge.env.example`, `nginx/` and `certs/edge/` to it, never the `.env` of the installation inside. Copy `edge.env.example` to `.env`, fill it in, put the certificate of the trigger host into `certs/trigger/` as under [Certificates](#certificates), create `acme/`, and start:
+   Copy `edge.env.example` to `.env`, fill it in, put the certificate of the trigger host into `certs/trigger/` as under [Certificates](#certificates), create `acme/`, list the addresses of your sensors and log shippers in `nginx/trigger-unlimited.conf` (see [Rate limit](#rate-limit)), and start:
 
    ```sh
    docker compose up --detach

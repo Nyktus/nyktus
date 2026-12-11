@@ -225,6 +225,8 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/trigger.conf.template:/etc/nginx/templates/trigger.conf.template:ro
+      - ./nginx/trigger-unlimited.conf:/etc/nginx/trigger-unlimited.conf:ro
+      - ./nginx/pixel.gif:/etc/nginx/pixel.gif:ro
       - ./certs/trigger:/etc/nginx/certs:ro
       - ./acme:/var/www/acme:ro
     tmpfs:

@@ -23,11 +23,22 @@ default_type "";
 resolver 127.0.0.11 valid=10s ipv6=off;
 
 # One client address cannot keep the trigger busy, or fill the buffer of an
-# edge, by itself. The limit is generous: the sensors and log shippers of one
-# network may share an address. A request beyond it never reaches the trigger and
-# is answered as a success, like one beyond the limit of events of a
-# honeytoken, so that nobody learns of the limit.
-limit_req_zone $binary_remote_addr zone=nyktus_trigger:10m rate=30r/s;
+# edge, by itself. A request beyond the limit never reaches the trigger and is
+# answered as the trigger would, so that nobody learns of the limit, like one
+# beyond the limit of events of a honeytoken. It is not recorded, so the
+# addresses of sensors and log shippers, which share the limit with everyone else
+# behind the same address, are listed in trigger-unlimited.conf.
+geo $nyktus_unlimited {
+    default 0;
+    include /etc/nginx/trigger-unlimited.conf;
+}
+
+map $nyktus_unlimited $nyktus_trigger_client {
+    1       "";
+    default $binary_remote_addr;
+}
+
+limit_req_zone $nyktus_trigger_client zone=nyktus_trigger:10m rate=30r/s;
 limit_req_status 429;
 
 # Port 80 answers the challenge of the ACME HTTP-01 method and sends every other
@@ -89,17 +100,34 @@ server {
         return 200 "";
     }
 
-    # Beyond the limit: a POST receives the empty answer of every POST, any
-    # other request the redirect. A named location keeps the method, which an
-    # internal redirect to a URI would turn into GET.
+    # Beyond the limit, as the trigger answers: a POST with the empty answer of
+    # every POST, a path that ends with ".gif" with the image, any other request
+    # with the redirect. A named location keeps the method, which an internal
+    # redirect to a URI would turn into GET.
     location @limited {
         recursive_error_pages on;
         error_page 418 =302 /_redirect;
+        error_page 419 =200 /_pixel;
         add_header Cache-Control no-store always;
         if ($request_method = POST) {
             return 200 "";
         }
+        if ($uri ~* "\.gif$") {
+            return 419;
+        }
         return 418;
+    }
+
+    # The image of the trigger, byte for byte, with the headers of the trigger:
+    # the file would add the ones that say when it was changed.
+    location = /_pixel {
+        internal;
+        alias /etc/nginx/pixel.gif;
+        default_type image/gif;
+        etag off;
+        max_ranges 0;
+        add_header Last-Modified "" always;
+        add_header Cache-Control no-store always;
     }
 
     location = /_empty {
