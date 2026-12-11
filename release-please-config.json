@@ -11,6 +11,7 @@
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         "deploy/compose/.env.example",
+        "deploy/compose/edge.env.example",
         "deploy/compose/README.md"
       ]
     }

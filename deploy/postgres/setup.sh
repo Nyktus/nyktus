@@ -17,7 +17,7 @@
 # installation that already runs. Role names are global to the cluster: run one
 # Nyktus installation per cluster.
 #
-#   sh setup.sh --client-host db.internal.example.net --dns
+#   sh setup.sh --client-host db.internal.example.net --dns --collector
 
 set -eu
 
@@ -31,6 +31,8 @@ Usage: setup.sh [options]
                              require, verify-ca, verify-full.
                              Default: verify-full.
   --dns                      Also create the login of the DNS role.
+  --collector                Also create the login of the collector, which
+                             fetches from edges.
   --out DIRECTORY            Directory for the files with the connection URLs.
                              Must not exist. Default: ./nyktus-database
   --database NAME            Name of the database. Default: nyktus
@@ -46,6 +48,7 @@ fail() {
 client_host=
 sslmode=verify-full
 dns=no
+collector=no
 out=./nyktus-database
 database=nyktus
 
@@ -63,6 +66,10 @@ while [ $# -gt 0 ]; do
 		;;
 	--dns)
 		dns=yes
+		shift
+		;;
+	--collector)
+		collector=yes
 		shift
 		;;
 	--out)
@@ -136,6 +143,9 @@ password() {
 roles="console trigger worker"
 if [ "$dns" = yes ]; then
 	roles="$roles dns"
+fi
+if [ "$collector" = yes ]; then
+	roles="$roles collector"
 fi
 
 umask 077

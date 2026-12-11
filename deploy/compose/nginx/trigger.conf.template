@@ -22,6 +22,25 @@ default_type "";
 
 resolver 127.0.0.11 valid=10s ipv6=off;
 
+# One client address cannot keep the trigger busy, or fill the buffer of an
+# edge, by itself. A request beyond the limit never reaches the trigger and is
+# answered as the trigger would, so that nobody learns of the limit, like one
+# beyond the limit of events of a honeytoken. It is not recorded, so the
+# addresses of sensors and log shippers, which share the limit with everyone else
+# behind the same address, are listed in trigger-unlimited.conf.
+geo $nyktus_unlimited {
+    default 0;
+    include /etc/nginx/trigger-unlimited.conf;
+}
+
+map $nyktus_unlimited $nyktus_trigger_client {
+    1       "";
+    default $binary_remote_addr;
+}
+
+limit_req_zone $nyktus_trigger_client zone=nyktus_trigger:10m rate=30r/s;
+limit_req_status 429;
+
 # Port 80 answers the challenge of the ACME HTTP-01 method and sends every other
 # request to the same page as the trigger does. The honeytokens have https
 # addresses, so nothing is recorded here.
@@ -68,9 +87,10 @@ server {
     # What the proxy answers itself, as the trigger would answer. The status is
     # replaced, so that the body stays empty: "error_page 502 =302" sends the
     # body of the location with the status 302.
-    error_page 502 503 504 =302 /_redirect;
+    error_page 502 503 504 = @unreachable;
     error_page 413 =200 /_empty;
     error_page 414 =431 /_toolarge;
+    error_page 429 = @limited;
     error_page 400 = /_bad;
 
     location = /_redirect {
@@ -78,6 +98,51 @@ server {
         add_header Location "${NYKTUS_TRIGGER_DEFAULT_REDIRECT}" always;
         add_header Cache-Control no-store always;
         return 200 "";
+    }
+
+    # The trigger does not answer: any request but a POST is redirected, as
+    # always. A POST is not answered as a success, because its sender, a sensor
+    # or a log shipper, would take it for delivered and the session or event
+    # would be lost: it receives 502 without a body, which both repeat. A named
+    # location keeps the method.
+    location @unreachable {
+        recursive_error_pages on;
+        error_page 418 =302 /_redirect;
+        error_page 419 =502 /_empty;
+        if ($request_method = POST) {
+            return 419;
+        }
+        return 418;
+    }
+
+    # Beyond the limit, as the trigger answers: a POST with the empty answer of
+    # every POST, a path that ends with ".gif" with the image, any other request
+    # with the redirect. A named location keeps the method, which an internal
+    # redirect to a URI would turn into GET.
+    location @limited {
+        recursive_error_pages on;
+        error_page 418 =302 /_redirect;
+        error_page 419 =200 /_pixel;
+        add_header Cache-Control no-store always;
+        if ($request_method = POST) {
+            return 200 "";
+        }
+        if ($uri ~* "\.gif$") {
+            return 419;
+        }
+        return 418;
+    }
+
+    # The image of the trigger, byte for byte, with the headers of the trigger:
+    # the file would add the ones that say when it was changed.
+    location = /_pixel {
+        internal;
+        alias /etc/nginx/pixel.gif;
+        default_type image/gif;
+        etag off;
+        max_ranges 0;
+        add_header Last-Modified "" always;
+        add_header Cache-Control no-store always;
     }
 
     location = /_empty {
@@ -104,6 +169,9 @@ server {
     }
 
     location / {
+        limit_req zone=nyktus_trigger burst=60 nodelay;
+        # The error page of @limited leads to another one.
+        recursive_error_pages on;
         set $nyktus_trigger http://trigger:8081;
         proxy_pass $nyktus_trigger;
         proxy_http_version 1.1;
