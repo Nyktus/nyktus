@@ -2,6 +2,28 @@
 
 All notable changes to Nyktus are documented in this file. The server and the sensor have the same version; changes of the sensor carry the scope `sensor`. The changes of the sensor before it joined the version of the server are in [sensor/CHANGELOG.md](sensor/CHANGELOG.md).
 
+## [0.5.0](https://github.com/Nyktus/nyktus/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **collector:** fetch what an edge buffered and record it ([#189](https://github.com/Nyktus/nyktus/issues/189)) ([ccd2aa0](https://github.com/Nyktus/nyktus/commit/ccd2aa0e838929a104e48fc6fc8cc4830a6a7d9c))
+* **db:** prepare recording through the collector of an edge ([#186](https://github.com/Nyktus/nyktus/issues/186)) ([ed198b6](https://github.com/Nyktus/nyktus/commit/ed198b690e3a4cac3791c987320277e1157aae97))
+* **deploy:** add a reference installation for an edge and its collector ([#194](https://github.com/Nyktus/nyktus/issues/194)) ([15c11df](https://github.com/Nyktus/nyktus/commit/15c11df86edc2e5ad49020fed3ca533941886151))
+* **edge:** run the trigger and the DNS role without a database ([#188](https://github.com/Nyktus/nyktus/issues/188)) ([0728d34](https://github.com/Nyktus/nyktus/commit/0728d3450f3377071055febd8e45d583beb42c96))
+* **honeypot:** know SMTP as a service of a honeypot ([#175](https://github.com/Nyktus/nyktus/issues/175)) ([1773f20](https://github.com/Nyktus/nyktus/commit/1773f20c54b7dd9fd734ae5405a023ab0466fb25))
+* **honeypot:** show a complete configuration file for the sensor ([#179](https://github.com/Nyktus/nyktus/issues/179)) ([13c9f56](https://github.com/Nyktus/nyktus/commit/13c9f5640224be85a6f020cd192fe9c4702983ac))
+* **sensor:** add an SMTP honeypot ([#176](https://github.com/Nyktus/nyktus/issues/176)) ([da9a5ec](https://github.com/Nyktus/nyktus/commit/da9a5ec799fecb9779f7a0056868cd16041efcd6))
+* **sensor:** log the activity of each honeypot at info ([#178](https://github.com/Nyktus/nyktus/issues/178)) ([c857ead](https://github.com/Nyktus/nyktus/commit/c857ead7f3b0135e92e1e486790565607a5ea452))
+* **web:** link to the matching page of the documentation with a help sign ([#180](https://github.com/Nyktus/nyktus/issues/180)) ([aa80d0d](https://github.com/Nyktus/nyktus/commit/aa80d0dd68215eedd0c4ddad27a907c783c37767))
+
+
+### Bug Fixes
+
+* **deploy:** let the proxy of the trigger tell a sender that the trigger is down ([#195](https://github.com/Nyktus/nyktus/issues/195)) ([4b38882](https://github.com/Nyktus/nyktus/commit/4b388824962e3c5165d5fc53fe0b432bfc246a5d))
+* **deps:** raise the Go toolchain and golang.org/x/net to the releases that fix known vulnerabilities ([#196](https://github.com/Nyktus/nyktus/issues/196)) ([24baaea](https://github.com/Nyktus/nyktus/commit/24baaeaec6c60d6a2324ad2c9c558686f053c521))
+* **dev:** use a zone under nyktus.org for the DNS role ([#177](https://github.com/Nyktus/nyktus/issues/177)) ([867796d](https://github.com/Nyktus/nyktus/commit/867796dc5d9bf8f57c89e27f3c6c04dffa616d32))
+
 ## [0.4.0](https://github.com/Nyktus/nyktus/compare/v0.3.0...v0.4.0) (2026-11-18)
 
 
