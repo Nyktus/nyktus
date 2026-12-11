@@ -87,7 +87,7 @@ server {
     # What the proxy answers itself, as the trigger would answer. The status is
     # replaced, so that the body stays empty: "error_page 502 =302" sends the
     # body of the location with the status 302.
-    error_page 502 503 504 =302 /_redirect;
+    error_page 502 503 504 = @unreachable;
     error_page 413 =200 /_empty;
     error_page 414 =431 /_toolarge;
     error_page 429 = @limited;
@@ -98,6 +98,21 @@ server {
         add_header Location "${NYKTUS_TRIGGER_DEFAULT_REDIRECT}" always;
         add_header Cache-Control no-store always;
         return 200 "";
+    }
+
+    # The trigger does not answer: any request but a POST is redirected, as
+    # always. A POST is not answered as a success, because its sender, a sensor
+    # or a log shipper, would take it for delivered and the session or event
+    # would be lost: it receives 502 without a body, which both repeat. A named
+    # location keeps the method.
+    location @unreachable {
+        recursive_error_pages on;
+        error_page 418 =302 /_redirect;
+        error_page 419 =502 /_empty;
+        if ($request_method = POST) {
+            return 419;
+        }
+        return 418;
     }
 
     # Beyond the limit, as the trigger answers: a POST with the empty answer of
