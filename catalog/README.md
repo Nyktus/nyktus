@@ -9,9 +9,9 @@ This directory holds the catalog of Nyktus. It consists of **deceptions**, and a
 
 Nothing of a deception is rendered, generated or stored when it is applied. Its guide, slots and files are static text that the server reads from the catalog when it shows them, so a change of the catalog shows in every scenario that holds the deception. What applying a deception stores is the identifier, and, if the administrator asks for it, the honeytokens and honeypots of its slots, named after their labels.
 
-Nyktus embeds the directory when it is built and validates every deception when the server starts; a deception that does not validate keeps the server from starting. `go test ./internal/catalog/...` runs the same validation and compares the published catalog `docs/public/deception-catalog.json` with what the API returns. After a change, regenerate it with `go test ./internal/catalog/catalogapi -update` and review the diff.
+Nyktus embeds the directory when it is built and validates every deception when the server starts; a deception that does not validate keeps the server from starting. `go test ./internal/catalog/...` runs the same validation.
 
-The deceptions are licensed under CC BY-SA 4.0, with an additional permission for the example files that Nyktus serves for download; see [LICENSE](LICENSE). The permission does not cover the guides or other works made from the deceptions, such as the published catalog.
+The deceptions are licensed under CC BY-SA 4.0, with an additional permission for the example files that Nyktus serves for download; see [LICENSE](LICENSE). The permission does not cover the guides or other works made from the deceptions.
 
 ## Layout
 
@@ -118,20 +118,20 @@ Every guide has the same sections at level 2, in this order, and no heading of l
 | `## Story` | `## Geschichte` | The result first: what the deception detects and what it relies on, in a few sentences. |
 | `## Setup` | `## Umsetzung` | Numbered steps: create the honeytokens, adapt the files, place them, record where in the notes of the scenario. |
 | `## Testing` | `## Testen` | One block for the deception, not one for each file, with the command for each kind of honeytoken, the expected result and what to do if nothing appears. |
-| `## Removing` | `## Entfernen` | Optional. Only where the deception leaves traces in a system, such as accounts and computer objects of the directory and resources of a cloud. |
+| `## Removing` | `## Entfernen` | Optional. Only where the deception leaves traces in a system, such as accounts of the directory. |
 | `## Limits` | `## Grenzen` | What the deception does not detect, what an intruder can see, side effects. |
 
-A step is a heading of level 3 under Setup only in a recipe with many commands, that is, in the cloud deceptions and in the accounts of the directory. Elsewhere a guide has no level 3. A heading stands once in a guide.
+A step is a heading of level 3 under Setup only in a recipe with many commands, that is, in the accounts of the directory. Elsewhere a guide has no level 3. A heading stands once in a guide.
 
 The console renders headings, paragraphs, lists, code blocks, quotations, code, emphasis and links to `http` and `https`. It has no tables and no list inside an item, which it runs into the text of the item, so a guide uses a list where it would use a table and a numbered step for each part of a step. A test rejects both.
 
-A test limits the length of a guide in lines, by group: cloud, directory and the rest. A limit stands just above the longest guide of its group, so that a guide that grows has to say why.
+A test limits the length of a guide in lines, by group: the directory and the rest. A limit stands just above the longest guide of its group, so that a guide that grows has to say why.
 
 ### Placeholders in guides
 
 A placeholder stands in code. Where a deception has several honeytokens of a kind, the guide lists which placeholder belongs to which honeytoken, by the label of the honeytoken in quotation marks of the language, and the file that holds it. A test checks that every placeholder that names a slot in a file stands in the guide, that a guide holds no other placeholder than the ones of the catalog, and that each label of such a deception stands in quotation marks.
 
-The test in a guide names a command for each kind of honeytoken: `nslookup` with the placeholder of a `dns` honeytoken and `curl` with the placeholder of a `web_url` or `web_image` honeytoken. The cloud deceptions and the accounts of the directory test with a real call instead. The administrator replaces the placeholder with the value of the honeytoken, which the console shows in the table of the scenario.
+The test in a guide names a command for each kind of honeytoken: `nslookup` with the placeholder of a `dns` honeytoken and `curl` with the placeholder of a `web_url` or `web_image` honeytoken. The accounts of the directory test with a real call instead. The administrator replaces the placeholder with the value of the honeytoken, which the console shows in the table of the scenario.
 
 ### Style of the English text
 
@@ -140,7 +140,7 @@ English is the source text; the German text is an edit of the finished English o
 - Lead with the result. Active voice, imperative for steps, short sentences, the condition before the action. One term for each concept, explained on first use. No idioms and no humor, which a translation does not keep.
 - No "simply", "just", "easy" or "obviously". No promise of effect or invisibility, and no number about effect.
 - Examples use reserved names (`example.com`, `203.0.113.0/24`) and nothing that looks like a secret.
-- Say what a command prints and what to do when it fails. Write nothing that cannot be verified; the commands of the cloud deceptions were checked against documentation only, and the guides say so.
+- Say what a command prints and what to do when it fails. Write nothing that cannot be verified.
 - Commands, error messages and labels of other products are not reworded. Where the German label of a product is not documented, the German text names the English label in code and says so.
 
 ### Style of the German text

@@ -25,21 +25,17 @@ var (
 )
 
 // maxGuideLines is the length of a guide in lines, by group. The groups are
-// recipes with many commands (the cloud and the directory) and everything else.
+// recipes with many commands (the directory) and everything else.
 // A limit stands just above the longest guide of its group, so that a guide
 // that grows has to say why.
-var maxGuideLines = map[string]int{"other": 55, "directory": 125, "cloud": 155}
+var maxGuideLines = map[string]int{"other": 55, "directory": 125}
 
 // guideGroup tells which limit holds for a deception.
 func guideGroup(d catalog.Deception) string {
-	switch {
-	case d.Category == "cloud":
-		return "cloud"
-	case strings.HasPrefix(d.ID, "ad-"):
+	if strings.HasPrefix(d.ID, "ad-") {
 		return "directory"
-	default:
-		return "other"
 	}
+	return "other"
 }
 
 type heading struct {
@@ -443,8 +439,8 @@ var (
 
 // testCommandProblem returns what is missing in the test of a guide, or "": a
 // command for each kind of honeytoken, which the administrator runs with the
-// placeholder replaced by the value of the honeytoken. The recipes of the cloud
-// and of the directory test with a real call instead.
+// placeholder replaced by the value of the honeytoken. The recipes of the
+// directory test with a real call instead.
 func testCommandProblem(text string, d catalog.Deception) string {
 	for _, h := range d.Honeytokens {
 		command, name := requestCommand, "curl"
