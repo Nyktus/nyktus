@@ -5,20 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from '../components/HelpLink.vue';
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { CatalogDeceptionSummary } from '../api/generated';
 import { errorText } from '../api/messages';
 import { t } from '../i18n';
 
-type Category = CatalogDeceptionSummary['category'];
-
 const deceptions = ref<CatalogDeceptionSummary[] | undefined>();
 const error = ref<string | undefined>();
-const category = ref<'' | Category>('');
-
-const shown = computed(() => (deceptions.value ?? []).filter((entry) => category.value === '' || entry.category === category.value));
 
 // The catalog is the same in every installation and is not paged.
 async function load(): Promise<void> {
@@ -45,27 +40,10 @@ onMounted(load);
 
     <p class="hint">{{ t('catalog.hint') }}</p>
 
-    <div class="toolbar">
-      <div class="field">
-        <label for="filter-category">{{ t('catalog.filter.category') }}</label>
-        <select id="filter-category" v-model="category">
-          <option value="">{{ t('common.all') }}</option>
-          <option value="identity">{{ t('category.identity') }}</option>
-          <option value="network">{{ t('category.network') }}</option>
-          <option value="data">{{ t('category.data') }}</option>
-          <option value="endpoint">{{ t('category.endpoint') }}</option>
-          <option value="application">{{ t('category.application') }}</option>
-          <option value="cloud">{{ t('category.cloud') }}</option>
-        </select>
-      </div>
-    </div>
-
     <p v-if="error" class="notice notice-error" role="alert">{{ t('catalog.loadFailed') }} {{ error }}</p>
     <p v-else-if="deceptions === undefined" role="status">{{ t('app.loading') }}</p>
-    <p v-else-if="shown.length === 0" class="notice" role="status">{{ t('catalog.empty') }}</p>
     <ul v-else class="cards">
-      <li v-for="entry in shown" :key="entry.id" class="card panel">
-        <p><span class="badge">{{ t(`category.${entry.category}`) }}</span></p>
+      <li v-for="entry in deceptions" :key="entry.id" class="card panel">
         <h2>
           <RouterLink :to="{ name: 'catalog-deception', params: { id: entry.id } }">{{ entry.title }}</RouterLink>
         </h2>

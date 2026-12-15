@@ -41,9 +41,7 @@ Each of these properties needs its own test, named after the property:
 - Health checks never record an event, open an incident or raise an alert.
 - The setup endpoint accepts only the current setup token and returns `404` once an administrator exists, including after a restart.
 - The files of the catalog contain no product name, attribution, identifier of their deception or other marker, for every deception, and a name or a text that breaks the rule keeps the catalog from loading. The placeholders are the one exception.
-- Applying a deception creates its scenario and, if asked for, its honeytokens, honeypots and audit entries together or not at all: a failure while storing a resource or writing an audit entry leaves nothing behind. The same holds for adding a deception to a scenario, which leaves the scenario as it was. The scenario stores nothing of the deception but its identifier.
-- Creating the resources of a deception needs the permissions of honeytokens and honeypots besides the one of the scenario, whatever the deception asks for, and is refused before the scenario or the deception is looked up. Removing a deception ends the assignment only.
-- A deception joins a scenario once, also when several requests add it at once, and only the winner creates resources.
+- Deleting a scenario with its honeytokens or its honeypots needs the permission of that kind of resource besides the one of the scenario, and is refused before the scenario is looked up.
 - Every registered route declares its authentication and permission. The test enumerates the router, so a new route without a declaration fails the build.
 - Denied requests are rejected before the resource is loaded.
 - The console can add and read audit entries but never change or delete them.

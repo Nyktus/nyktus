@@ -41,7 +41,7 @@ describe('classify', () => {
     [409, 'alert_channel_enabled', 'alert_channel_enabled'],
     [409, 'test_pending', 'test_pending'],
     [409, 'delivery_not_dead', 'delivery_not_dead'],
-    [409, 'deception_already_added', 'deception_already_added'],
+    [409, 'deception_already_added', 'conflict'],
     [422, 'target_not_allowed', 'target_not_allowed'],
     [422, 'header_not_allowed', 'header_not_allowed'],
     [422, 'url_not_allowed', 'url_not_allowed'],

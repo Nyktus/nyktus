@@ -4,7 +4,7 @@
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { arrive, boot, submit, type } from './testing/boot';
-import { failure, fakeServer, honeypot, honeypotId, honeytoken, joined, json, noContent, scenario, scenarioId, sessionBody } from './testing/fakeServer';
+import { failure, fakeServer, honeypot, honeypotId, honeytoken, json, noContent, scenario, scenarioId, sessionBody } from './testing/fakeServer';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -29,12 +29,12 @@ function server(role: Role = 'admin', extra: Record<string, () => Response> = {}
 }
 
 describe('the list of scenarios', () => {
-  test('shows where each came from', async () => {
-    const fromCatalog = scenario({ id: 'dec0de00-2222-4222-8333-944444444444', name: 'SSH jump host', deceptions: [joined('ssh-jump-host')] });
-    const { wrapper } = await boot(server('admin', { 'GET /api/v1/scenarios': () => json(200, { scenarios: [scenario(), fromCatalog] }) }), '/scenarios');
+  test('shows the name and the time of creation of each', async () => {
+    const other = scenario({ id: 'dec0de00-2222-4222-8333-944444444444', name: 'SSH jump host' });
+    const { wrapper } = await boot(server('admin', { 'GET /api/v1/scenarios': () => json(200, { scenarios: [scenario(), other] }) }), '/scenarios');
     const rows = wrapper.findAll('tbody tr');
-    expect(rows[0]?.text()).toContain('Custom scenario');
-    expect(rows[1]?.text()).toContain('From the deception ssh-jump-host');
+    expect(wrapper.findAll('thead th').map((h) => h.text())).toEqual(['Name', 'Created']);
+    expect(rows[1]?.text()).toContain('SSH jump host');
     expect(rows[0]?.get('a').attributes('href')).toBe(`/scenarios/${scenarioId}`);
   });
 

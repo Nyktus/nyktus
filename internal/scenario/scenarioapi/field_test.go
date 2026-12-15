@@ -25,11 +25,7 @@ func TestRejection_NamesTheField(t *testing.T) {
 	}
 
 	sc := f.create(t, `{"name": "s"}`)
-	rec := f.serve(t, f.h.AddDeception, http.MethodPost, "/", sc.ID, `{"deception_id": "no-such-deception"}`)
-	if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Field != "deception_id" {
-		t.Errorf("add an unknown deception: %d %s, want 400 with the field deception_id", rec.Code, rec.Body)
-	}
-	rec = f.serve(t, f.h.Update, http.MethodPatch, "/", sc.ID, `{}`)
+	rec := f.serve(t, f.h.Update, http.MethodPatch, "/", sc.ID, `{}`)
 	if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Field != "" {
 		t.Errorf("PATCH {}: %d %s, want 400 without a field", rec.Code, rec.Body)
 	}

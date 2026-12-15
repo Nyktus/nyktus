@@ -1,19 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "adcs-template-catalog",
-  "category": "identity",
   "title": "Catalog of certificate templates",
   "summary": "An internal page that lists the certificate templates of a certification authority and links to the enrollment, plus the same link as a bookmark. Following it raises an event.",
   "techniques": ["T1649"],
-  "honeytokens": [
-    {
-      "label": "Enrollment page",
-      "type": "web_url",
-      "techniques": ["T1649"],
-      "severity": "high"
-    }
-  ],
-  "honeypots": [],
   "files": [
     {"name": "Certificate-templates.html", "format": "html", "file": "Certificate-templates.html"},
     {"name": "Certificate-enrollment.html", "format": "html", "file": "Certificate-enrollment.html"}

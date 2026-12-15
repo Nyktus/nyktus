@@ -1,25 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "shell-history",
-  "category": "endpoint",
   "title": "Shell history with commands for servers",
   "summary": "The history files of a Linux shell and of PowerShell, with a command that logs in to a database and commands that open a remote session. Running them resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.003", "T1078", "T1021.006"],
-  "honeytokens": [
-    {
-      "label": "Database host",
-      "type": "dns",
-      "techniques": ["T1552.003", "T1078"],
-      "severity": "high"
-    },
-    {
-      "label": "Server",
-      "type": "dns",
-      "techniques": ["T1552.003", "T1021.006"],
-      "severity": "high"
-    }
-  ],
-  "honeypots": [],
   "files": [
     {"name": "bash_history", "format": "config", "file": "bash_history"},
     {"name": "ConsoleHost_history.txt", "format": "config", "file": "ConsoleHost_history.txt"}

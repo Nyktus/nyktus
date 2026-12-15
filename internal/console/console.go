@@ -133,16 +133,10 @@ func (h Honeypots) complete() bool {
 // Scenarios are the handlers of the management of the scenarios.
 type Scenarios struct {
 	List, Get, Create, Update, Delete http.Handler
-	// Apply creates a scenario from a deception of the catalog.
-	Apply http.Handler
-	// AddDeception extends a scenario with a deception of the catalog, and
-	// RemoveDeception ends the assignment of one.
-	AddDeception, RemoveDeception http.Handler
 }
 
 func (h Scenarios) complete() bool {
-	return h.List != nil && h.Get != nil && h.Create != nil && h.Update != nil && h.Delete != nil &&
-		h.Apply != nil && h.AddDeception != nil && h.RemoveDeception != nil
+	return h.List != nil && h.Get != nil && h.Create != nil && h.Update != nil && h.Delete != nil
 }
 
 // Incidents are the handlers of the incidents and their triage.
@@ -250,10 +244,6 @@ func NewRouter(d Deps) *httpx.Router {
 	rt.Handle(http.MethodGet, "/api/v1/catalog/deceptions", httpx.Require("catalog:read"), d.Catalog.List)
 	rt.Handle(http.MethodGet, "/api/v1/catalog/deceptions/{id}", httpx.Require("catalog:read"), d.Catalog.Get)
 	rt.Handle(http.MethodGet, "/api/v1/catalog/deceptions/{id}/files/{name}", httpx.Require("catalog:read"), d.Catalog.File)
-	// Applying a deception creates a scenario with it, and on request its
-	// honeytokens and honeypots, which also needs the permissions to write
-	// those; the catalog stays as it is.
-	rt.Handle(http.MethodPost, "/api/v1/catalog/deceptions/{id}/apply", httpx.Require("scenarios:write"), d.Scenarios.Apply)
 	rt.Handle(http.MethodGet, "/api/v1/honeytokens", httpx.Require("honeytokens:read"), d.Honeytokens.List)
 	rt.Handle(http.MethodPost, "/api/v1/honeytokens", httpx.Require("honeytokens:write"), d.Honeytokens.Create)
 	rt.Handle(http.MethodGet, "/api/v1/honeytokens/{id}", httpx.Require("honeytokens:read"), d.Honeytokens.Get)
@@ -284,12 +274,6 @@ func NewRouter(d Deps) *httpx.Router {
 	rt.Handle(http.MethodPost, "/api/v1/scenarios", httpx.Require("scenarios:write"), d.Scenarios.Create)
 	rt.Handle(http.MethodGet, "/api/v1/scenarios/{id}", httpx.Require("scenarios:read"), d.Scenarios.Get)
 	rt.Handle(http.MethodPatch, "/api/v1/scenarios/{id}", httpx.Require("scenarios:write"), d.Scenarios.Update)
-	// A deception of the catalog joins a scenario, and on request creates its
-	// honeytokens and honeypots, as applying a deception does. It leaves the
-	// scenario by ending the assignment only; the resources stay.
-	rt.Handle(http.MethodPost, "/api/v1/scenarios/{id}/deceptions", httpx.Require("scenarios:write"), d.Scenarios.AddDeception)
-	rt.Handle(http.MethodDelete, "/api/v1/scenarios/{id}/deceptions/{deception_id}", httpx.Require("scenarios:write"),
-		d.Scenarios.RemoveDeception)
 	rt.Handle(http.MethodDelete, "/api/v1/scenarios/{id}", httpx.Require("scenarios:write"), d.Scenarios.Delete)
 	rt.Handle(http.MethodGet, "/api/v1/incidents", httpx.Require("incidents:read"), d.Incidents.List)
 	rt.Handle(http.MethodGet, "/api/v1/incidents/{id}", httpx.Require("incidents:read"), d.Incidents.Get)

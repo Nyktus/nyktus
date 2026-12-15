@@ -13,23 +13,14 @@ import (
 	"testing/fstest"
 
 	"nyktus.org/nyktus/internal/catalog"
-	"nyktus.org/nyktus/internal/honeypot"
 )
 
 const definition = `{
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "%ID%",
-  "category": "network",
   "title": "Title %ID%",
   "summary": "Summary.",
   "techniques": ["T1021.004"],
-  "honeytokens": [
-    {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
-    {"label": "Image", "type": "web_image", "techniques": []}
-  ],
-  "honeypots": [
-    {"label": "Database", "service": "postgres"}
-  ],
   "files": [
     {"name": "app.conf", "format": "config", "file": "app.conf"},
     {"name": "Read me.txt", "format": "text", "file": "Read me.txt"}
@@ -37,18 +28,13 @@ const definition = `{
   "guide": "guide.md"
 }`
 
-// notes has no honeypot and no file, and its honeytoken no techniques.
+// notes has no file.
 const notes = `{
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "notes",
-  "category": "data",
   "title": "Notes",
   "summary": "Summary.",
   "techniques": ["T1005"],
-  "honeytokens": [
-    {"label": "Image", "type": "web_image"}
-  ],
-  "honeypots": [],
   "files": [],
   "guide": "guide.md"
 }`
@@ -116,8 +102,7 @@ func TestList_ReturnsEveryDeceptionInEnglish(t *testing.T) {
 	if got.Deceptions[0].ID != "notes" || got.Deceptions[1].ID != "rdp" || got.Deceptions[2].ID != "ssh" {
 		t.Errorf("order = %s, %s, %s; want by identifier", got.Deceptions[0].ID, got.Deceptions[1].ID, got.Deceptions[2].ID)
 	}
-	if ssh := got.Deceptions[2]; ssh.Title != "Title ssh" || ssh.Summary != "Summary." || ssh.Category != catalog.CategoryNetwork ||
-		len(ssh.Techniques) != 1 {
+	if ssh := got.Deceptions[2]; ssh.Title != "Title ssh" || ssh.Summary != "Summary." || len(ssh.Techniques) != 1 {
 		t.Errorf("ssh = %+v", ssh)
 	}
 }
@@ -152,17 +137,13 @@ func TestRoutes_RejectInvalidQueries(t *testing.T) {
 	}
 }
 
-func TestGet_ReturnsTheGuideTheSlotsAndTheFiles(t *testing.T) {
+func TestGet_ReturnsTheGuideAndTheFiles(t *testing.T) {
 	t.Parallel()
 	h := NewHandler(testCatalog(t))
 
 	d := decode[detail](t, serve(t, h.Get, "/api/v1/catalog/deceptions/ssh", "id", "ssh"))
-	if d.ID != "ssh" || d.Title != "Title ssh" || len(d.Honeytokens) != 2 || d.Honeytokens[0].Type != "dns" ||
-		d.Honeytokens[0].Label != "Gateway" || len(d.Honeytokens[0].Techniques) != 1 {
+	if d.ID != "ssh" || d.Title != "Title ssh" || len(d.Techniques) != 1 || d.Techniques[0] != "T1021.004" {
 		t.Errorf("detail = %+v", d)
-	}
-	if len(d.Honeypots) != 1 || d.Honeypots[0] != (honeypotResponse{Label: "Database", Service: honeypot.ServicePostgres}) {
-		t.Errorf("honeypots = %+v", d.Honeypots)
 	}
 	if want := "Place the file with Honeytoken-Domain & Honeytoken-URL.\n"; d.Guide != want {
 		t.Errorf("guide = %q, want %q", d.Guide, want)
@@ -182,7 +163,7 @@ func TestGet_ReturnsEmptyListsAsArrays(t *testing.T) {
 	h := NewHandler(testCatalog(t))
 
 	body := serve(t, h.Get, "/api/v1/catalog/deceptions/notes", "id", "notes").Body.String()
-	for _, want := range []string{`"honeypots":[]`, `"files":[]`, `"techniques":[]`} {
+	for _, want := range []string{`"files":[]`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("response %s does not contain %s", body, want)
 		}

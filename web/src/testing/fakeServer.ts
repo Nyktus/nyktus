@@ -135,17 +135,11 @@ export function withSecret(h: Honeypot) {
 
 export const scenarioId = 'dec0de00-1111-4222-8333-944444444444';
 
-/** A deception that joined a scenario. */
-export function joined(deceptionId: string) {
-  return { deception_id: deceptionId, created_at: '2026-10-20T08:30:00Z' };
-}
-
 export function scenario(overrides: Partial<Scenario> = {}): Scenario {
   return {
     id: scenarioId,
     name: 'Stolen backup',
     notes: 'A backup that someone left on a share.',
-    deceptions: [],
     created_at: '2026-10-20T08:30:00Z',
     updated_at: '2026-10-21T09:00:00Z',
     ...overrides,
@@ -155,7 +149,6 @@ export function scenario(overrides: Partial<Scenario> = {}): Scenario {
 export function catalogSummary(overrides: Partial<CatalogDeceptionSummary> = {}): CatalogDeceptionSummary {
   return {
     id: 'browser-bookmarks',
-    category: 'data',
     title: 'Browser bookmarks',
     summary: 'An export of bookmarks with a link that leads to a honeytoken.',
     techniques: ['T1217'],
@@ -167,8 +160,6 @@ export function catalogDeception(overrides: Partial<CatalogDeception> = {}): Cat
   return {
     ...catalogSummary(),
     guide: '## Story\n\nPlace the file where an intruder looks for links, with Honeytoken-URL as the link.\n',
-    honeytokens: [{ type: 'web_url', label: 'Portal link', techniques: ['T1217'], severity: 'high' }],
-    honeypots: [],
     files: [{ name: 'bookmarks.html', format: 'html', size: 2048 }],
     ...overrides,
   };

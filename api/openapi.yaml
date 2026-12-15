@@ -63,7 +63,7 @@ tags:
   - name: users
     description: Management of accounts by administrators, and their activation.
   - name: catalog
-    description: The deceptions of the catalog, blueprints of scenarios that ship with Nyktus.
+    description: The deceptions of the catalog, example stories with guides and files that ship with Nyktus.
   - name: honeytokens
     description: Honeytokens of the team, which raise an event when their URL is requested.
   - name: honeypots
@@ -1488,11 +1488,11 @@ paths:
       operationId: getCatalogDeception
       summary: Get a deception of the catalog
       description: |
-        Returns a deception: its guide in Markdown, the honeytokens and
-        honeypots that the guide asks for (the slots) and the example files that
-        it offers. Nothing of it is rendered: the guide and the files are static
-        text of the catalog, and the slots only name what applying the deception
-        can create.
+        Returns a deception: its guide in Markdown, the ATT&CK techniques that
+        a trigger suggests and the example files that it offers. Nothing of it
+        is rendered: the guide and the files are static text of the catalog. A
+        deception is reading matter; the honeytokens and honeypots that its
+        guide names are created through their own operations.
       tags: [catalog]
       x-access: catalog:read
       security:
@@ -1586,84 +1586,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
-
-  /api/v1/catalog/deceptions/{id}/apply:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
-    post:
-      operationId: applyCatalogDeception
-      summary: Apply a deception of the catalog
-      description: |
-        Creates a scenario from a deception. Only the identifier of the
-        deception is stored with the scenario; its guide, files and slots are
-        read from the catalog when they are shown, so a later change of the
-        catalog shows in every scenario that holds the deception.
-
-        With `create_resources`, the honeytokens and honeypots that the
-        deception asks for are created as well, named after the labels of the
-        slots, and join the scenario. A honeypot comes
-        without its secret, which `getHoneypotSecret` returns. Everything is
-        created in one transaction: an error leaves nothing behind. A DNS
-        honeytoken is named under the first zone of the DNS role; without
-        zones, a deception with a DNS honeytoken receives `422` with the code
-        `dns_not_configured` when its resources are to be created.
-
-        Creating the resources needs the permissions `honeytokens:write` and
-        `honeypots:write` besides `scenarios:write`, whatever the deception
-        asks for; without them, the request receives `403` before anything is
-        loaded. Further deceptions join the scenario later, see
-        `addScenarioDeception`.
-
-        The audit log records the scenario as `scenario.create` and each
-        resource as `honeytoken.create` or `honeypot.create` with the field
-        `scenario_id`.
-      tags: [catalog, scenarios]
-      x-access: scenarios:write
-      security:
-        - sessionCookie: []
-        - bearerKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ApplyDeceptionRequest"
-      responses:
-        "201":
-          description: The scenario, with the honeytokens and honeypots that were created.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppliedDeception"
-        "400":
-          $ref: "#/components/responses/InvalidRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/ForbiddenWrite"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "413":
-          $ref: "#/components/responses/BodyTooLarge"
-        "415":
-          $ref: "#/components/responses/UnsupportedMediaType"
-        "422":
-          description: |
-            The resources are to be created, the deception has a `dns` honeytoken, and the console
-            knows no zone of the DNS role (`dns_not_configured`).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          $ref: "#/components/responses/InternalError"
-        "503":
-          $ref: "#/components/responses/Unavailable"
 
   /api/v1/honeytokens:
     get:
@@ -2551,9 +2473,8 @@ paths:
       summary: Change a scenario
       description: |
         Changes the name or the notes of a scenario. Members that are left out
-        stay unchanged. The deception that a scenario was created from
-        cannot be changed, and resources join and leave a scenario through
-        operations of their own.
+        stay unchanged. Resources join and leave a scenario through operations
+        of their own.
 
         The audit log records the names of the changed fields as
         `scenario.update`, not their values. A request that changes no value
@@ -2599,9 +2520,11 @@ paths:
         Deletes a scenario. The parameters `honeytokens` and `honeypots` choose
         what happens to its honeytokens and honeypots: `keep` removes them from
         the scenario, and they stand alone; `delete` deletes them with it.
-        Events and incidents remain either way. `honeypots=delete` also requires
-        the permission `honeypots:write`, because only that permission puts a
-        honeypot into a scenario; without it, the request receives `403`.
+        Events and incidents remain either way. `honeytokens=delete` also
+        requires the permission `honeytokens:write`, and `honeypots=delete` the
+        permission `honeypots:write`, because only these permissions put a
+        honeytoken or a honeypot into a scenario; without it, the request
+        receives `403` before the scenario is looked up.
 
         The audit log records the deletion as `scenario.delete`, and each
         honeytoken and honeypot as `honeytoken.update` or `honeypot.update` with
@@ -2640,134 +2563,6 @@ paths:
           $ref: "#/components/responses/ForbiddenWrite"
         "404":
           $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
-        "503":
-          $ref: "#/components/responses/Unavailable"
-
-  /api/v1/scenarios/{id}/deceptions:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      operationId: addScenarioDeception
-      summary: Add a deception to a scenario
-      description: |
-        Adds a deception of the catalog to a scenario that exists, as
-        `applyCatalogDeception` does for a scenario of its own: the deception
-        joins, and with `create_resources` its honeytokens and honeypots are
-        created in the scenario. Everything happens in one transaction: an
-        error leaves nothing behind.
-
-        A deception joins a scenario at most once (`409`,
-        `deception_already_added`). Creating the resources needs the
-        permissions `honeytokens:write` and `honeypots:write` besides
-        `scenarios:write`; without them, the request receives `403` before
-        anything is loaded.
-
-        The audit log records each resource as `honeytoken.create` or
-        `honeypot.create` with the field `scenario_id`, and the scenario as
-        `scenario.update` with the changed field `deceptions`.
-      tags: [scenarios]
-      x-access: scenarios:write
-      security:
-        - sessionCookie: []
-        - bearerKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddDeceptionRequest"
-      responses:
-        "201":
-          description: The scenario after the change, with the honeytokens and honeypots that were created.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AppliedDeception"
-        "400":
-          $ref: "#/components/responses/InvalidRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/ForbiddenWrite"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          description: The deception is part of the scenario already (`deception_already_added`).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "413":
-          $ref: "#/components/responses/BodyTooLarge"
-        "415":
-          $ref: "#/components/responses/UnsupportedMediaType"
-        "422":
-          description: |
-            The resources are to be created, the deception has a `dns` honeytoken, and the console
-            knows no zone of the DNS role (`dns_not_configured`).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          $ref: "#/components/responses/InternalError"
-        "503":
-          $ref: "#/components/responses/Unavailable"
-
-  /api/v1/scenarios/{id}/deceptions/{deception_id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: deception_id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
-    delete:
-      operationId: removeScenarioDeception
-      summary: Remove a deception from a scenario
-      description: |
-        Ends the assignment of a deception to a scenario and nothing else. The
-        honeytokens and honeypots that were created for it stay in the scenario,
-        so that a slip costs neither the resources nor the scenario. A deception that the catalog does not know
-        any more can be removed as well.
-
-        The audit log records the change as `scenario.update` with the changed
-        field `deceptions`.
-      tags: [scenarios]
-      x-access: scenarios:write
-      security:
-        - sessionCookie: []
-        - bearerKey: []
-      responses:
-        "200":
-          description: The scenario after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Scenario"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/ForbiddenWrite"
-        "404":
-          description: There is no such scenario, or the deception is not part of it.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalError"
         "503":
@@ -4244,14 +4039,11 @@ components:
     CatalogDeceptionSummary:
       type: object
       additionalProperties: false
-      required: [id, category, title, summary, techniques]
+      required: [id, title, summary, techniques]
       properties:
         id:
           type: string
           pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
-        category:
-          type: string
-          enum: [identity, network, data, endpoint, application, cloud]
         title:
           type: string
         summary:
@@ -4265,14 +4057,11 @@ components:
     CatalogDeception:
       type: object
       additionalProperties: false
-      required: [id, category, title, summary, techniques, guide, honeytokens, honeypots, files]
+      required: [id, title, summary, techniques, guide, files]
       properties:
         id:
           type: string
           pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
-        category:
-          type: string
-          enum: [identity, network, data, endpoint, application, cloud]
         title:
           type: string
         summary:
@@ -4290,44 +4079,6 @@ components:
             place it. Static text of the catalog. Where it shows a file or a
             command, the host name or URL of a honeytoken stands as a placeholder such as
             `Honeytoken-Domain`.
-        honeytokens:
-          type: array
-          description: |
-            The honeytokens that the guide asks for. `label` names a honeytoken when applying the deception
-            creates it; the other members are what it receives.
-          items:
-            type: object
-            additionalProperties: false
-            required: [label, type, techniques, severity]
-            properties:
-              label:
-                type: string
-              type:
-                type: string
-                enum: [web_url, web_image, dns]
-              techniques:
-                type: array
-                description: Identifiers of the MITRE ATT&CK techniques that the honeytoken receives.
-                items:
-                  type: string
-                  pattern: "^T[0-9]{4}(\\.[0-9]{3})?$"
-              severity:
-                type: string
-                enum: [low, medium, high, critical]
-                description: The severity that the honeytoken receives.
-        honeypots:
-          type: array
-          description: The honeypots that the guide asks for. `label` names a honeypot when it is created.
-          items:
-            type: object
-            additionalProperties: false
-            required: [label, service]
-            properties:
-              label:
-                type: string
-              service:
-                type: string
-                enum: [ssh, telnet, postgres, ldap, mcp, smtp, tcp]
         files:
           type: array
           description: |
@@ -4726,7 +4477,7 @@ components:
     Scenario:
       type: object
       additionalProperties: false
-      required: [id, name, notes, deceptions, created_at, updated_at]
+      required: [id, name, notes, created_at, updated_at]
       properties:
         id:
           type: string
@@ -4736,82 +4487,12 @@ components:
         notes:
           type: string
           description: The story of the scenario and where its decoys are placed. Empty if there are none.
-        deceptions:
-          type: array
-          description: |
-            The deceptions of the catalog that joined the scenario, in the order they joined. Empty for a
-            scenario put together by hand. Only the identifier is kept: the guide, files and slots are read
-            from the catalog (`getCatalogDeception`), which may not know a deception any more.
-          items:
-            type: object
-            additionalProperties: false
-            required: [deception_id, created_at]
-            properties:
-              deception_id:
-                type: string
-                pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
-              created_at:
-                type: string
-                format: date-time
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
-    ApplyDeceptionRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: The name of the scenario. Printable characters without leading or trailing spaces.
-        notes:
-          type: string
-          maxLength: 2000
-          default: ""
-          description: The notes of the scenario. Line breaks and tabs are allowed.
-        create_resources:
-          type: boolean
-          default: false
-          description: |
-            Creates the honeytokens and honeypots that the deception asks for, in the scenario. Needs the
-            permissions `honeytokens:write` and `honeypots:write` besides `scenarios:write`.
-    AddDeceptionRequest:
-      type: object
-      additionalProperties: false
-      required: [deception_id]
-      properties:
-        deception_id:
-          type: string
-          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
-          description: The deception of the catalog to add.
-        create_resources:
-          type: boolean
-          default: false
-          description: As for `ApplyDeceptionRequest`.
-    AppliedDeception:
-      type: object
-      additionalProperties: false
-      required: [scenario, honeytokens, honeypots]
-      properties:
-        scenario:
-          $ref: "#/components/schemas/Scenario"
-        honeytokens:
-          type: array
-          description: The honeytokens that were created; none unless `create_resources` was set.
-          items:
-            $ref: "#/components/schemas/Honeytoken"
-        honeypots:
-          type: array
-          description: |
-            The honeypots that were created; none unless `create_resources` was set. A honeypot comes
-            without its secret, which `getHoneypotSecret` returns.
-          items:
-            $ref: "#/components/schemas/Honeypot"
     ScenarioPage:
       type: object
       additionalProperties: false

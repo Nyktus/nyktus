@@ -1,35 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "remote-access",
-  "category": "network",
   "title": "Remote access of administrators",
   "summary": "Connections of administrators to servers: Remote Desktop, SSH, an Ansible inventory and a WireGuard tunnel. Connecting resolves the name of a DNS honeytoken.",
-  "techniques": ["T1021.001", "T1021.004", "T1018", "T1133"],
-  "honeytokens": [
-    {
-      "label": "Server",
-      "type": "dns",
-      "techniques": ["T1021.001"]
-    },
-    {
-      "label": "Jump host",
-      "type": "dns",
-      "techniques": ["T1021.004"]
-    },
-    {
-      "label": "Application server",
-      "type": "dns",
-      "techniques": ["T1021.004", "T1018"],
-      "severity": "high"
-    },
-    {
-      "label": "VPN gateway",
-      "type": "dns",
-      "techniques": ["T1133", "T1078"],
-      "severity": "high"
-    }
-  ],
-  "honeypots": [],
+  "techniques": ["T1021.001", "T1021.004", "T1018", "T1133", "T1078"],
   "files": [
     {"name": "Server.rdp", "format": "config", "file": "Server.rdp"},
     {"name": "config", "format": "config", "file": "config"},

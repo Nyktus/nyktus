@@ -938,7 +938,6 @@ CREATE TABLE public.scenarios (
 	-- The story of the scenario and where its decoys were placed, for the team
 	-- that cleans up or triages an incident.
 	notes      text NOT NULL DEFAULT '',
-	-- The deceptions that joined the scenario are in scenario_deceptions.
 	created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
 	-- Set by the trigger below on insert, as for accounts.
 	updated_at timestamptz NOT NULL,
@@ -967,9 +966,8 @@ CREATE TRIGGER scenarios_set_updated_at
 -- intends, so everything is revoked before the grants.
 REVOKE ALL ON public.scenarios FROM PUBLIC, nyktus_console;
 
--- The console creates, lists, changes and deletes scenarios, and moves the time
--- of the change when a deception joins; identifiers and creation times come
--- from the database.
+-- The console creates, lists, changes and deletes scenarios; identifiers and
+-- creation times come from the database.
 GRANT SELECT, DELETE ON public.scenarios TO nyktus_console;
 GRANT INSERT (name, notes) ON public.scenarios TO nyktus_console;
 GRANT UPDATE (name, notes, updated_at) ON public.scenarios TO nyktus_console;
@@ -1002,52 +1000,6 @@ BEGIN
 			WHERE has_column_privilege('nyktus_console', 'public.scenarios', c.name, 'UPDATE')
 		) THEN
 		RAISE EXCEPTION 'nyktus_console has more privileges on public.scenarios than granted; check the default privileges of the owner';
-	END IF;
-END
-$$;
-
--- A deception of the catalog that joined a scenario, which is all that is kept
--- of it: its guide, files and slots are read from the catalog when they are
--- shown. A scenario tells several stories, and a deception joins a scenario at
--- most once (the primary key), so the number of rows of a scenario is bounded
--- by the size of the catalog, because the application adds only deceptions that
--- it knows. The catalog is no table, so there is no foreign key on the
--- deception: a row keeps the identifier when the catalog drops the deception,
--- and the console shows it as gone.
-CREATE TABLE public.scenario_deceptions (
-	scenario_id uuid NOT NULL CONSTRAINT scenario_deceptions_scenario_id_fkey REFERENCES public.scenarios (id),
-	deception_id text NOT NULL,
-	created_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
-
-	CONSTRAINT scenario_deceptions_pkey PRIMARY KEY (scenario_id, deception_id),
-	CONSTRAINT scenario_deceptions_deception_id_check CHECK (
-		octet_length(deception_id) <= 64 AND deception_id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
-	)
-);
-
-REVOKE ALL ON public.scenario_deceptions FROM PUBLIC, nyktus_console;
-
--- The console adds a deception to a scenario, reads the rows and removes them,
--- alone or with the scenario. It cannot change one.
-GRANT SELECT, DELETE ON public.scenario_deceptions TO nyktus_console;
-GRANT INSERT (scenario_id, deception_id) ON public.scenario_deceptions TO nyktus_console;
-
-DO $$
-BEGIN
-	IF NOT has_table_privilege('nyktus_console', 'public.scenario_deceptions', 'SELECT')
-		OR NOT has_table_privilege('nyktus_console', 'public.scenario_deceptions', 'DELETE')
-		OR EXISTS (
-			SELECT FROM unnest(ARRAY['scenario_id', 'deception_id']) AS c (name)
-			WHERE NOT has_column_privilege('nyktus_console', 'public.scenario_deceptions', c.name, 'INSERT')
-		) THEN
-		RAISE EXCEPTION 'nyktus_console lacks privileges on public.scenario_deceptions; run migrations as the owner of the schema';
-	END IF;
-
-	IF has_table_privilege('nyktus_console', 'public.scenario_deceptions', 'INSERT, UPDATE, TRUNCATE, REFERENCES, TRIGGER')
-		OR has_any_column_privilege('nyktus_console', 'public.scenario_deceptions', 'REFERENCES')
-		OR has_any_column_privilege('nyktus_console', 'public.scenario_deceptions', 'UPDATE')
-		OR has_column_privilege('nyktus_console', 'public.scenario_deceptions', 'created_at', 'INSERT') THEN
-		RAISE EXCEPTION 'nyktus_console has more privileges on public.scenario_deceptions than granted; check the default privileges of the owner';
 	END IF;
 END
 $$;

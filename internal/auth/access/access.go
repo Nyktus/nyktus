@@ -58,8 +58,7 @@ var keyScopes = []httpx.Permission{
 // incidents receives them in every response, also to a change that changes
 // nothing, so it reads them anyway; requiring the scope to read them keeps the scopes of a
 // key honest about what it can see. A scenario names no honeytoken and no
-// honeypot, only the identifiers of its deceptions, so reading scenarios
-// requires nothing else.
+// honeypot, so reading scenarios requires nothing else.
 var keyScopeRequires = map[httpx.Permission]httpx.Permission{
 	"honeypots:write":   "honeypots:read",
 	"honeytokens:write": "honeytokens:read",

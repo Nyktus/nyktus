@@ -1,19 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "internal-dns-alias",
-  "category": "network",
   "title": "Internal name that points to a honeytoken",
   "summary": "A name in the internal DNS zone, such as vault or backup01, that points to the name of a DNS honeytoken. Looking up the name raises an event.",
   "techniques": ["T1018"],
-  "honeytokens": [
-    {
-      "label": "Target of the alias",
-      "type": "dns",
-      "techniques": ["T1018"],
-      "severity": "high"
-    }
-  ],
-  "honeypots": [],
   "files": [],
   "guide": "guide.md"
 }

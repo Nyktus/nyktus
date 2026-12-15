@@ -16,7 +16,7 @@ This makes Nyktus a good fit for teams without a security operations center, and
 
 ## Feature highlights
 
-- **Deception catalog.** Ready-made guides turn a story, such as a stolen backup, into a scenario with the honeytokens, honeypots and example files it needs. Every guide is mapped to MITRE ATT&CK techniques.
+- **Deception catalog.** Guides with example files say what to create and where to place it for a story such as a stolen database backup. Every guide is mapped to MITRE ATT&CK techniques.
 - **Honeytokens.** URLs, images, QR codes and DNS names that fire when they are requested or resolved.
 - **Honeypots.** A lightweight sensor inside your network emulates services such as SSH, PostgreSQL, LDAP or an MCP server and reports every attacker session.
 - **Scenarios.** Honeytokens and honeypots grouped into one coherent story.

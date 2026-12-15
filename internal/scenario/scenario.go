@@ -4,17 +4,9 @@
 // Package scenario manages scenarios: groups of decoys that tell one story,
 // so that their events are correlated into one incident.
 //
-// A scenario holds the deceptions of the catalog that joined it: nothing of
-// them is stored but their identifiers, because the guide, the files and the
-// slots of a deception are read from the catalog when they are shown. A
-// deception joins a scenario at most once. Applying a deception creates a
-// scenario with it and, if asked, the honeytokens and honeypots that the
-// deception asks for; adding a deception extends an existing one, and removing
-// one only ends the assignment. Every operation that extends a scenario locks
-// it first.
-//
-// A honeytoken joins or leaves a scenario also through its own operation in
-// package honeytoken. Name and notes of a scenario are inventory, like those
+// A scenario has a name and notes. A honeytoken or a honeypot joins or leaves
+// it through its own operation in package honeytoken or honeypot; a deception
+// of the catalog is reading matter and holds no scenario. Name and notes of a scenario are inventory, like those
 // of a honeytoken, and stay out of logs and the audit log. HTTP lives in
 // scenarioapi.
 package scenario
@@ -42,9 +34,6 @@ const (
 const (
 	FieldName  = "name"
 	FieldNotes = "notes"
-	// FieldDeceptions is the field that adding or removing a deception
-	// changes.
-	FieldDeceptions = "deceptions"
 )
 
 // Validation errors.
@@ -56,22 +45,11 @@ var (
 
 // Scenario is a stored scenario.
 type Scenario struct {
-	ID    string
-	Name  string
-	Notes string
-	// Deceptions are the deceptions of the catalog that joined the scenario,
-	// in the order they joined; none for a scenario put together by hand. The
-	// catalog may no longer know one of them.
-	Deceptions []AppliedDeception
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-// AppliedDeception is a deception that joined a scenario.
-type AppliedDeception struct {
-	// DeceptionID is the identifier of the deception in the catalog.
-	DeceptionID string    `json:"deception_id"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID        string
+	Name      string
+	Notes     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // LogValue names the scenario by its identifier. Its name and notes are
@@ -93,8 +71,7 @@ func (s Spec) validate() error {
 	return ValidateNotes(s.Notes)
 }
 
-// Change describes changes to a scenario. A nil field stays as it is. Its
-// deceptions change only through their own operations.
+// Change describes changes to a scenario. A nil field stays as it is.
 type Change struct {
 	Name  *string
 	Notes *string

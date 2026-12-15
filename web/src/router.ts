@@ -92,12 +92,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'scenarios.create.title', permission: 'scenarios:write' },
   },
   {
-    path: '/scenarios/:id/deceptions/new',
-    name: 'scenario-add-deception',
-    component: () => import('./views/ScenarioAddDeceptionView.vue'),
-    meta: { title: 'scenarios.addDeception.title', permission: 'scenarios:write' },
-  },
-  {
     path: '/scenarios/:id',
     name: 'scenario',
     component: () => import('./views/ScenarioView.vue'),

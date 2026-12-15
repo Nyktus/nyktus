@@ -168,18 +168,17 @@ var placeholderWord = regexp.MustCompile(`Honeytoken-[A-Za-z0-9-]*`)
 // belong. A compound such as "Honeytoken-Name" is no placeholder.
 var standardWord = regexp.MustCompile(`Honeytoken-(?:Domain|URL)\b`)
 
-// placeholderSlot is a placeholder that names a slot, such as
+// namedPlaceholder is a placeholder that names its honeytoken, such as
 // Honeytoken-Domain-Server.
-var placeholderSlot = regexp.MustCompile(`Honeytoken-(?:Domain|URL)-[A-Z][A-Za-z0-9]{0,31}`)
+var namedPlaceholder = regexp.MustCompile(`Honeytoken-(?:Domain|URL)-[A-Z][A-Za-z0-9]{0,31}`)
 
 // standardPlaceholder is the whole word of a placeholder that the catalog reads.
 var standardPlaceholder = regexp.MustCompile(`^Honeytoken-(?:Domain|URL)(?:-[A-Z][A-Za-z0-9]{0,31})?$`)
 
 // placeholderProblem returns what is wrong with the placeholders in a guide, or
-// "". A placeholder stands in code, so that it is read as one. The placeholders
-// that the files of the deception hold, and the label of each of its
-// honeytokens where it has several of a kind, stand in the guide: it is what
-// says which honeytoken belongs to which placeholder.
+// "". A placeholder stands in code, so that it is read as one. Every named
+// placeholder that the files of the deception hold stands in the guide: it is
+// what says which honeytoken belongs to which placeholder.
 func placeholderProblem(guide string, d catalog.Deception) string {
 	if w := standardWord.FindString(prose(guide)); w != "" {
 		return fmt.Sprintf("the placeholder %s stands outside code", w)
@@ -192,24 +191,9 @@ func placeholderProblem(guide string, d catalog.Deception) string {
 		}
 	}
 	for _, f := range d.Files {
-		for _, w := range placeholderSlot.FindAllString(string(f.Content), -1) {
+		for _, w := range namedPlaceholder.FindAllString(string(f.Content), -1) {
 			if !strings.Contains(guide, w) {
 				return fmt.Sprintf("the file %s holds %s, which the guide does not name", f.Name, w)
-			}
-		}
-	}
-	var dns, urls int
-	for _, h := range d.Honeytokens {
-		if h.Type == "dns" {
-			dns++
-		} else {
-			urls++
-		}
-	}
-	if dns > 1 || urls > 1 {
-		for _, h := range d.Honeytokens {
-			if !strings.Contains(guide, `"`+h.Label+`"`) {
-				return fmt.Sprintf("the guide does not name the honeytoken %q in quotation marks", h.Label)
 			}
 		}
 	}
@@ -229,11 +213,8 @@ func TestEmbeddedCatalog_GuidesTellWhichPlaceholderBelongsToWhichHoneytoken(t *t
 func TestPlaceholderProblem_RejectsWhatBreaksThePromise(t *testing.T) {
 	t.Parallel()
 
-	one := catalog.Deception{Honeytokens: []catalog.HoneytokenSlot{{Label: "Server", Type: "dns"}}}
-	two := catalog.Deception{
-		Honeytokens: []catalog.HoneytokenSlot{{Label: "Server", Type: "dns"}, {Label: "Gateway", Type: "dns"}},
-		Files:       []catalog.File{{Name: "a", Content: []byte("host Honeytoken-Domain-Gateway")}},
-	}
+	one := catalog.Deception{Files: []catalog.File{{Name: "a", Content: []byte("host Honeytoken-Domain")}}}
+	two := catalog.Deception{Files: []catalog.File{{Name: "a", Content: []byte("host Honeytoken-Domain-Gateway")}}}
 	tests := []struct {
 		name  string
 		guide string
@@ -245,10 +226,8 @@ func TestPlaceholderProblem_RejectsWhatBreaksThePromise(t *testing.T) {
 		{"a compound is no placeholder", "The Honeytoken-Name and the Honeytoken-Type.", one, false},
 		{"a misspelled placeholder", "Replace `Honeytoken-domain`.", one, true},
 		{"an unknown kind", "Replace `Honeytoken-Host`.", one, true},
-		{"labels and placeholders named", "`Honeytoken-Domain-Gateway`: \"Gateway\", \"Server\"", two, false},
-		{"a file placeholder that the guide leaves out", "\"Gateway\", \"Server\"", two, true},
-		{"a label that the guide leaves out", "`Honeytoken-Domain-Gateway`: \"Gateway\"", two, true},
-		{"a label that is no quotation", "`Honeytoken-Domain-Gateway`: Gateway, Server", two, true},
+		{"the placeholder of a file named", "`Honeytoken-Domain-Gateway`: \"Gateway\"", two, false},
+		{"a file placeholder that the guide leaves out", "\"Gateway\"", two, true},
 	}
 	for _, tt := range tests {
 		if got := placeholderProblem(tt.guide, tt.d); (got != "") != tt.bad {
@@ -282,17 +261,23 @@ var (
 )
 
 // testCommandProblem returns what is missing in the test of a guide, or "": a
-// command for each kind of honeytoken, which the administrator runs with the
-// placeholder replaced by the value of the honeytoken. The recipes of the
-// directory test with a real call instead.
+// command for each kind of honeytoken whose placeholder the guide or a file of
+// the deception holds, which the administrator runs with the placeholder
+// replaced by the value of the honeytoken. The recipes of the directory test
+// with a real call instead.
 func testCommandProblem(text string, d catalog.Deception) string {
-	for _, h := range d.Honeytokens {
-		command, name := requestCommand, "curl"
-		if h.Type == "dns" {
-			command, name = lookupCommand, "nslookup"
-		}
-		if !command.MatchString(text) {
-			return fmt.Sprintf("the test does not run %s with a placeholder for the honeytoken %q", name, h.Label)
+	texts := []string{d.Guide}
+	for _, f := range d.Files {
+		texts = append(texts, string(f.Content))
+	}
+	all := strings.Join(texts, "\n")
+	for _, kind := range []struct {
+		placeholder string
+		command     *regexp.Regexp
+		name        string
+	}{{"Honeytoken-Domain", lookupCommand, "nslookup"}, {"Honeytoken-URL", requestCommand, "curl"}} {
+		if strings.Contains(all, kind.placeholder) && !kind.command.MatchString(text) {
+			return fmt.Sprintf("the test does not run %s with a placeholder of %s", kind.name, kind.placeholder)
 		}
 	}
 	return ""
@@ -314,7 +299,7 @@ func TestEmbeddedCatalog_GuidesTestEachKindOfHoneytokenWithACommand(t *testing.T
 func TestTestCommandProblem_RejectsATestWithoutACommand(t *testing.T) {
 	t.Parallel()
 
-	d := catalog.Deception{Honeytokens: []catalog.HoneytokenSlot{{Label: "A", Type: "dns"}, {Label: "B", Type: "web_image"}}}
+	d := catalog.Deception{Files: []catalog.File{{Name: "a", Content: []byte("Honeytoken-Domain-A Honeytoken-URL-B")}}}
 	if p := testCommandProblem("Run `nslookup Honeytoken-Domain-A` and `curl https://Honeytoken-URL-B/`.", d); p != "" {
 		t.Errorf("testCommandProblem(both commands) = %q", p)
 	}

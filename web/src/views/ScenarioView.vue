@@ -8,10 +8,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
-import type { CatalogDeception, OperationTypes, Scenario } from '../api/generated';
+import type { OperationTypes, Scenario } from '../api/generated';
 import { errorText } from '../api/messages';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
-import ScenarioDeceptionBlock from '../components/ScenarioDeceptionBlock.vue';
 import ScenarioForm from '../components/ScenarioForm.vue';
 import ScenarioResources from '../components/ScenarioResources.vue';
 import TimeStamp from '../components/TimeStamp.vue';
@@ -29,8 +28,8 @@ const error = ref<string | undefined>();
 const saved = ref(false);
 const busy = ref(false);
 const deleting = ref(false);
-// A honeytoken that a slot created leads back here, so the page says that it was created. The note belongs to that
-// arrival only: it goes from the address at once, and with the next change on the page.
+// A honeytoken that was created from this page leads back here, so the page says that it was created. The note belongs
+// to that arrival only: it goes from the address at once, and with the next change on the page.
 const created = ref(route.query.created === '1');
 const canWrite = computed(() => session.can('scenarios:write'));
 // Deleting the resources with the scenario needs the permissions to write both of them.
@@ -45,76 +44,8 @@ watch(deleting, () => {
   withResources.value = false;
 });
 
-// The deception that the dialog asks about, and whether the request is on its way.
-const removeTarget = ref<string | undefined>();
-const removing = ref(false);
-
-// The titles come from the list of the catalog. A deception that the list lacks is gone from the catalog. The slots,
-// files and guide of the others are read at once; one that could not be read is asked for again on request.
-const titles = ref<Record<string, string> | undefined>();
-const titlesFailed = ref(false);
-const details = ref<Record<string, CatalogDeception | 'failed'>>({});
-
 function show(failure: unknown): string {
   return errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
-}
-
-// The answer of the last question is the one that counts, also when the scenario is read again meanwhile.
-let asked = 0;
-
-async function loadDetail(deceptionId: string, mine: number): Promise<void> {
-  try {
-    const body = (await api.call('getCatalogDeception', { path: { id: deceptionId } })).body;
-    if (mine === asked) {
-      details.value = { ...details.value, [deceptionId]: body };
-    }
-  } catch {
-    if (mine === asked) {
-      details.value = { ...details.value, [deceptionId]: 'failed' };
-    }
-  }
-}
-
-async function loadCatalog(): Promise<void> {
-  const mine = ++asked;
-  titlesFailed.value = false;
-  titles.value = undefined;
-  details.value = {};
-  const entries = scenario.value?.deceptions ?? [];
-  // A scenario without deceptions has nothing to name.
-  if (entries.length === 0) {
-    return;
-  }
-  let list;
-  try {
-    list = (await api.call('listCatalogDeceptions', {})).body.deceptions;
-  } catch {
-    if (mine !== asked) {
-      return;
-    }
-    // Without the list nothing is known to be gone, so every deception is asked for itself; its detail names it.
-    titlesFailed.value = true;
-    await Promise.all(entries.map((entry) => loadDetail(entry.deception_id, mine)));
-    return;
-  }
-  if (mine !== asked) {
-    return;
-  }
-  const known = Object.fromEntries(list.map((entry) => [entry.id, entry.title]));
-  titles.value = known;
-  await Promise.all(entries.filter((entry) => entry.deception_id in known).map((entry) => loadDetail(entry.deception_id, mine)));
-}
-
-function retry(deceptionId: string): void {
-  const rest = { ...details.value };
-  delete rest[deceptionId];
-  details.value = rest;
-  void loadDetail(deceptionId, asked);
-}
-
-// The catalog lacks a deception that its list does not name, once the list has been read.
-function gone(deceptionId: string): boolean {
-  return titles.value !== undefined && !(deceptionId in titles.value);
 }
 
 async function load(): Promise<void> {
@@ -122,7 +53,6 @@ async function load(): Promise<void> {
   error.value = undefined;
   try {
     scenario.value = (await api.call('getScenario', { path: { id: id.value } })).body;
-    void loadCatalog();
   } catch (failure) {
     if (failure instanceof ApiError && failure.kind === 'not_found') {
       missing.value = true;
@@ -131,25 +61,6 @@ async function load(): Promise<void> {
     }
   } finally {
     loading.value = false;
-  }
-}
-
-// Removing a deception ends the assignment only; its honeytokens and honeypots stay in the scenario.
-async function removeDeception(): Promise<void> {
-  created.value = false;
-  const deceptionId = removeTarget.value;
-  if (deceptionId === undefined) {
-    return;
-  }
-  removing.value = true;
-  error.value = undefined;
-  try {
-    scenario.value = (await api.call('removeScenarioDeception', { path: { id: id.value, deception_id: deceptionId } })).body;
-  } catch (failure) {
-    error.value = show(failure);
-  } finally {
-    removing.value = false;
-    removeTarget.value = undefined;
   }
 }
 
@@ -191,7 +102,6 @@ async function remove(): Promise<void> {
   }
 }
 
-
 onMounted(() => {
   if (created.value) {
     void router.replace({ name: 'scenario', params: { id: id.value } });
@@ -229,32 +139,6 @@ onMounted(() => {
         </dl>
       </div>
 
-      <div class="section panel">
-        <div class="head">
-          <h2>{{ t('scenarios.stories') }}</h2>
-          <RouterLink v-if="canWrite" class="button button-ghost small" :to="{ name: 'scenario-add-deception', params: { id } }">{{ t('scenarios.addDeception.button') }}</RouterLink>
-        </div>
-        <p v-if="scenario.deceptions.length === 0" class="hint">{{ canWrite ? t('scenarios.stories.empty') : t('scenarios.stories.emptyRead') }}</p>
-        <div v-if="titlesFailed" class="notice notice-error" role="alert">
-          {{ t('scenarios.stories.loadFailed') }}
-          <button class="button button-ghost small" type="button" @click="loadCatalog">{{ t('scenarios.stories.retry') }}</button>
-        </div>
-        <ScenarioDeceptionBlock
-          v-for="entry in scenario.deceptions"
-          :key="entry.deception_id"
-          :scenario-id="id"
-          :deception-id="entry.deception_id"
-          :added-at="entry.created_at"
-          :title="titles?.[entry.deception_id]"
-          :gone="gone(entry.deception_id)"
-          :detail="details[entry.deception_id]"
-          :can-remove="canWrite"
-          :busy="removing"
-          @remove="removeTarget = entry.deception_id"
-          @retry="retry(entry.deception_id)"
-        />
-      </div>
-
       <ScenarioResources :scenario-id="id" />
 
       <div v-if="canWrite" class="section panel narrow">
@@ -262,19 +146,6 @@ onMounted(() => {
         <p v-if="saved" class="notice notice-ok" role="status">{{ t('common.saved') }}</p>
         <ScenarioForm :key="scenario.updated_at" :existing="scenario" :busy="busy" :submit-label="t('common.save')" @update="update" />
       </div>
-
-      <ConfirmDialog
-        v-if="canWrite"
-        :open="removeTarget !== undefined"
-        neutral
-        :title="t('scenarios.stories.removeTitle')"
-        :confirm="t('scenarios.stories.removeConfirm')"
-        :busy="removing"
-        @confirm="removeDeception"
-        @cancel="removeTarget = undefined"
-      >
-        <p>{{ t('scenarios.stories.removeBody') }}</p>
-      </ConfirmDialog>
 
       <ConfirmDialog
         v-if="canWrite"
@@ -304,14 +175,6 @@ onMounted(() => {
 
 .narrow {
   max-width: 36rem;
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  justify-content: space-between;
 }
 
 .hint {

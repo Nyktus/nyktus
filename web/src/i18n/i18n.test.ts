@@ -34,8 +34,8 @@ describe('t', () => {
   });
 
   test('inserts the values as they are', () => {
-    expect(t('scenarios.addDeception.already', { title: '<img src=x onerror=alert(1)> {title}' })).toBe(
-      '<img src=x onerror=alert(1)> {title} (already part of this scenario)',
+    expect(t('docs.help', { topic: '<img src=x onerror=alert(1)> {topic}' })).toBe(
+      'Help in the documentation: <img src=x onerror=alert(1)> {topic}',
     );
   });
 

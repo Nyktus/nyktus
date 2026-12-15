@@ -205,10 +205,6 @@ func TestConsoleRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"SELECT id FROM scenarios FOR UPDATE",
 		"SELECT count(*) FROM honeytokens",
 		"SELECT public.attack_technique_ids_valid('{T1078}')",
-		"INSERT INTO scenarios (name) VALUES ('d')",
-		"UPDATE scenarios SET updated_at = clock_timestamp() WHERE name = 'd'",
-		"INSERT INTO scenario_deceptions (scenario_id, deception_id) SELECT id, 'ssh-config' FROM scenarios WHERE name = 'd'",
-		"SELECT count(*) FROM scenario_deceptions",
 		"INSERT INTO honeypots (service, name, notes, enabled, techniques, severity, secret_hash, secret_sealed) VALUES ('ssh', 'p', '', true, '{T1021.004}', 'medium', sha256('p'), sha256('p'))",
 		"UPDATE honeypots SET name = 'q', notes = 'n', enabled = false, techniques = '{}', severity = 'high', updated_at = clock_timestamp()",
 		"UPDATE honeypots SET secret_hash = sha256('q')",
@@ -220,7 +216,6 @@ func TestConsoleRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"UPDATE honeypots SET scenario_id = NULL",
 		"DELETE FROM honeypots",
 		"DELETE FROM honeytokens",
-		"DELETE FROM scenario_deceptions",
 		"DELETE FROM scenarios",
 		"SELECT count(*) FROM events",
 		"SELECT count(*) FROM incidents",
@@ -331,10 +326,6 @@ func TestConsoleRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"INSERT INTO scenarios (name, created_at) VALUES ('s', now() - interval '1 day')",
 		"INSERT INTO scenarios (name, updated_at) VALUES ('s', now())",
 		"UPDATE scenarios SET created_at = now()",
-		"INSERT INTO scenario_deceptions (scenario_id, deception_id, created_at) SELECT id, 'x', now() FROM scenarios",
-		"UPDATE scenario_deceptions SET deception_id = 'y'",
-		"UPDATE scenario_deceptions SET created_at = now()",
-		"TRUNCATE scenario_deceptions",
 		"UPDATE scenarios SET id = gen_random_uuid()",
 		"UPDATE scenarios SET created_at = now()",
 		"TRUNCATE scenarios",
@@ -493,12 +484,6 @@ func TestApply_IgnoresDefaultPrivileges(t *testing.T) {
 		"has_column_privilege($1, 'public.scenarios', 'updated_at', 'INSERT')",
 		"has_column_privilege($1, 'public.scenarios', 'id', 'UPDATE')",
 		"has_column_privilege($1, 'public.scenarios', 'created_at', 'UPDATE')",
-		"has_table_privilege($1, 'public.scenario_deceptions', 'UPDATE')",
-		"has_table_privilege($1, 'public.scenario_deceptions', 'TRUNCATE')",
-		"has_table_privilege($1, 'public.scenario_deceptions', 'REFERENCES')",
-		"has_table_privilege($1, 'public.scenario_deceptions', 'TRIGGER')",
-		"has_column_privilege($1, 'public.scenario_deceptions', 'deception_id', 'UPDATE')",
-		"has_column_privilege($1, 'public.scenario_deceptions', 'created_at', 'INSERT')",
 		"has_table_privilege($1, 'public.events', 'INSERT')",
 		"has_table_privilege($1, 'public.event_jobs', 'INSERT')",
 		"has_function_privilege($1, 'public.record_honeytoken_request(text[], text, inet, text, text, text, text, interval)', 'EXECUTE')",
@@ -571,50 +556,25 @@ INSERT INTO sessions (token_hash, user_id) SELECT sha256(i::text::bytea), u.id F
 	}
 }
 
-// A scenario holds what the console reads and writes and nothing of a
-// deception beyond its identifier: no persona, no guide, no language, no table
-// of artifacts and no activities of MITRE Engage. The columns are pinned, so that a column that returns is
-// a decision and not an accident.
-func TestSchema_ScenariosHoldNoPersonaNoGuideAndNoArtifacts(t *testing.T) {
+// A scenario holds its name and notes, which the console reads and writes, and
+// nothing else. The columns are pinned, so that a column that is added is a
+// decision and not an accident.
+func TestSchema_ScenariosHoldOnlyTheirOwnColumns(t *testing.T) {
 	t.Parallel()
 
 	ownerURL, _ := schematest.Console(t)
 	pool := schematest.Open(t, ownerURL)
 
-	columns := func(table string) []string {
-		rows, err := pool.Query(t.Context(),
-			`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY column_name`, table)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			t.Fatal(err)
-		}
-		return cols
-	}
-	if got, want := columns("scenarios"), []string{"created_at", "id", "name", "notes", "updated_at"}; !slices.Equal(got, want) {
-		t.Errorf("columns of scenarios = %v, want %v", got, want)
-	}
-	if got, want := columns("scenario_deceptions"), []string{"created_at", "deception_id", "scenario_id"}; !slices.Equal(got, want) {
-		t.Errorf("columns of scenario_deceptions = %v, want %v", got, want)
-	}
-
-	var leftovers []string
-	err := pool.QueryRow(t.Context(), `
-SELECT coalesce(array_agg(name ORDER BY name), '{}') FROM (
-	SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE '%artifact%'
-	UNION ALL
-	SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
-		AND (proname LIKE '%artifact%' OR proname IN ('scenarios_persona_grows', 'scenario_deceptions_limit'))
-	UNION ALL
-	SELECT conname FROM pg_constraint WHERE connamespace = 'public'::regnamespace
-		AND conname IN ('scenarios_persona_check', 'scenario_deceptions_language_check', 'scenario_deceptions_guide_check')
-) AS leftover`).Scan(&leftovers)
+	rows, err := pool.Query(t.Context(),
+		`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'scenarios' ORDER BY column_name`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(leftovers) != 0 {
-		t.Errorf("the schema still holds %v", leftovers)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"created_at", "id", "name", "notes", "updated_at"}; !slices.Equal(got, want) {
+		t.Errorf("columns of scenarios = %v, want %v", got, want)
 	}
 }
