@@ -314,6 +314,18 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* A column of a grid is at least as wide as the widest word, table or code block in
+   it unless it may shrink to nothing, and such a column pushes a page on a narrow
+   screen past its edge. Tables and code blocks scroll within themselves instead. */
+.field,
+.section,
+.stack,
+.markdown,
+.markdown ul,
+.markdown ol {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .section {
   display: grid;
   gap: 0.9rem;
@@ -404,6 +416,7 @@ a:hover {
 }
 
 .markdown :not(pre) > code {
+  overflow-wrap: anywhere;
   padding: 0.05rem 0.3rem;
   border-radius: 4px;
   background: var(--surface);
