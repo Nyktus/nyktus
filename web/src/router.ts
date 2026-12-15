@@ -182,6 +182,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'account.title' },
   },
   {
+    path: '/reauthenticated',
+    name: 'reauthenticated',
+    component: () => import('./views/ReauthenticatedView.vue'),
+    meta: { title: 'reauthenticated.title' },
+  },
+  {
     path: '/forbidden',
     name: 'forbidden',
     component: () => import('./views/ForbiddenView.vue'),

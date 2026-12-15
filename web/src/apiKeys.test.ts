@@ -401,16 +401,23 @@ describe('a new API key', () => {
       expect(wrapper.get('[role=region]').text()).toContain(keySecret);
     });
 
-    test('is sent to sign in again, and back to this page', async () => {
+    test('signs in again in a new tab and keeps the name, the expiry and the scopes for the confirmation', async () => {
       const assign = vi.spyOn(globalThis.location, 'assign').mockImplementation(() => {});
-      const s = creating({ 'POST /api/v1/api-keys': () => failure(403, 'reauthentication_required') }, 'oidc');
+      let confirmed = false;
+      const s = creating({ 'POST /api/v1/api-keys': () => (confirmed ? json(201, createdKey(), { 'Cache-Control': 'no-store' }) : failure(403, 'reauthentication_required')) }, 'oidc');
       const { wrapper } = await boot(s, create);
-      await fill(wrapper);
+      await fill(wrapper, ['honeytokens:write']);
       await ask(wrapper);
       await dialog(wrapper).get('.button-primary').trigger('click');
       await flushPromises();
+      expect(dialog(wrapper).get('a[target=_blank]').attributes('href')).toBe('/api/v1/oidc/reauthenticate?return_to=%2Freauthenticated');
+      confirmed = true;
       await dialog(wrapper).get('.button-primary').trigger('click');
-      expect(assign).toHaveBeenCalledExactlyOnceWith('/api/v1/oidc/reauthenticate?return_to=%2Fapi-keys%2Fnew');
+      await flushPromises();
+      expect(assign).not.toHaveBeenCalled();
+      const sent = { name: 'SIEM export', scopes: ['honeytokens:read', 'honeytokens:write'], expires_at: '2027-01-31T00:00:00Z' };
+      expect(requestsOf(s, 'POST').map((r) => r.body)).toEqual([sent, sent]);
+      expect(wrapper.get('[role=region]').text()).toContain(keySecret);
     });
   });
 });

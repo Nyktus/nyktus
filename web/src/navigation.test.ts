@@ -122,7 +122,7 @@ test.each([
 
 test('the pages that need no permission are the ones that every signed-in user may use, and the public ones', () => {
   const without = routes.filter((r) => r.meta?.permission === undefined).map((r) => String(r.name)).sort();
-  expect(without).toEqual(['account', 'activate', 'forbidden', 'home', 'not-found', 'reset-password', 'setup', 'sign-in']);
+  expect(without).toEqual(['account', 'activate', 'forbidden', 'home', 'not-found', 'reauthenticated', 'reset-password', 'setup', 'sign-in']);
   expect(operations.getSession.access).toBe('authenticated');
 });
 

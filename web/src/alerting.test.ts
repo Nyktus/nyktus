@@ -424,50 +424,56 @@ describe('a new alert channel', () => {
       await arrive(router, 'alert-channel');
     });
 
-    test('offers to sign in again when the server asks for it, and goes back to this page', async () => {
+    test('offers to sign in again in a new tab when the server asks for it, and keeps the form for the confirmation', async () => {
       const assign = vi.spyOn(globalThis.location, 'assign').mockImplementation(() => {});
-      const s = creating({ 'POST /api/v1/alert-channels': () => failure(403, 'reauthentication_required') }, 'oidc');
-      const { wrapper } = await boot(s, create);
+      let confirmed = false;
+      const s = creating({ 'POST /api/v1/alert-channels': () => (confirmed ? json(201, created) : failure(403, 'reauthentication_required')) }, 'oidc');
+      const { wrapper, router } = await boot(s, create);
       await fill(wrapper, { '#channel-name': 'SOAR', '#channel-url': secretUrl });
       await submit(wrapper);
       await confirm(wrapper);
-      expect(dialog(wrapper).get('[role=alert]').text()).toContain('Sign in again at your identity provider');
-      expect(dialog(wrapper).get('.button-primary').text()).toBe('Sign in again');
+      expect(dialog(wrapper).text()).toContain('sign in again at your identity provider in a new tab');
+      const link = dialog(wrapper).get('a[target=_blank]');
+      expect(link.attributes('href')).toBe('/api/v1/oidc/reauthenticate?return_to=%2Freauthenticated');
+      expect(link.attributes('rel')).toBe('noopener noreferrer');
+      expect(dialog(wrapper).get('.button-primary').text()).toBe('Create channel');
       expect(assign).not.toHaveBeenCalled();
-      await dialog(wrapper).get('.button-primary').trigger('click');
-      expect(assign).toHaveBeenCalledExactlyOnceWith('/api/v1/oidc/reauthenticate?return_to=%2Falert-channels%2Fnew');
-      expect(requestsOf(s, 'POST')).toHaveLength(1);
+      expect((wrapper.get('#channel-name').element as HTMLInputElement).value).toBe('SOAR');
+      expect((wrapper.get('#channel-url').element as HTMLInputElement).value).toBe(secretUrl);
+
+      // The user signed in again in the other tab and confirms here.
+      confirmed = true;
+      await confirm(wrapper);
+      expect(requestsOf(s, 'POST').map((r) => r.body)).toEqual([
+        { name: 'SOAR', type: 'webhook', url: secretUrl, enabled: true },
+        { name: 'SOAR', type: 'webhook', url: secretUrl, enabled: true },
+      ]);
+      await arrive(router, 'alert-channel');
     });
 
-    test('is back at the usual button when the dialog is closed and opened again', async () => {
+    test('says when the sign-in in the new tab has not happened yet', async () => {
       const s = creating({ 'POST /api/v1/alert-channels': () => failure(403, 'reauthentication_required') }, 'oidc');
       const { wrapper } = await boot(s, create);
       await fill(wrapper, { '#channel-name': 'SOAR', '#channel-url': secretUrl });
       await submit(wrapper);
       await confirm(wrapper);
-      expect(dialog(wrapper).get('.button-primary').text()).toBe('Sign in again');
-      await dialog(wrapper).get('.button-ghost').trigger('click');
+      expect(dialog(wrapper).find('[role=alert]').exists()).toBe(false);
+      await confirm(wrapper);
+      expect(dialog(wrapper).get('[role=alert]').text()).toBe('Your sign-in is not confirmed, or no longer. Sign in again in the new tab and confirm here within five minutes.');
+      expect(dialog(wrapper).find('a[target=_blank]').exists()).toBe(true);
+    });
+
+    test('is back at the usual note when the dialog is closed and opened again', async () => {
+      const s = creating({ 'POST /api/v1/alert-channels': () => failure(403, 'reauthentication_required') }, 'oidc');
+      const { wrapper } = await boot(s, create);
+      await fill(wrapper, { '#channel-name': 'SOAR', '#channel-url': secretUrl });
+      await submit(wrapper);
+      await confirm(wrapper);
+      await dialog(wrapper).get('.button-ghost:not(a)').trigger('click');
       await flushPromises();
       await submit(wrapper);
-      expect(dialog(wrapper).get('.button-primary').text()).toBe('Create channel');
-      expect(dialog(wrapper).find('[role=alert]').exists()).toBe(false);
-    });
-
-    test('lets go of the note about the failed confirmation when the user tries again', async () => {
-      history.replaceState(null, '', '/alert-channels/new#error=reauthentication');
-      const { wrapper } = await boot(creating({}, 'oidc'), create);
-      expect(wrapper.find('p.notice-error[role=alert]').exists()).toBe(true);
-      await fill(wrapper, { '#channel-name': 'SOAR', '#channel-url': secretUrl });
-      await submit(wrapper);
-      expect(wrapper.find('dialog[open]').exists()).toBe(true);
-      expect(wrapper.findAll('[role=alert]').filter((e) => e.element.closest('dialog') === null)).toHaveLength(0);
-    });
-
-    test('says so when the identity provider could not confirm the user, and removes the fragment', async () => {
-      history.replaceState(null, '', '/alert-channels/new#error=reauthentication');
-      const { wrapper } = await boot(creating({}, 'oidc'), create);
-      expect(wrapper.get('[role=alert]').text()).toBe('The identity provider could not confirm your sign-in. Try again.');
-      expect(globalThis.location.hash).toBe('');
+      expect(dialog(wrapper).find('a[target=_blank]').exists()).toBe(false);
+      expect(dialog(wrapper).text()).toContain('To confirm, you may have to sign in to your identity provider again.');
     });
   });
 
@@ -479,6 +485,26 @@ describe('a new alert channel', () => {
     await enter(wrapper);
     await confirm(wrapper);
     expect(wrapper.get('section > [role=alert]').text()).toBe('Something went wrong on the server.');
+  });
+});
+
+describe('the page after a sign-in in a new tab', () => {
+  test('says where to go on, and does not claim a confirmation that only the server knows', async () => {
+    const { wrapper } = await boot(server('admin', {}, 'oidc'), '/reauthenticated');
+    expect(wrapper.get('h1').text()).toBe('Sign in again');
+    expect(wrapper.text()).not.toContain('confirmed');
+    expect(wrapper.get('[role=status]').text()).toContain('Close this tab and confirm in the tab that you came from');
+  });
+
+  test('says so when the identity provider could not confirm the user, and removes the fragment', async () => {
+    history.replaceState(null, '', '/reauthenticated#error=reauthentication');
+    const { wrapper } = await boot(server('admin', {}, 'oidc'), '/reauthenticated');
+    expect(wrapper.get('main [role=alert]').text()).toBe(
+      'The identity provider could not confirm your sign-in. Close this tab and try again from the tab that you came from.',
+    );
+    expect(wrapper.get('h1').text()).toBe('Sign in again');
+    expect(wrapper.find('main [role=status]').exists()).toBe(false);
+    expect(globalThis.location.hash).toBe('');
   });
 });
 
@@ -726,15 +752,17 @@ describe('an alert channel', () => {
       expect(requestsOf(s, 'PATCH')[0]?.body).toEqual({ url: secretUrl });
     });
 
-    test('for an account of the identity provider offers to sign in again, and returns to this channel', async () => {
+    test('for an account of the identity provider offers to sign in again in a new tab, and keeps the new target', async () => {
       const assign = vi.spyOn(globalThis.location, 'assign').mockImplementation(() => {});
       const s = server('admin', { [`PATCH ${detail}`]: () => failure(403, 'reauthentication_required') }, 'oidc');
       const { wrapper } = await boot(s, path);
       await wrapper.get('#channel-url').setValue(secretUrl);
       await replace(wrapper);
       await confirm(wrapper);
-      await dialog(wrapper).get('.button-primary').trigger('click');
-      expect(assign).toHaveBeenCalledExactlyOnceWith(`/api/v1/oidc/reauthenticate?return_to=${encodeURIComponent(path)}`);
+      expect(dialog(wrapper).get('a[target=_blank]').attributes('href')).toBe('/api/v1/oidc/reauthenticate?return_to=%2Freauthenticated');
+      await confirm(wrapper);
+      expect(assign).not.toHaveBeenCalled();
+      expect(requestsOf(s, 'PATCH').map((r) => r.body)).toEqual([{ url: secretUrl }, { url: secretUrl }]);
     });
   });
 
