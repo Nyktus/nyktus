@@ -535,7 +535,7 @@ describe('an incident', () => {
       await submit(wrapper);
       expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('true');
       expect(wrapper.get('#techniques').element.parentElement!.querySelector('[role=alert]')?.textContent).toBe(
-        'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or is listed twice.',
+        'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.',
       );
       await submit(wrapper);
       expect(patches(s)).toHaveLength(1);

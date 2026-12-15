@@ -150,6 +150,9 @@ func TestRoutes_RejectInvalidQueries(t *testing.T) {
 	t.Parallel()
 	h := NewHandler(testCatalog(t))
 
+	// A language that the catalog does not have is named; a parameter that is
+	// unknown, repeated or cannot be parsed is not, because the client chose it.
+	fields := map[string]string{"?lang=fr": "lang", "?lang=DE": "lang", "?lang=": "lang"}
 	for _, query := range []string{"?lang=fr", "?lang=DE", "?lang=", "?lang=de&lang=en", "?limit=10", "?lang=de&x=1", "?lang=%zz"} {
 		for name, serveRoute := range map[string]func() *httptest.ResponseRecorder{
 			"list": func() *httptest.ResponseRecorder { return serve(t, h.List, "/api/v1/catalog/deceptions"+query) },
@@ -157,8 +160,12 @@ func TestRoutes_RejectInvalidQueries(t *testing.T) {
 				return serve(t, h.Get, "/api/v1/catalog/deceptions/ssh"+query, "id", "ssh")
 			},
 		} {
-			if rec := serveRoute(); rec.Code != http.StatusBadRequest {
-				t.Errorf("%s %s: status %d, want 400", name, query, rec.Code)
+			rec := serveRoute()
+			var body struct {
+				Error struct{ Field string } `json:"error"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusBadRequest || body.Error.Field != fields[query] {
+				t.Errorf("%s %s: %d %s, want 400 with the field %q", name, query, rec.Code, rec.Body, fields[query])
 			}
 		}
 	}

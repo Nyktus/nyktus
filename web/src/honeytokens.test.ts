@@ -221,7 +221,7 @@ describe('creating a honeytoken', () => {
 
   test.each([
     ['redirect_url', '#redirect', 'javascript:alert(1)', 'The redirect must be an http or https address with a host name, not an IP address, and without a user name.'],
-    ['techniques', '#techniques', 'T9999', 'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or is listed twice.'],
+    ['techniques', '#techniques', 'T9999', 'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.'],
   ])('says at the field what the server refused of %s, until the field changes', async (field, input, value, said) => {
     const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => refused(field) }));
     await type(wrapper, '#name', 'Keep me');
@@ -240,7 +240,7 @@ describe('creating a honeytoken', () => {
     const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => refused('notes') }));
     await type(wrapper, '#name', 'Keep me');
     await submit(wrapper);
-    expect(wrapper.get('[role=alert]').text()).toBe('The notes are too long or hold control characters other than line breaks and tabs.');
+    expect(wrapper.get('[role=alert]').text()).toBe('The notes are too long or hold characters that are not allowed, such as control characters other than line breaks and tabs.');
   });
 
   test('keeps the form for a failure', async () => {

@@ -141,15 +141,17 @@ func TestChangePassword_RejectsAnInvalidNewPasswordFirst(t *testing.T) {
 	id := createUser(t, d, "ada@example.com", "admin", "active", testPassword)
 	c := mustSignIn(t, srv)
 
-	for _, body := range []string{
-		changeBody("wrong horse battery", "short"),
-		changeBody(testPassword, "short"),
-		`{"current_password": "correct horse battery"}`,
-		`{"current_password": "x", "new_password": "a brand new horse battery", "extra": 1}`,
+	// An unknown member names no field.
+	for body, field := range map[string]string{
+		changeBody("wrong horse battery", "short"):                                           "new_password",
+		changeBody(testPassword, "short"):                                                    "new_password",
+		`{"current_password": "correct horse battery"}`:                                      "new_password",
+		`{"current_password": "x", "new_password": "a brand new horse battery", "extra": 1}`: "",
 	} {
 		r := send(t, srv, http.MethodPut, "/api/v1/session/password", body, c, nil)
-		if e, _ := r.body["error"].(map[string]any); r.status != http.StatusBadRequest || e["code"] != "invalid_request" {
-			t.Errorf("%s: %d %v, want 400 invalid_request", body, r.status, r.body)
+		e, _ := r.body["error"].(map[string]any)
+		if got, _ := e["field"].(string); r.status != http.StatusBadRequest || e["code"] != "invalid_request" || got != field {
+			t.Errorf("%s: %d %v, want 400 invalid_request with the field %q", body, r.status, r.body, field)
 		}
 	}
 	if n := d.count(t, `SELECT failed_logins FROM users WHERE id = $1`, id); n != 0 {

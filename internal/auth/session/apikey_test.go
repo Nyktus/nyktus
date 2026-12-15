@@ -142,19 +142,23 @@ func TestAPIKey_ManagedByAdministratorsWithinTheLimits(t *testing.T) {
 
 	for _, tt := range []struct {
 		name     string
+		key      string
 		scope    string
 		lifetime time.Duration
+		field    string
 	}{
-		{"users:write", "users:write", time.Hour},
-		{"users:read", "users:read", time.Hour},
-		{"api_keys:write", "api_keys:write", time.Hour},
-		{"wildcard", "*:*", time.Hour},
-		{"beyond three years", "audit:read", apikey.MaxLifetime + 24*time.Hour},
-		{"in the past", "audit:read", -time.Hour},
+		{"users:write", "k", "users:write", time.Hour, "scopes"},
+		{"users:read", "k", "users:read", time.Hour, "scopes"},
+		{"api_keys:write", "k", "api_keys:write", time.Hour, "scopes"},
+		{"wildcard", "k", "*:*", time.Hour, "scopes"},
+		{"beyond three years", "k", "audit:read", apikey.MaxLifetime + 24*time.Hour, "expires_at"},
+		{"in the past", "k", "audit:read", -time.Hour, "expires_at"},
+		{"name with a leading space", " k", "audit:read", time.Hour, "name"},
 	} {
-		r := send(t, srv, http.MethodPost, "/api/v1/api-keys", keyBody("k", tt.scope, testPassword, tt.lifetime), admin, nil)
-		if r.status != http.StatusBadRequest {
-			t.Errorf("%s: status %d, want 400", tt.name, r.status)
+		r := send(t, srv, http.MethodPost, "/api/v1/api-keys", keyBody(tt.key, tt.scope, testPassword, tt.lifetime), admin, nil)
+		e, _ := r.body["error"].(map[string]any)
+		if got, _ := e["field"].(string); r.status != http.StatusBadRequest || got != tt.field {
+			t.Errorf("%s: status %d, body %v; want 400 with the field %s", tt.name, r.status, r.body, tt.field)
 		}
 	}
 	if n := d.count(t, `SELECT count(*) FROM api_keys`); n != 0 {

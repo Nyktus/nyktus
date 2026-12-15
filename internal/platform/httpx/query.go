@@ -20,7 +20,9 @@ import (
 func DecodeQuery(w http.ResponseWriter, r *http.Request, names ...string) (map[string]string, bool) {
 	values, err := parseQuery(r.URL.RawQuery, names)
 	if err != nil {
-		WriteError(w, r, http.StatusBadRequest, CodeInvalidRequest, err.Error())
+		// The parameter at fault is one that the request does not accept, or
+		// is repeated; the client chose its name.
+		InvalidField(w, r, "", err.Error())
 		return nil, false
 	}
 	return values, true

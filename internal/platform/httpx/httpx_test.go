@@ -95,6 +95,43 @@ func TestDecodeJSON(t *testing.T) {
 	}
 }
 
+// A member of a wrong type is named in the field of the error, also a nested
+// one, an element of an array by the array and the member of an Optional; a
+// name that does not have the form of field is not.
+func TestDecodeJSON_NamesTheMemberOfAWrongType(t *testing.T) {
+	t.Parallel()
+
+	type payload struct {
+		Name   Optional[string] `json:"name"`
+		Header *struct {
+			Value string `json:"value"`
+		} `json:"header"`
+		Techniques []string       `json:"techniques"`
+		Labels     map[string]int `json:"labels"`
+		Legacy     string         `json:"legacyName"`
+	}
+	for body, want := range map[string]string{
+		`{"name":1}`:                     "name",
+		`{"header":{"value":1}}`:         "header.value",
+		`{"techniques":["T1078",2]}`:     "techniques",
+		`{"labels":{"Mallory <b>":"x"}}`: "labels",
+		`{"legacyName":1}`:               "",
+		`{"name":null}`:                  "",
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		var dst payload
+		if DecodeJSON(w, r, &dst, MaxBodyBytes) {
+			t.Errorf("%s: accepted", body)
+			continue
+		}
+		if got := decodeErrorResponse(t, w).Error; w.Code != http.StatusBadRequest || got.Code != CodeInvalidRequest || got.Field != want {
+			t.Errorf("%s: %d %s, want 400 invalid_request with the field %q", body, w.Code, w.Body, want)
+		}
+	}
+}
+
 func TestInvalidField_NamesTheFieldOnlyWhenThereIsOne(t *testing.T) {
 	t.Parallel()
 

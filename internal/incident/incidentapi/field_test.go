@@ -27,6 +27,25 @@ func TestRejection_NamesTheField(t *testing.T) {
 			t.Errorf("PATCH %s: %d %s, want 400 invalid_request with the field %s", body, rec.Code, rec.Body, field)
 		}
 	}
+
+	// The parameters of the list name themselves; one that the list does not
+	// accept does not, because the client chose it.
+	for query, field := range map[string]string{
+		"status=done":   "status",
+		"resource_id=x": "resource_id",
+		"limit=0":       "limit",
+		"cursor=x":      "cursor",
+		"severity=high": "",
+	} {
+		rec := f.serve(t, f.h.ListIncidents, http.MethodGet, "/api/v1/incidents?"+query, "", "")
+		if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Code != "invalid_request" || got.Field != field {
+			t.Errorf("GET ?%s: %d %s, want 400 invalid_request with the field %q", query, rec.Code, rec.Body, field)
+		}
+	}
+	rec := f.serve(t, f.h.ListEvents, http.MethodGet, "/api/v1/events?incident_id=x", "", "")
+	if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Field != "incident_id" {
+		t.Errorf("GET /api/v1/events?incident_id=x: %d %s, want 400 with the field incident_id", rec.Code, rec.Body)
+	}
 }
 
 type apiError struct{ Code, Field string }

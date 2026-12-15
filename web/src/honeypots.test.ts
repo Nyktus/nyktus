@@ -158,7 +158,7 @@ describe('the secret of a new honeypot', () => {
     const { wrapper } = await make(server('admin', { 'POST /api/v1/honeypots': () => refused('techniques') }));
     expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('true');
     expect(wrapper.get('#techniques').element.parentElement!.querySelector('[role=alert]')?.textContent).toBe(
-      'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or is listed twice.',
+      'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.',
     );
     expect(wrapper.find('[role=region]').exists()).toBe(false);
   });

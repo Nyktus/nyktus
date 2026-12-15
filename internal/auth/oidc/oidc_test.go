@@ -129,6 +129,18 @@ type response struct {
 	body     []byte
 }
 
+// errorField returns the input that the error in the body names.
+func (r response) errorField(t *testing.T) string {
+	t.Helper()
+	var body struct {
+		Error struct{ Field string } `json:"error"`
+	}
+	if err := json.Unmarshal(r.body, &body); err != nil {
+		t.Fatalf("decode error %q: %v", r.body, err)
+	}
+	return body.Error.Field
+}
+
 // get sends a GET request without following redirects. Cookies are sent by
 // hand, because a cookie jar does not send Secure cookies to the plain HTTP
 // test server.
@@ -367,8 +379,8 @@ func TestAuthorize_RejectsAReturnPathThatIsNoPageOfTheConsole(t *testing.T) {
 		"return_to=%2Fa%23b", "return_to=%2Fa+b", "return_to=settings", "return_to=", "return_to=%2Fa&return_to=%2Fb",
 		"return_to=%2F" + strings.Repeat("a", 512),
 	} {
-		if r := e.get(t, "/api/v1/oidc/authorize?"+query); r.status != http.StatusBadRequest || r.cookies[oidc.CookieName] != nil {
-			t.Errorf("%s: status %d, cookie %v; want 400 without a cookie", query, r.status, r.cookies[oidc.CookieName])
+		if r := e.get(t, "/api/v1/oidc/authorize?"+query); r.status != http.StatusBadRequest || r.cookies[oidc.CookieName] != nil || r.errorField(t) != "return_to" {
+			t.Errorf("%s: status %d, body %s, cookie %v; want 400 at the field return_to without a cookie", query, r.status, r.body, r.cookies[oidc.CookieName])
 		}
 	}
 	if n := e.count(t, `SELECT count(*) FROM oidc_logins`); n != 0 {

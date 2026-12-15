@@ -60,7 +60,8 @@ export class ApiError extends Error {
     this.kind = kind;
     this.status = status;
     this.retryAfter = retryAfter;
-    // The name only selects a fixed text, so anything that is not a name of an input is dropped.
+    // The name only selects a fixed text, so anything that is not a name of an input is dropped. Names
+    // nested more than one level, which the server does not send today, fall back to the general text.
     this.field = kind === 'invalid_request' && field !== undefined && /^[a-z_]{1,40}(\.[a-z_]{1,40})?$/.test(field) ? field : undefined;
   }
 }

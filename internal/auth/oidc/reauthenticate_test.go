@@ -200,8 +200,8 @@ func TestReauthenticate_RejectsInvalidRequests(t *testing.T) {
 		"//evil.example.com", "https://evil.example.com", "/\\evil.example.com", "/a#b", "/a b", "settings",
 		"/" + strings.Repeat("a", 512),
 	} {
-		if r := e.get(t, "/api/v1/oidc/reauthenticate?"+url.Values{"return_to": {returnTo}}.Encode(), cookie); r.status != http.StatusBadRequest {
-			t.Errorf("return_to %q: status %d, want 400", returnTo, r.status)
+		if r := e.get(t, "/api/v1/oidc/reauthenticate?"+url.Values{"return_to": {returnTo}}.Encode(), cookie); r.status != http.StatusBadRequest || r.errorField(t) != "return_to" {
+			t.Errorf("return_to %q: status %d, body %s; want 400 at the field return_to", returnTo, r.status, r.body)
 		}
 	}
 	if r := e.get(t, "/api/v1/oidc/reauthenticate"); r.status != http.StatusUnauthorized {

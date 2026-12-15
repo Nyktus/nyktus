@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -54,12 +55,12 @@ func writeDecodeError(w http.ResponseWriter, r *http.Request, err error) {
 		typeErr   *json.UnmarshalTypeError
 		tooLarge  *http.MaxBytesError
 	)
-	status, code, message := http.StatusBadRequest, CodeInvalidRequest, "request body is invalid"
-
+	if errors.As(err, &tooLarge) {
+		WriteError(w, r, http.StatusRequestEntityTooLarge, CodeBodyTooLarge, fmt.Sprintf("request body exceeds %d bytes", tooLarge.Limit))
+		return
+	}
+	message, field := "request body is invalid", ""
 	switch {
-	case errors.As(err, &tooLarge):
-		status, code = http.StatusRequestEntityTooLarge, CodeBodyTooLarge
-		message = fmt.Sprintf("request body exceeds %d bytes", tooLarge.Limit)
 	case errors.Is(err, errTrailingData):
 		message = "request body must contain a single JSON value"
 	case errors.Is(err, io.EOF):
@@ -68,8 +69,18 @@ func writeDecodeError(w http.ResponseWriter, r *http.Request, err error) {
 		message = "request body is not valid JSON"
 	case errors.As(err, &typeErr) && typeErr.Field != "":
 		message = fmt.Sprintf("field %q has an invalid type", typeErr.Field)
+		// The path of a member of the request type, joined with dots as field
+		// demands; anything else, such as the key of a map, which the client
+		// chose, is not named.
+		if memberPath.MatchString(typeErr.Field) {
+			field = typeErr.Field
+		}
 	case strings.HasPrefix(err.Error(), "json: unknown field "):
 		message = strings.TrimPrefix(err.Error(), "json: ")
 	}
-	WriteError(w, r, status, code, message)
+	InvalidField(w, r, field, message)
 }
+
+// memberPath is the form of the names of the members of request types, nested
+// ones joined with dots.
+var memberPath = regexp.MustCompile(`^[a-z_]+(\.[a-z_]+)*$`)

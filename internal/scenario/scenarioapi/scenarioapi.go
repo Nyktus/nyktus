@@ -242,11 +242,18 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removals := scenario.ResourceRemovals{Honeytokens: scenario.RemovalKeep, Honeypots: scenario.RemovalKeep}
-	if v, ok := query[paramHoneytokens]; ok {
-		removals.Honeytokens = scenario.Removal(v)
-	}
-	if v, ok := query[paramHoneypots]; ok {
-		removals.Honeypots = scenario.Removal(v)
+	for _, p := range []struct {
+		name    string
+		removal *scenario.Removal
+	}{{paramHoneytokens, &removals.Honeytokens}, {paramHoneypots, &removals.Honeypots}} {
+		name, removal := p.name, p.removal
+		if v, ok := query[name]; ok {
+			if !scenario.Removal(v).Valid() {
+				invalid(w, r, name, name+" must be keep or delete")
+				return
+			}
+			*removal = scenario.Removal(v)
+		}
 	}
 	if removals.Honeypots == scenario.RemovalDelete && !h.allowed(w, r, p, deleteHoneypots) {
 		return

@@ -90,8 +90,8 @@ func TestUpdateUser_SecondFactorRules(t *testing.T) {
 		t.Errorf("own factor removed")
 	}
 	id, _ := e.signIn(t, "jane@example.com", "viewer")
-	if r := e.do(t, http.MethodPatch, "/api/v1/users/"+id, cookie, map[string]any{"totp_enabled": true, "password": testPassword}); r.status != http.StatusBadRequest {
-		t.Errorf("enable a factor: status %d, want 400", r.status)
+	if r := e.do(t, http.MethodPatch, "/api/v1/users/"+id, cookie, map[string]any{"totp_enabled": true, "password": testPassword}); r.status != http.StatusBadRequest || r.field() != "totp_enabled" {
+		t.Errorf("enable a factor: status %d, body %s; want 400 with the field totp_enabled", r.status, r.raw)
 	}
 
 	// A rename and the removal take effect together and are recorded each.

@@ -30,26 +30,27 @@ func TestWriteError_MapsExpectedErrors(t *testing.T) {
 		err    error
 		status int
 		code   string
+		field  string
 	}{
-		{user.ErrNotFound, http.StatusNotFound, "not_found"},
-		{user.ErrEmailTaken, http.StatusConflict, CodeEmailTaken},
-		{user.ErrLastActiveAdmin, http.StatusConflict, CodeLastActiveAdmin},
-		{ErrOwnAccount, http.StatusConflict, CodeOwnAccount},
-		{ErrOwnSecondFactor, http.StatusConflict, CodeOwnAccount},
-		{user.ErrInvalidTransition, http.StatusConflict, CodeInvalidState},
-		{ErrNotPending, http.StatusConflict, CodeInvalidState},
-		{user.ErrOIDCAccount, http.StatusConflict, CodeOIDCAccount},
-		{session.ErrReauthenticationRequired, http.StatusForbidden, CodeReauthenticationRequired},
-		{ErrPasswordRequired, http.StatusBadRequest, "invalid_request"},
-		{errors.New("database is down"), http.StatusInternalServerError, "internal_error"},
+		{user.ErrNotFound, http.StatusNotFound, "not_found", ""},
+		{user.ErrEmailTaken, http.StatusConflict, CodeEmailTaken, ""},
+		{user.ErrLastActiveAdmin, http.StatusConflict, CodeLastActiveAdmin, ""},
+		{ErrOwnAccount, http.StatusConflict, CodeOwnAccount, ""},
+		{ErrOwnSecondFactor, http.StatusConflict, CodeOwnAccount, ""},
+		{user.ErrInvalidTransition, http.StatusConflict, CodeInvalidState, ""},
+		{ErrNotPending, http.StatusConflict, CodeInvalidState, ""},
+		{user.ErrOIDCAccount, http.StatusConflict, CodeOIDCAccount, ""},
+		{session.ErrReauthenticationRequired, http.StatusForbidden, CodeReauthenticationRequired, ""},
+		{ErrPasswordRequired, http.StatusBadRequest, "invalid_request", "password"},
+		{errors.New("database is down"), http.StatusInternalServerError, "internal_error", ""},
 	}
 	for _, tt := range tests {
 		rec := httptest.NewRecorder()
 		h.writeError(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/", nil), "test", fmt.Errorf("wrapped: %w", tt.err))
 		var body struct {
-			Error struct{ Code string } `json:"error"`
+			Error struct{ Code, Field string } `json:"error"`
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != tt.status || body.Error.Code != tt.code {
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != tt.status || body.Error.Code != tt.code || body.Error.Field != tt.field {
 			t.Errorf("writeError(%v) = %d %s, want %d %s", tt.err, rec.Code, rec.Body, tt.status, tt.code)
 		}
 	}
