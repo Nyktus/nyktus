@@ -132,8 +132,12 @@ func (failingTB) Fatalf(string, ...any) { panic("fatal") }
 // templateOf returns a family and a key that no other test uses, and drops the
 // databases of the template when the test ends. A family of its own keeps the
 // cleanup of the templates of other tests, and of the schema, away from them.
+// Without a server it skips the test here: a skip inside the code under test,
+// reached through failingTB, would end the goroutine without a panic and look
+// like a preparation that did not stop the test.
 func templateOf(t *testing.T) (family, key, name string) {
 	t.Helper()
+	serverURL(t)
 	family, key = strings.ToLower(rand.Text())[:12], strings.ToLower(rand.Text())[:12]
 	name = templatePrefix(family) + key
 	t.Cleanup(func() {
