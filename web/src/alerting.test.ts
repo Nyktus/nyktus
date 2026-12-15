@@ -459,7 +459,7 @@ describe('a new alert channel', () => {
       await confirm(wrapper);
       expect(dialog(wrapper).find('[role=alert]').exists()).toBe(false);
       await confirm(wrapper);
-      expect(dialog(wrapper).get('[role=alert]').text()).toBe('Your sign-in is not confirmed yet. Sign in again in the new tab first.');
+      expect(dialog(wrapper).get('[role=alert]').text()).toBe('Your sign-in is not confirmed, or no longer. Sign in again in the new tab and confirm here within five minutes.');
       expect(dialog(wrapper).find('a[target=_blank]').exists()).toBe(true);
     });
 
@@ -489,9 +489,10 @@ describe('a new alert channel', () => {
 });
 
 describe('the page after a sign-in in a new tab', () => {
-  test('says that the sign-in is confirmed and where to go on', async () => {
+  test('says where to go on, and does not claim a confirmation that only the server knows', async () => {
     const { wrapper } = await boot(server('admin', {}, 'oidc'), '/reauthenticated');
-    expect(wrapper.get('h1').text()).toBe('Sign-in confirmed');
+    expect(wrapper.get('h1').text()).toBe('Sign in again');
+    expect(wrapper.text()).not.toContain('confirmed');
     expect(wrapper.get('[role=status]').text()).toContain('Close this tab and confirm in the tab that you came from');
   });
 
@@ -501,6 +502,8 @@ describe('the page after a sign-in in a new tab', () => {
     expect(wrapper.get('main [role=alert]').text()).toBe(
       'The identity provider could not confirm your sign-in. Close this tab and try again from the tab that you came from.',
     );
+    expect(wrapper.get('h1').text()).toBe('Sign in again');
+    expect(wrapper.find('main [role=status]').exists()).toBe(false);
     expect(globalThis.location.hash).toBe('');
   });
 });
