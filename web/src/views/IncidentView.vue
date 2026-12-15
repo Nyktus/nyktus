@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from '../components/HelpLink.vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { Incident, TriageIncidentRequest } from '../api/generated';
-import { errorText } from '../api/messages';
+import { errorText, fieldText, shownAtField } from '../api/messages';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import IncidentDeliveries from '../components/IncidentDeliveries.vue';
 import IncidentEvents from '../components/IncidentEvents.vue';
@@ -47,10 +47,21 @@ const severity = ref<Incident['severity'] | ''>('');
 const overrideTechniques = ref(false);
 const techniques = ref('');
 
+// A technique that the server refused, such as one that ATT&CK does not have, stays at the
+// field until the user changes it.
+const refused = ref<ApiError>();
+watch([techniques, overrideTechniques], () => (refused.value = undefined));
+
 const parsed = computed(() => parseTechniques(techniques.value));
-const problem = computed(() =>
-  overrideTechniques.value && parsed.value.invalid.length > 0 ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') }) : undefined,
-);
+const problem = computed(() => {
+  if (!overrideTechniques.value) {
+    return undefined;
+  }
+  if (parsed.value.invalid.length > 0) {
+    return t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') });
+  }
+  return refused.value === undefined ? undefined : fieldText(refused.value);
+});
 
 function show(failure: unknown): string {
   return errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
@@ -90,6 +101,10 @@ async function triage(body: TriageIncidentRequest): Promise<Incident | undefined
   try {
     return (await api.call('triageIncident', { path: { id: id.value }, body })).body;
   } catch (failure) {
+    if (failure instanceof ApiError && shownAtField(failure, ['techniques_override'])) {
+      refused.value = failure;
+      return undefined;
+    }
     error.value = show(failure);
     if (failure instanceof ApiError && failure.kind === 'invalid_state') {
       // Someone else moved the status; show where it is now.

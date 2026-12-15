@@ -25,8 +25,12 @@ type ErrorResponse struct {
 // ErrorDetail describes an error to the client. Its message never contains internal
 // details; those are logged under the same request ID.
 type ErrorDetail struct {
-	Code      string `json:"code"`
-	Message   string `json:"message"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Field names the input that a 400 is about, the member of the body or the
+	// parameter of the query, with a dot between the names of nested members,
+	// so that a client can show the message at its field.
+	Field     string `json:"field,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
 }
 
@@ -70,6 +74,18 @@ func WriteError(w http.ResponseWriter, r *http.Request, status int, code, messag
 	WriteJSON(w, status, ErrorResponse{Error: ErrorDetail{
 		Code:      code,
 		Message:   message,
+		RequestID: request.ID(r.Context()),
+	}})
+}
+
+// InvalidField writes the 400 response for an input that is not valid. field
+// names it, such as "redirect_url" or "header.value", and is empty when the
+// request as a whole is at fault, such as one that changes nothing.
+func InvalidField(w http.ResponseWriter, r *http.Request, field, message string) {
+	WriteJSON(w, http.StatusBadRequest, ErrorResponse{Error: ErrorDetail{
+		Code:      CodeInvalidRequest,
+		Message:   message,
+		Field:     field,
 		RequestID: request.ID(r.Context()),
 	}})
 }

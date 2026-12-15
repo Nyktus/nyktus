@@ -217,7 +217,7 @@ func decodeLang(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return defaultLang, true
 	}
 	if !slices.Contains(catalog.Languages, lang) {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, "lang must be en or de")
+		httpx.InvalidField(w, r, "lang", "lang must be en or de")
 		return "", false
 	}
 	return lang, true

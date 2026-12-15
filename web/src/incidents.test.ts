@@ -16,6 +16,7 @@ import {
   incident,
   incidentId,
   json,
+  refused,
   scenario,
   scenarioId,
   sensorEvent,
@@ -524,6 +525,22 @@ describe('an incident', () => {
         { techniques_override: [] },
         { techniques_override: null },
       ]);
+    });
+
+    test('says at the field which techniques the server refused, and sends nothing until they change', async () => {
+      const s = server('admin', { [`PATCH ${detail}`]: () => refused('techniques_override') });
+      const { wrapper } = await boot(s, path);
+      await wrapper.get('#override-techniques').setValue(true);
+      await wrapper.get('#techniques').setValue('T9999');
+      await submit(wrapper);
+      expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('true');
+      expect(wrapper.get('#techniques').element.parentElement!.querySelector('[role=alert]')?.textContent).toBe(
+        'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or is listed twice.',
+      );
+      await submit(wrapper);
+      expect(patches(s)).toHaveLength(1);
+      await wrapper.get('#techniques').setValue('T1078');
+      expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('false');
     });
 
     test('starts the override from the techniques of the events', async () => {

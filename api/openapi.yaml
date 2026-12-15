@@ -5433,6 +5433,14 @@ components:
             message:
               type: string
               description: Human-readable description without internal details.
+            field:
+              type: string
+              description: |
+                The input that an `invalid_request` is about: the member of the
+                body or the parameter of the query, with a dot between the names of
+                nested members, such as `header.value`. Absent when the request as a
+                whole is at fault, such as a change that changes nothing.
+              examples: [redirect_url]
             request_id:
               type: string
               description: Correlates the response with the server log.

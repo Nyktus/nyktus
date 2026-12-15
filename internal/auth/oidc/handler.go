@@ -143,8 +143,7 @@ func (h *Handler) returnTo(w http.ResponseWriter, r *http.Request) (string, bool
 	case len(values) == 1 && ValidReturnTo(values[0]):
 		return values[0], true
 	}
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest,
-		"return_to must be a path of the console, such as /settings, without a fragment")
+	httpx.InvalidField(w, r, "return_to", "return_to must be a path of the console, such as /settings, without a fragment")
 	return "", false
 }
 

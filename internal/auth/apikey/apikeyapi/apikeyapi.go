@@ -131,15 +131,15 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeInvalidName(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, "name: 1 to 64 printable characters without surrounding whitespace")
+	httpx.InvalidField(w, r, "name", "name: 1 to 64 printable characters without surrounding whitespace")
 }
 
 func writeInvalidScopes(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, "scopes: distinct permissions that API keys may carry; a scope to write requires the scope to read the same resource")
+	httpx.InvalidField(w, r, "scopes", "scopes: distinct permissions that API keys may carry; a scope to write requires the scope to read the same resource")
 }
 
 func writeInvalidExpiry(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, "expires_at: a time in the future, at most three years away")
+	httpx.InvalidField(w, r, "expires_at", "expires_at: a time in the future, at most three years away")
 }
 
 // Revoke handles DELETE /api/v1/api-keys/{id}.

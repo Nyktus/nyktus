@@ -10,7 +10,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { OperationTypes } from '../api/generated';
-import { errorText } from '../api/messages';
+import { errorText, shownAtField } from '../api/messages';
 import HoneypotForm from '../components/HoneypotForm.vue';
 import SecretReveal from '../components/SecretReveal.vue';
 import { t } from '../i18n';
@@ -26,6 +26,17 @@ const scenario = computed(() => (typeof route.query.scenario === 'string' ? rout
 const prefill = computed(() => readHoneypotPrefill(route.query));
 const busy = ref(false);
 const error = ref<string | undefined>();
+// A refusal that names a field of the form is shown there instead of above it.
+const rejected = ref<ApiError>();
+const formFields = ['techniques'] as const;
+function refuse(failure: unknown): void {
+  const e = failure instanceof ApiError ? failure : new ApiError('server', 0);
+  if (shownAtField(e, formFields)) {
+    rejected.value = e;
+  } else {
+    error.value = errorText(e);
+  }
+}
 const createdId = ref<string | undefined>();
 // Set when the page of the honeypot did not open, so that the user is not left with a title and nothing else.
 const leaveFailed = ref(false);
@@ -50,12 +61,13 @@ async function finish(): Promise<void> {
 async function create(body: Body): Promise<void> {
   busy.value = true;
   error.value = undefined;
+  rejected.value = undefined;
   try {
     const result = (await api.call('createHoneypot', { body })).body;
     createdId.value = result.id;
     revealed.value = result.sensor_config;
   } catch (failure) {
-    error.value = errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
+    refuse(failure);
   } finally {
     busy.value = false;
   }
@@ -81,7 +93,7 @@ onBeforeUnmount(discard);
         <RouterLink class="button button-primary" :to="{ name: 'honeypot', params: { id: createdId } }">{{ t('honeypots.title') }}</RouterLink>
       </p>
     </template>
-    <HoneypotForm v-else :key="route.fullPath" :scenario="scenario" :prefill="prefill" :busy="busy" :submit-label="t('honeypots.create.submit')" @create="create" />
+    <HoneypotForm v-else :key="route.fullPath" :scenario="scenario" :prefill="prefill" :busy="busy" :rejected="rejected" :submit-label="t('honeypots.create.submit')" @create="create" />
   </section>
 </template>
 

@@ -4,7 +4,7 @@
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { arrive, boot, submit, type } from './testing/boot';
-import { failure, fakeServer, honeypot, honeypotConfig, honeypotId, honeypotSecret, json, noContent, scenario, scenarioId, sessionBody, withSecret } from './testing/fakeServer';
+import { failure, fakeServer, honeypot, honeypotConfig, honeypotId, honeypotSecret, json, noContent, refused, scenario, scenarioId, sessionBody, withSecret } from './testing/fakeServer';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -153,6 +153,15 @@ describe('the secret of a new honeypot', () => {
     await submit(app.wrapper);
     return { ...app, s };
   }
+
+  test('says at the field which techniques the server refused, and shows no secret', async () => {
+    const { wrapper } = await make(server('admin', { 'POST /api/v1/honeypots': () => refused('techniques') }));
+    expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('true');
+    expect(wrapper.get('#techniques').element.parentElement!.querySelector('[role=alert]')?.textContent).toBe(
+      'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or is listed twice.',
+    );
+    expect(wrapper.find('[role=region]').exists()).toBe(false);
+  });
 
   test('offers an MCP honeypot and says what it emulates', async () => {
     const app = await boot(server('admin'), '/honeypots/new');

@@ -88,7 +88,7 @@ export function createClient(options: ClientOptions) {
     }
 
     const failure = await readError(response);
-    const error = new ApiError(classify(response.status, failure.code), response.status, failure.retryAfter);
+    const error = new ApiError(classify(response.status, failure.code), response.status, failure.retryAfter, failure.field);
     if (error.kind === 'unauthenticated' && info.access !== 'public') {
       options.onUnauthenticated?.();
     }
@@ -119,23 +119,27 @@ async function readBody(response: Response, binary: boolean): Promise<unknown> {
 }
 
 /**
- * Reads the code of an error body and the delay that the server named. Anything
- * else in the response, such as the page of a proxy, is ignored.
+ * Reads the code of an error body, the input that it names and the delay that the
+ * server named. Anything else in the response, such as the page of a proxy, is ignored.
  */
-async function readError(response: Response): Promise<{ code: string | undefined; retryAfter: number | undefined }> {
+async function readError(response: Response): Promise<{ code: string | undefined; field: string | undefined; retryAfter: number | undefined }> {
   let code: string | undefined;
+  let field: string | undefined;
   try {
     const body: unknown = await response.json();
-    const error = (body as { error?: { code?: unknown } } | null)?.error;
+    const error = (body as { error?: { code?: unknown; field?: unknown } } | null)?.error;
     if (typeof error?.code === 'string') {
       code = error.code;
+    }
+    if (typeof error?.field === 'string') {
+      field = error.field;
     }
   } catch {
     // The body is not ours.
   }
   const header = response.headers.get('Retry-After');
   const seconds = header !== null && /^\d{1,7}$/.test(header) ? Number(header) : undefined;
-  return { code, retryAfter: seconds };
+  return { code, field, retryAfter: seconds };
 }
 
 export type Client = ReturnType<typeof createClient>;

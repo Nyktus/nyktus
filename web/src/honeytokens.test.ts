@@ -4,7 +4,7 @@
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { arrive, boot, submit, type } from './testing/boot';
-import { failure, fakeServer, honeytoken, json, noContent, scenario, scenarioId, sessionBody } from './testing/fakeServer';
+import { failure, fakeServer, honeytoken, json, noContent, refused, scenario, scenarioId, sessionBody } from './testing/fakeServer';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -217,6 +217,30 @@ describe('creating a honeytoken', () => {
     await type(wrapper, '#name', 'DNS');
     await submit(wrapper);
     expect(wrapper.get('[role=alert]').text()).toContain('NYKTUS_DNS_ZONES');
+  });
+
+  test.each([
+    ['redirect_url', '#redirect', 'javascript:alert(1)', 'The redirect must be an http or https address with a host name, not an IP address, and without a user name.'],
+    ['techniques', '#techniques', 'T9999', 'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or is listed twice.'],
+  ])('says at the field what the server refused of %s, until the field changes', async (field, input, value, said) => {
+    const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => refused(field) }));
+    await type(wrapper, '#name', 'Keep me');
+    await type(wrapper, input, value);
+    await submit(wrapper);
+    const at = wrapper.get(input).element.parentElement!;
+    expect(at.querySelector('[role=alert]')?.textContent).toBe(said);
+    expect(wrapper.get(input).attributes('aria-invalid')).toBe('true');
+    expect(wrapper.findAll('[role=alert]')).toHaveLength(1);
+    expect(wrapper.text()).not.toContain('must be something else');
+    await type(wrapper, input, 'T1078');
+    expect(at.querySelector('[role=alert]')).toBeNull();
+  });
+
+  test('says above the form what the server refused of a field that the form explains nowhere else', async () => {
+    const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => refused('notes') }));
+    await type(wrapper, '#name', 'Keep me');
+    await submit(wrapper);
+    expect(wrapper.get('[role=alert]').text()).toBe('The notes are too long or hold control characters other than line breaks and tabs.');
   });
 
   test('keeps the form for a failure', async () => {

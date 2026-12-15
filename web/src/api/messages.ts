@@ -1,8 +1,40 @@
 // SPDX-FileCopyrightText: The Nyktus Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { formatMinutes, t } from '../i18n';
+import { formatMinutes, t, type MessageKey } from '../i18n';
 import type { ApiError } from './errors';
+
+/** The inputs that the server may name in an invalid request and that the console explains. */
+const fieldTexts = new Map<string, MessageKey & `invalidField.${string}`>(Object.entries({
+  name: 'invalidField.name',
+  display_name: 'invalidField.display_name',
+  notes: 'invalidField.notes',
+  redirect_url: 'invalidField.redirect_url',
+  techniques: 'invalidField.techniques',
+  techniques_override: 'invalidField.techniques_override',
+  engage_activities: 'invalidField.engage_activities',
+  url: 'invalidField.url',
+  'header.name': 'invalidField.header.name',
+  'header.value': 'invalidField.header.value',
+  recipients: 'invalidField.recipients',
+  email: 'invalidField.email',
+  password: 'invalidField.password',
+  new_password: 'invalidField.new_password',
+  expires_at: 'invalidField.expires_at',
+  scopes: 'invalidField.scopes',
+} as const));
+
+/** Tells whether a form that has the inputs fields shows the refusal at the one it names, instead of above the form. */
+export function shownAtField(error: ApiError, fields: readonly string[]): boolean {
+  return error.field !== undefined && fields.includes(error.field) && fieldText(error) !== undefined;
+}
+
+/** Returns the text that explains what is wrong with the input that the server named, if the console knows it. */
+export function fieldText(error: ApiError): string | undefined {
+  // A map, so that a name such as constructor finds nothing of an object.
+  const key = error.field === undefined ? undefined : fieldTexts.get(error.field);
+  return key === undefined ? undefined : t(key);
+}
 
 /** How long a lock lasts when the server does not say; it is the fixed lock of 15 minutes. */
 const defaultLockSeconds = 15 * 60;
@@ -26,7 +58,7 @@ export function errorText(error: ApiError): string {
     case 'unauthenticated':
       return t('error.unauthenticated');
     case 'invalid_request':
-      return t('error.invalid_request');
+      return fieldText(error) ?? t('error.invalid_request');
     case 'not_found':
       return t('error.not_found');
     case 'conflict':

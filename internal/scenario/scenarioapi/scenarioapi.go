@@ -215,7 +215,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		SetEngageActivities: req.EngageActivities.Set,
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "request must change name, notes or engage_activities")
+		invalid(w, r, "", "request must change name, notes or engage_activities")
 		return
 	}
 	s, err := scenario.Update(r.Context(), h.db, p.Actor(), r.PathValue("id"), c)
@@ -319,15 +319,15 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	case errors.Is(err, scenario.ErrNotFound), errors.Is(err, scenario.ErrDeceptionNotAdded):
 		httpx.NotFound(w, r)
 	case errors.Is(err, scenario.ErrInvalidName):
-		invalid(w, r, nameRule)
+		invalid(w, r, "name", nameRule)
 	case errors.Is(err, scenario.ErrInvalidNotes):
-		invalid(w, r, notesRule)
+		invalid(w, r, "notes", notesRule)
 	case errors.Is(err, scenario.ErrInvalidEngageActivities):
-		invalid(w, r, activitiesRule)
+		invalid(w, r, "engage_activities", activitiesRule)
 	case errors.Is(err, scenario.ErrInvalidRemoval):
-		invalid(w, r, removalRule)
+		invalid(w, r, "", removalRule)
 	case errors.Is(err, scenario.ErrInvalidLanguage):
-		invalid(w, r, languageRule)
+		invalid(w, r, "language", languageRule)
 	case errors.Is(err, scenario.ErrDeceptionAdded):
 		httpx.WriteError(w, r, http.StatusConflict, codeDeceptionAdded, "the deception is part of the scenario already")
 	case errors.Is(err, scenario.ErrDNSNotConfigured):
@@ -338,8 +338,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	}
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }
 
 // applyRequest is the request to apply a deception. The optional members
@@ -464,7 +464,7 @@ func (h *Handler) AddDeception(w http.ResponseWriter, r *http.Request) {
 	}
 	d, ok := h.catalog.Lookup(req.DeceptionID)
 	if !ok {
-		invalid(w, r, "deception_id must be a deception of the catalog")
+		invalid(w, r, "deception_id", "deception_id must be a deception of the catalog")
 		return
 	}
 	applied, err := scenario.AddDeception(r.Context(), h.db, p.Actor(), scenario.Addition{

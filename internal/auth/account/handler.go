@@ -150,16 +150,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	email, err := user.ParseEmail(req.Email)
 	if err != nil {
-		invalid(w, r, "email must be a single address such as name@example.com")
+		invalid(w, r, "email", "email must be a single address such as name@example.com")
 		return
 	}
 	name, err := user.ParseDisplayName(req.DisplayName)
 	if err != nil {
-		invalid(w, r, displayNameRule)
+		invalid(w, r, "display_name", displayNameRule)
 		return
 	}
 	if !req.Role.Valid() {
-		invalid(w, r, roleRule)
+		invalid(w, r, "role", roleRule)
 		return
 	}
 	created, link, err := h.svc.Create(r.Context(), p, NewAccount{Email: email, DisplayName: name, Role: req.Role})
@@ -206,10 +206,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case c.DisplayName == nil && c.Role == nil && c.Status == nil && !c.RemoveTOTP:
-		invalid(w, r, "request must change display_name, role, status or totp_enabled")
+		invalid(w, r, "", "request must change display_name, role, status or totp_enabled")
 		return
 	case req.TOTPEnabled.Set && req.TOTPEnabled.Value:
-		invalid(w, r, "totp_enabled can only be false; users enable their second factor themselves")
+		invalid(w, r, "totp_enabled", "totp_enabled can only be false; users enable their second factor themselves")
 		return
 	case c.RemoveTOTP && (p.Method != audit.AuthSession || p.SessionID == ""):
 		// A leaked API key must not strip the second factor of other accounts,
@@ -217,16 +217,16 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, http.StatusForbidden, httpx.CodeForbidden, "only a signed-in session can remove a second factor")
 		return
 	case !c.RemoveTOTP && req.Password.Set:
-		invalid(w, r, "password is only used to remove a second factor")
+		invalid(w, r, "password", "password is only used to remove a second factor")
 		return
 	case c.DisplayName != nil && !validDisplayName(*c.DisplayName):
-		invalid(w, r, displayNameRule)
+		invalid(w, r, "display_name", displayNameRule)
 		return
 	case c.Role != nil && !c.Role.Valid():
-		invalid(w, r, roleRule)
+		invalid(w, r, "role", roleRule)
 		return
 	case c.Status != nil && *c.Status != user.StatusActive && *c.Status != user.StatusDeactivated:
-		invalid(w, r, "status must be active or deactivated")
+		invalid(w, r, "status", "status must be active or deactivated")
 		return
 	}
 	u, err := h.svc.Update(r.Context(), p, r.PathValue("id"), c)
@@ -332,7 +332,7 @@ func (h *Handler) redeem(w http.ResponseWriter, r *http.Request, pu purpose, set
 	hash, err := h.hasher.Hash(ctx, req.Password)
 	switch {
 	case errors.Is(err, password.ErrTooShort), errors.Is(err, password.ErrTooLong), errors.Is(err, password.ErrInvalidUTF8):
-		invalid(w, r, err.Error())
+		invalid(w, r, "password", err.Error())
 		return user.User{}, false
 	case err != nil:
 		httpx.ServerError(w, r, h.logger, "account: hash password", err)
@@ -361,8 +361,8 @@ func validDisplayName(s string) bool {
 	return err == nil
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }
 
 // principal returns the principal that the authorizer attached to the request.
@@ -407,7 +407,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 		httpx.WriteError(w, r, http.StatusForbidden, CodeReauthenticationRequired,
 			"sign in at the identity provider again through GET /api/v1/oidc/reauthenticate, then repeat the request within 5 minutes")
 	case errors.Is(err, ErrPasswordRequired):
-		invalid(w, r, "password is required to remove a second factor")
+		invalid(w, r, "password", "password is required to remove a second factor")
 	case errors.Is(err, user.ErrOIDCAccount):
 		httpx.WriteError(w, r, http.StatusConflict, CodeOIDCAccount,
 			"the account signs in through the identity provider, which manages its password and role")

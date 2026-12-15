@@ -9,7 +9,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { Honeytoken, OperationTypes } from '../api/generated';
-import { errorText } from '../api/messages';
+import { errorText, shownAtField } from '../api/messages';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import CopyButton from '../components/CopyButton.vue';
 import HoneytokenForm from '../components/HoneytokenForm.vue';
@@ -29,6 +29,17 @@ const honeytoken = ref<Honeytoken | undefined>();
 const loading = ref(true);
 const missing = ref(false);
 const error = ref<string | undefined>();
+// A refusal that names a field of the form is shown there instead of above it.
+const rejected = ref<ApiError>();
+const formFields = ['redirect_url', 'techniques'] as const;
+function refuse(failure: unknown): void {
+  const e = failure instanceof ApiError ? failure : new ApiError('server', 0);
+  if (shownAtField(e, formFields)) {
+    rejected.value = e;
+  } else {
+    error.value = errorText(e);
+  }
+}
 const saved = ref(false);
 const busy = ref(false);
 const confirming = ref(false);
@@ -59,6 +70,7 @@ async function load(): Promise<void> {
 
 async function update(body: OperationTypes['updateHoneytoken']['body']): Promise<void> {
   error.value = undefined;
+  rejected.value = undefined;
   saved.value = false;
   if (Object.keys(body).length === 0) {
     saved.value = true;
@@ -69,7 +81,7 @@ async function update(body: OperationTypes['updateHoneytoken']['body']): Promise
     honeytoken.value = (await api.call('updateHoneytoken', { path: { id: id.value }, body })).body;
     saved.value = true;
   } catch (failure) {
-    error.value = show(failure);
+    refuse(failure);
   } finally {
     busy.value = false;
   }
@@ -188,7 +200,7 @@ onMounted(load);
       <div v-if="canWrite" class="section panel narrow">
         <h2>{{ t('honeytokens.change') }}</h2>
         <p v-if="saved" class="notice notice-ok" role="status">{{ t('common.saved') }}</p>
-        <HoneytokenForm :key="honeytoken.updated_at" :existing="honeytoken" :busy="busy" :submit-label="t('common.save')" @update="update" />
+        <HoneytokenForm :key="honeytoken.updated_at" :existing="honeytoken" :busy="busy" :rejected="rejected" :submit-label="t('common.save')" @update="update" />
       </div>
 
       <ConfirmDialog

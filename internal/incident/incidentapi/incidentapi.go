@@ -136,7 +136,7 @@ func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 		for name := range strings.SplitSeq(s, ",") {
 			status := incident.Status(name)
 			if !slices.Contains(incident.Statuses, status) {
-				invalid(w, r, "status must list open, acknowledged or closed, separated by commas")
+				invalid(w, r, "status", "status must list open, acknowledged or closed, separated by commas")
 				return
 			}
 			f.Statuses = append(f.Statuses, status)
@@ -144,7 +144,7 @@ func (h *Handler) ListIncidents(w http.ResponseWriter, r *http.Request) {
 	}
 	if s, ok := q.Filters[filterResourceID]; ok {
 		if !httpx.ValidID(s) {
-			invalid(w, r, "resource_id must be a UUID in lower case")
+			invalid(w, r, "resource_id", "resource_id must be a UUID in lower case")
 			return
 		}
 		f.ResourceID = s
@@ -209,7 +209,7 @@ func (h *Handler) UpdateIncident(w http.ResponseWriter, r *http.Request) {
 		c.TechniquesOverride = req.TechniquesOverride.Value
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "request must change status, notes, severity_override or techniques_override")
+		invalid(w, r, "", "request must change status, notes, severity_override or techniques_override")
 		return
 	}
 	i, err := incident.Triage(r.Context(), h.db, p.Actor(), r.PathValue("id"), c)
@@ -350,7 +350,7 @@ func (h *Handler) ListEvents(w http.ResponseWriter, r *http.Request) {
 	var f incident.EventFilter
 	if s, ok := q.Filters[filterIncidentID]; ok {
 		if !httpx.ValidID(s) {
-			invalid(w, r, "incident_id must be a UUID in lower case")
+			invalid(w, r, "incident_id", "incident_id must be a UUID in lower case")
 			return
 		}
 		f.IncidentID = s
@@ -430,18 +430,18 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 		httpx.WriteError(w, r, http.StatusConflict, codeInvalidState,
 			"the status of an incident only moves forward, from open over acknowledged to closed; a closed incident stays closed")
 	case errors.Is(err, incident.ErrInvalidStatus):
-		invalid(w, r, statusRule)
+		invalid(w, r, "status", statusRule)
 	case errors.Is(err, incident.ErrInvalidSeverity):
-		invalid(w, r, severityRule)
+		invalid(w, r, "severity_override", severityRule)
 	case errors.Is(err, incident.ErrInvalidNotes):
-		invalid(w, r, notesRule)
+		invalid(w, r, "notes", notesRule)
 	case errors.Is(err, incident.ErrInvalidTechniques):
-		invalid(w, r, techniquesRule)
+		invalid(w, r, "techniques_override", techniquesRule)
 	default:
 		httpx.ServerError(w, r, h.logger, op, err)
 	}
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }

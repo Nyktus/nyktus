@@ -5,8 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from './HelpLink.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import type { ApiError } from '../api/errors';
 import type { Honeytoken, OperationTypes } from '../api/generated';
+import { fieldText } from '../api/messages';
 import { t } from '../i18n';
 import ScenarioSelect from './ScenarioSelect.vue';
 import { honeytokenTypes, severities } from '../resourceChoices';
@@ -25,6 +27,8 @@ const props = defineProps<{
   prefill?: Prefill;
   busy: boolean;
   submitLabel: string;
+  /** The last refusal of the server, shown at the field that it names if the form has it. */
+  rejected?: ApiError;
 }>();
 
 const emit = defineEmits<{ create: [body: Create]; update: [body: Update] }>();
@@ -41,10 +45,26 @@ const techniques = ref(props.existing?.techniques.join(', ') ?? props.prefill?.t
 const severity = ref<Honeytoken['severity'] | ''>(props.existing?.severity ?? props.prefill?.severity ?? '');
 const scenarioId = ref('');
 
+// What the server refused stays at its field until the user changes that field.
+const refused = ref(props.rejected);
+watch(
+  () => props.rejected,
+  (rejected) => (refused.value = rejected),
+);
+watch(redirect, () => forget('redirect_url'));
+watch(techniques, () => forget('techniques'));
+function forget(field: string): void {
+  if (refused.value?.field === field) {
+    refused.value = undefined;
+  }
+}
+const refusedAt = (field: string) => (refused.value?.field === field ? fieldText(refused.value) : undefined);
+
 const parsed = computed(() => parseTechniques(techniques.value));
 const problem = computed(() =>
-  parsed.value.invalid.length > 0 ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') }) : undefined,
+  parsed.value.invalid.length > 0 ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') }) : refusedAt('techniques'),
 );
+const redirectProblem = computed(() => refusedAt('redirect_url'));
 const showRedirect = computed(() => type.value === 'web_url');
 
 const nameMissing = ref(false);
@@ -134,8 +154,10 @@ function send(): void {
         autocomplete="off"
         spellcheck="false"
         aria-describedby="redirect-hint"
+        :aria-invalid="redirectProblem !== undefined"
       />
       <span id="redirect-hint" class="hint">{{ t('honeytokens.redirectHint') }}</span>
+      <span v-if="redirectProblem" class="hint problem" role="alert">{{ redirectProblem }}</span>
     </div>
 
     <div class="field">

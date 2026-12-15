@@ -95,6 +95,22 @@ func TestDecodeJSON(t *testing.T) {
 	}
 }
 
+func TestInvalidField_NamesTheFieldOnlyWhenThereIsOne(t *testing.T) {
+	t.Parallel()
+
+	for field, want := range map[string]string{"header.value": `"field":"header.value"`, "": ""} {
+		w := httptest.NewRecorder()
+		InvalidField(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), field, "header.value must be printable")
+		got := decodeErrorResponse(t, w)
+		if w.Code != http.StatusBadRequest || got.Error.Code != CodeInvalidRequest || got.Error.Field != field {
+			t.Errorf("field %q: %d %s, want 400 invalid_request with the field", field, w.Code, w.Body)
+		}
+		if want == "" && strings.Contains(w.Body.String(), `"field"`) {
+			t.Errorf("field %q: body %s names a field, want none", field, w.Body)
+		}
+	}
+}
+
 func TestServerError_LogsDetailsAndHidesThem(t *testing.T) {
 	t.Parallel()
 

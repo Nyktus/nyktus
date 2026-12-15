@@ -9,7 +9,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { Honeypot, OperationTypes } from '../api/generated';
-import { errorText } from '../api/messages';
+import { errorText, shownAtField } from '../api/messages';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import HoneypotForm from '../components/HoneypotForm.vue';
 import HoneypotStatusBadge from '../components/HoneypotStatusBadge.vue';
@@ -29,6 +29,17 @@ const honeypot = ref<Honeypot | undefined>();
 const loading = ref(true);
 const missing = ref(false);
 const error = ref<string | undefined>();
+// A refusal that names a field of the form is shown there instead of above it.
+const rejected = ref<ApiError>();
+const formFields = ['techniques'] as const;
+function refuse(failure: unknown): void {
+  const e = failure instanceof ApiError ? failure : new ApiError('server', 0);
+  if (shownAtField(e, formFields)) {
+    rejected.value = e;
+  } else {
+    error.value = errorText(e);
+  }
+}
 const saved = ref(false);
 const busy = ref(false);
 const deleting = ref(false);
@@ -63,6 +74,7 @@ async function load(): Promise<void> {
 
 async function update(body: OperationTypes['updateHoneypot']['body']): Promise<void> {
   error.value = undefined;
+  rejected.value = undefined;
   saved.value = false;
   if (Object.keys(body).length === 0) {
     saved.value = true;
@@ -73,7 +85,7 @@ async function update(body: OperationTypes['updateHoneypot']['body']): Promise<v
     honeypot.value = (await api.call('updateHoneypot', { path: { id: id.value }, body })).body;
     saved.value = true;
   } catch (failure) {
-    error.value = show(failure);
+    refuse(failure);
   } finally {
     busy.value = false;
   }
@@ -184,7 +196,7 @@ onBeforeUnmount(discard);
       <div v-if="canWrite" class="section panel narrow">
         <h2>{{ t('honeypots.change') }}</h2>
         <p v-if="saved" class="notice notice-ok" role="status">{{ t('common.saved') }}</p>
-        <HoneypotForm :key="honeypot.updated_at" :existing="honeypot" :busy="busy" :submit-label="t('common.save')" @update="update" />
+        <HoneypotForm :key="honeypot.updated_at" :existing="honeypot" :busy="busy" :rejected="rejected" :submit-label="t('common.save')" @update="update" />
       </div>
 
       <ConfirmDialog
