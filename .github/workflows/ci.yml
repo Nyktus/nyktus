@@ -84,6 +84,9 @@ jobs:
       - run: make tidy
       - run: make vuln
       - run: make build
+      # Without a database every database test has to skip, as for a contributor
+      # who runs "make check"; the job "test" requires them and would not notice.
+      - run: make test
 
   secrets:
     runs-on: ubuntu-24.04
