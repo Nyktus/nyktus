@@ -5,7 +5,6 @@
   "title": "SQL Server procedure that travels with every backup",
   "summary": "SQL for a stored procedure of your SQL Server database. Whoever restores a backup and runs the procedure resolves the name of a DNS honeytoken.",
   "techniques": ["T1213", "T1005"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Share host",

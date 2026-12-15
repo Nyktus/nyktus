@@ -15,7 +15,6 @@ import ScenarioDeceptionBlock from '../components/ScenarioDeceptionBlock.vue';
 import ScenarioForm from '../components/ScenarioForm.vue';
 import ScenarioResources from '../components/ScenarioResources.vue';
 import TimeStamp from '../components/TimeStamp.vue';
-import { engageLabel, useEngageNames } from '../engageNames';
 import { t } from '../i18n';
 import { session } from '../session';
 
@@ -55,7 +54,6 @@ const removing = ref(false);
 const titles = ref<Record<string, string> | undefined>();
 const titlesFailed = ref(false);
 const details = ref<Record<string, CatalogDeception | 'failed'>>({});
-const engageNames = useEngageNames();
 
 function show(failure: unknown): string {
   return errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
@@ -193,10 +191,6 @@ async function remove(): Promise<void> {
   }
 }
 
-const engageText = computed(() => {
-  const ids = scenario.value?.engage_activities ?? [];
-  return ids.length === 0 ? t('common.none') : ids.map((activity) => engageLabel(activity, engageNames.value)).join(', ');
-});
 
 onMounted(() => {
   if (created.value) {
@@ -228,8 +222,6 @@ onMounted(() => {
         <dl class="definition">
           <dt>{{ t('field.notes') }}</dt>
           <dd class="notes">{{ scenario.notes === '' ? t('common.none') : scenario.notes }}</dd>
-          <dt>{{ t('scenarios.engage') }}</dt>
-          <dd><bdi>{{ engageText }}</bdi></dd>
           <dt>{{ t('field.created') }}</dt>
           <dd><TimeStamp :value="scenario.created_at" /></dd>
           <dt>{{ t('field.updated') }}</dt>

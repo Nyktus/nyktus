@@ -5,7 +5,6 @@
   "title": "Saved e-mail with a link and an image",
   "summary": "An HTML e-mail as a file, with a link and an invisible image. Following the link or loading the image raises an event.",
   "techniques": ["T1114"],
-  "engage_activities": ["EAC0005", "EAC0009"],
   "honeytokens": [
     {
       "label": "Link",

@@ -5,7 +5,6 @@
   "title": "Internal name that points to a honeytoken",
   "summary": "A name in the internal DNS zone, such as vault or backup01, that points to the name of a DNS honeytoken. Looking up the name raises an event.",
   "techniques": ["T1018"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Target of the alias",

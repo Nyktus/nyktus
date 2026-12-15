@@ -5,7 +5,6 @@
   "title": "Catalog of certificate templates",
   "summary": "An internal page that lists the certificate templates of a certification authority and links to the enrollment, plus the same link as a bookmark. Following it raises an event.",
   "techniques": ["T1649"],
-  "engage_activities": ["EAC0005", "EAC0022"],
   "honeytokens": [
     {
       "label": "Enrollment page",

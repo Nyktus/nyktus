@@ -15,9 +15,8 @@ func TestRejection_NamesTheField(t *testing.T) {
 	f := newFixture(t)
 
 	for body, field := range map[string]string{
-		`{"name": " a"}`:                                  "name",
-		`{"name": "a", "notes": "\u0000"}`:                "notes",
-		`{"name": "a", "engage_activities": ["EAC9999"]}`: "engage_activities",
+		`{"name": " a"}`:                   "name",
+		`{"name": "a", "notes": "\u0000"}`: "notes",
 	} {
 		rec := f.serve(t, f.h.Create, http.MethodPost, "/api/v1/scenarios", "", body)
 		if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Code != "invalid_request" || got.Field != field {

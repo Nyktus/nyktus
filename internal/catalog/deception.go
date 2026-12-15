@@ -35,10 +35,6 @@ type Deception struct {
 	// Techniques are the ATT&CK techniques that a trigger of the deception
 	// suggests.
 	Techniques []string
-	// EngageActivities are the Engage activities that the story carries out,
-	// such as EAC0005 (Lures) or, for files without a honeytoken, EAC0011
-	// (Pocket Litter).
-	EngageActivities []string
 	// Honeytokens and Honeypots are the slots of the story: what the guide
 	// asks the administrator to create.
 	Honeytokens []HoneytokenSlot
@@ -93,17 +89,16 @@ const (
 
 // deceptionDefinition is the JSON of a deception.
 type deceptionDefinition struct {
-	SchemaVersion    int             `json:"schema_version"`
-	ID               string          `json:"id"`
-	Category         Category        `json:"category"`
-	Title            string          `json:"title"`
-	Summary          string          `json:"summary"`
-	Techniques       []string        `json:"techniques"`
-	EngageActivities []string        `json:"engage_activities"`
-	Honeytokens      []honeytokenDef `json:"honeytokens"`
-	Honeypots        []honeypotDef   `json:"honeypots"`
-	Files            []fileDef       `json:"files"`
-	Guide            string          `json:"guide"`
+	SchemaVersion int             `json:"schema_version"`
+	ID            string          `json:"id"`
+	Category      Category        `json:"category"`
+	Title         string          `json:"title"`
+	Summary       string          `json:"summary"`
+	Techniques    []string        `json:"techniques"`
+	Honeytokens   []honeytokenDef `json:"honeytokens"`
+	Honeypots     []honeypotDef   `json:"honeypots"`
+	Files         []fileDef       `json:"files"`
+	Guide         string          `json:"guide"`
 }
 
 type (
@@ -160,7 +155,7 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 
 	d := Deception{
 		ID: def.ID, Category: def.Category, Title: def.Title, Summary: def.Summary,
-		Techniques: def.Techniques, EngageActivities: def.EngageActivities,
+		Techniques: def.Techniques,
 	}
 	for _, h := range def.Honeytokens {
 		level := h.Severity
@@ -312,9 +307,6 @@ func (def deceptionDefinition) validate() error {
 	}
 	if len(def.Techniques) == 0 || honeytoken.ValidateTechniques(def.Techniques) != nil {
 		return errors.New("techniques: want at least one distinct technique of the bundled ATT&CK version")
-	}
-	if err := validActivities(def.EngageActivities); err != nil {
-		return err
 	}
 	if len(def.Honeytokens) > maxHoneytokens || len(def.Honeypots) > maxHoneypots {
 		return fmt.Errorf("want up to %d honeytokens and %d honeypots", maxHoneytokens, maxHoneypots)

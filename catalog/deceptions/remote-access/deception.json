@@ -5,7 +5,6 @@
   "title": "Remote access of administrators",
   "summary": "Connections of administrators to servers: Remote Desktop, SSH, an Ansible inventory and a WireGuard tunnel. Connecting resolves the name of a DNS honeytoken.",
   "techniques": ["T1021.001", "T1021.004", "T1018", "T1133"],
-  "engage_activities": ["EAC0005", "EAC0011", "EAC0022"],
   "honeytokens": [
     {
       "label": "Server",

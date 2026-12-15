@@ -288,7 +288,7 @@ Mail goes through one client, `internal/platform/smtp`; the linter rejects `net/
 The deception catalog lives in `catalog/` and is embedded at build time. It is reviewed like code; there are no signatures and no import at runtime, because a signature over embedded data proves nothing that the review and the signature of the release binary do not.
 
 - Entries are JSON, decoded strictly, and declare their schema version. An unknown field or an unsupported schema version is an error.
-- Every entry is validated when the server starts and in tests: schema, technique and Engage identifiers against the bundled reference lists, the names and the content of its files and guides, the markers in its files, and the placeholders against its slots. An invalid entry keeps the server from starting.
+- Every entry is validated when the server starts and in tests: schema, technique identifiers against the bundled reference list, the names and the content of its files and guides, the markers in its files, and the placeholders against its slots. An invalid entry keeps the server from starting.
 - The catalog contains data only. It never contains or loads executable code, and the server does not process it: a file is stored and served as the text that it is, so there is no template engine and no function that could perform I/O. Every file and guide is UTF-8 of bounded size without control characters.
 - A deception is a guide with its slots (honeytokens by type, honeypots by service) and static example files. Applying it stores its identifier; its guide, slots and files are read from the catalog when they are shown, so a scenario shows the catalog as it is and a deception that the catalog dropped is shown as gone.
 

@@ -12,7 +12,6 @@ import { ApiError } from '../api/errors';
 import type { CatalogDeception } from '../api/generated';
 import { errorText } from '../api/messages';
 import DeceptionDetail from '../components/DeceptionDetail.vue';
-import { engageLabel, useEngageNames } from '../engageNames';
 import { t } from '../i18n';
 import { session } from '../session';
 
@@ -30,8 +29,6 @@ const busy = ref(false);
 const canApply = computed(() => session.can('scenarios:write'));
 // Creating the resources needs the permissions to write both of them, besides the one of the scenario.
 const canCreate = computed(() => session.can('honeytokens:write') && session.can('honeypots:write'));
-
-const engageNames = useEngageNames();
 
 const name = ref('');
 const notes = ref('');
@@ -107,8 +104,6 @@ onMounted(load);
         <dl class="definition">
           <dt>{{ t('catalog.techniques') }}</dt>
           <dd class="mono">{{ deception.techniques.join(', ') }}</dd>
-          <dt>{{ t('catalog.engage') }}</dt>
-          <dd><bdi>{{ deception.engage_activities.map((activity) => engageLabel(activity, engageNames)).join(', ') }}</bdi></dd>
         </dl>
       </div>
 

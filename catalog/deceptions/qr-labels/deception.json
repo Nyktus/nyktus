@@ -5,7 +5,6 @@
   "title": "QR code labels in the server room",
   "summary": "Three printed QR codes for a rack, a device and a patch panel. Whoever scans one raises an event, which shows that somebody stands in the room with a phone.",
   "techniques": ["T1592.001"],
-  "engage_activities": ["EAC0005", "EAC0022"],
   "honeytokens": [
     {
       "label": "Rack label",

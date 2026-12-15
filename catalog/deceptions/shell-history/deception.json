@@ -5,7 +5,6 @@
   "title": "Shell history with commands for servers",
   "summary": "The history files of a Linux shell and of PowerShell, with a command that logs in to a database and commands that open a remote session. Running them resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.003", "T1078", "T1021.006"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Database host",

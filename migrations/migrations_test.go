@@ -194,10 +194,9 @@ func TestConsoleRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"INSERT INTO oidc_logins (state_hash, browser_hash, nonce, code_verifier, purpose, session_id, return_to) SELECT sha256('t'), sha256('b'), repeat('n', 43), repeat('v', 43), 'reauthentication', id, '/settings' FROM sessions",
 		"SELECT count(*) FROM oidc_logins WHERE expires_at > clock_timestamp()",
 		"DELETE FROM oidc_logins",
-		"INSERT INTO scenarios (name, notes, engage_activities) VALUES ('s', '', '{EAC0005}')",
-		"UPDATE scenarios SET name = 't', notes = 'n', engage_activities = '{}', updated_at = clock_timestamp()",
+		"INSERT INTO scenarios (name, notes) VALUES ('s', '')",
+		"UPDATE scenarios SET name = 't', notes = 'n', updated_at = clock_timestamp()",
 		"SELECT count(*) FROM scenarios",
-		"SELECT public.engage_activity_ids_valid('{EAC0005}')",
 		"INSERT INTO honeytokens (type, name, notes, enabled, redirect_url, techniques, severity, trigger_value) VALUES ('web_url', 'h', '', true, 'https://example.com', '{T1078}', 'medium', repeat('a', 26))",
 		"UPDATE honeytokens SET name = 'i', notes = 'n', enabled = false, redirect_url = NULL, techniques = '{}', severity = 'high', updated_at = clock_timestamp()",
 		"INSERT INTO honeytokens (type, name, severity, trigger_value, scenario_id) VALUES ('web_url', 'g', 'low', repeat('g', 26), (SELECT id FROM scenarios))",
@@ -207,7 +206,7 @@ func TestConsoleRole_HasOnlyGrantedPrivileges(t *testing.T) {
 		"SELECT count(*) FROM honeytokens",
 		"SELECT public.attack_technique_ids_valid('{T1078}')",
 		"INSERT INTO scenarios (name) VALUES ('d')",
-		"UPDATE scenarios SET engage_activities = '{EAC0005}', updated_at = clock_timestamp() WHERE name = 'd'",
+		"UPDATE scenarios SET updated_at = clock_timestamp() WHERE name = 'd'",
 		"INSERT INTO scenario_deceptions (scenario_id, deception_id) SELECT id, 'ssh-config' FROM scenarios WHERE name = 'd'",
 		"SELECT count(*) FROM scenario_deceptions",
 		"INSERT INTO honeypots (service, name, notes, enabled, techniques, severity, secret_hash, secret_sealed) VALUES ('ssh', 'p', '', true, '{T1021.004}', 'medium', sha256('p'), sha256('p'))",
@@ -573,8 +572,8 @@ INSERT INTO sessions (token_hash, user_id) SELECT sha256(i::text::bytea), u.id F
 }
 
 // A scenario holds what the console reads and writes and nothing of a
-// deception beyond its identifier: no persona, no guide, no language, and no
-// table of artifacts. The columns are pinned, so that a column that returns is
+// deception beyond its identifier: no persona, no guide, no language, no table
+// of artifacts and no activities of MITRE Engage. The columns are pinned, so that a column that returns is
 // a decision and not an accident.
 func TestSchema_ScenariosHoldNoPersonaNoGuideAndNoArtifacts(t *testing.T) {
 	t.Parallel()
@@ -594,7 +593,7 @@ func TestSchema_ScenariosHoldNoPersonaNoGuideAndNoArtifacts(t *testing.T) {
 		}
 		return cols
 	}
-	if got, want := columns("scenarios"), []string{"created_at", "engage_activities", "id", "name", "notes", "updated_at"}; !slices.Equal(got, want) {
+	if got, want := columns("scenarios"), []string{"created_at", "id", "name", "notes", "updated_at"}; !slices.Equal(got, want) {
 		t.Errorf("columns of scenarios = %v, want %v", got, want)
 	}
 	if got, want := columns("scenario_deceptions"), []string{"created_at", "deception_id", "scenario_id"}; !slices.Equal(got, want) {

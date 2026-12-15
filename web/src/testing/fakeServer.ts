@@ -47,21 +47,13 @@ export function sessionBody(role: 'admin' | 'user' | 'viewer' = 'admin', name = 
   };
 }
 
-/** A few activities of Engage, in the order of the list. */
-export const engageActivities = [
-  { id: 'EAC0005', name: 'Lures' },
-  { id: 'EAC0006', name: 'Application Diversity' },
-  { id: 'EAC0011', name: 'Pocket Litter' },
-];
-
 /**
  * A server for tests: it answers by method and path, such as 'GET /api/v1/session',
  * records every request and answers an unknown route with a 404, like the console.
  */
 export function fakeServer(routes: Record<string, Handler>) {
   const requests: Recorded[] = [];
-  // The names of the Engage activities are the same for everyone, and any page that shows a scenario asks for them.
-  const handlers = new Map<string, Handler>(Object.entries({ 'GET /api/v1/catalog/engage': () => json(200, { activities: engageActivities }), ...routes }));
+  const handlers = new Map<string, Handler>(Object.entries(routes));
   return {
     requests,
     /** Replaces or adds the answer to a route. */
@@ -153,7 +145,6 @@ export function scenario(overrides: Partial<Scenario> = {}): Scenario {
     id: scenarioId,
     name: 'Stolen backup',
     notes: 'A backup that someone left on a share.',
-    engage_activities: ['EAC0005'],
     deceptions: [],
     created_at: '2026-10-20T08:30:00Z',
     updated_at: '2026-10-21T09:00:00Z',
@@ -168,7 +159,6 @@ export function catalogSummary(overrides: Partial<CatalogDeceptionSummary> = {})
     title: 'Browser bookmarks',
     summary: 'An export of bookmarks with a link that leads to a honeytoken.',
     techniques: ['T1217'],
-    engage_activities: ['EAC0005'],
     ...overrides,
   };
 }

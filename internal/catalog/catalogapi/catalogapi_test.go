@@ -23,7 +23,6 @@ const definition = `{
   "title": "Title %ID%",
   "summary": "Summary.",
   "techniques": ["T1021.004"],
-  "engage_activities": ["EAC0005", "EAC0011"],
   "honeytokens": [
     {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
     {"label": "Image", "type": "web_image", "techniques": []}
@@ -46,7 +45,6 @@ const notes = `{
   "title": "Notes",
   "summary": "Summary.",
   "techniques": ["T1005"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {"label": "Image", "type": "web_image"}
   ],
@@ -119,7 +117,7 @@ func TestList_ReturnsEveryDeceptionInEnglish(t *testing.T) {
 		t.Errorf("order = %s, %s, %s; want by identifier", got.Deceptions[0].ID, got.Deceptions[1].ID, got.Deceptions[2].ID)
 	}
 	if ssh := got.Deceptions[2]; ssh.Title != "Title ssh" || ssh.Summary != "Summary." || ssh.Category != catalog.CategoryNetwork ||
-		len(ssh.Techniques) != 1 || len(ssh.EngageActivities) != 2 {
+		len(ssh.Techniques) != 1 {
 		t.Errorf("ssh = %+v", ssh)
 	}
 }
@@ -268,45 +266,5 @@ func TestFile_HeadReceivesNoBody(t *testing.T) {
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	if resp.StatusCode != http.StatusOK || resp.ContentLength != int64(len(configContent)) {
 		t.Errorf("status %d, length %d, want 200 and %d", resp.StatusCode, resp.ContentLength, len(configContent))
-	}
-}
-
-func TestEngage_ListsTheNamesOfTheActivitiesInOrder(t *testing.T) {
-	t.Parallel()
-	h := NewHandler(testCatalog(t))
-
-	got := decode[engageResponse](t, serve(t, h.Engage, "/api/v1/catalog/engage"))
-	if len(got.Activities) < 23 {
-		t.Fatalf("%d activities, want at least 23", len(got.Activities))
-	}
-	for i, a := range got.Activities {
-		if i > 0 && got.Activities[i-1].ID >= a.ID {
-			t.Errorf("%s follows %s; want ascending identifiers", a.ID, got.Activities[i-1].ID)
-		}
-	}
-	if first := got.Activities[0]; first.ID != "EAC0001" || first.Name != "API Monitoring" {
-		t.Errorf("first activity = %+v", first)
-	}
-	// Every identifier that a deception of the catalog can name has a name.
-	names := map[string]string{}
-	for _, a := range got.Activities {
-		names[a.ID] = a.Name
-	}
-	for _, id := range []string{"EAC0005", "EAC0011", "EAC0022"} {
-		if names[id] == "" {
-			t.Errorf("%s has no name", id)
-		}
-	}
-}
-
-func TestEngage_TakesNoQuery(t *testing.T) {
-	t.Parallel()
-	h := NewHandler(testCatalog(t))
-
-	// The names are English only, so not even a language is a parameter.
-	for _, query := range []string{"?lang=en", "?lang=", "?x=1", "?%zz"} {
-		if rec := serve(t, h.Engage, "/api/v1/catalog/engage"+query); rec.Code != http.StatusBadRequest {
-			t.Errorf("%s: status %d, want 400", query, rec.Code)
-		}
 	}
 }

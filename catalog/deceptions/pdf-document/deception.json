@@ -5,7 +5,6 @@
   "title": "PDF document with a link and a lookup",
   "summary": "A PDF of your own with a link over the whole first page and an action when it opens. Clicking raises an event, and opening may resolve the name of a DNS honeytoken.",
   "techniques": ["T1005", "T1039"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Link",

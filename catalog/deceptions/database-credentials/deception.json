@@ -5,7 +5,6 @@
   "title": "Database credentials in configuration files",
   "summary": "An application keeps the connection to its database in an INI file, an environment file and the client files of the database, and the one to its directory in a profile. Connecting with the values resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.001", "T1087.002"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Database host",

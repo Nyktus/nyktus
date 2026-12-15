@@ -23,8 +23,7 @@ import (
 // one that asks for nothing but a file.
 //
 //   - ssh asks for a DNS and an image honeytoken and for an SSH honeypot.
-//   - rdp asks for a URL honeytoken and a PostgreSQL honeypot, and names
-//     EAC0011 as well as ssh does EAC0005.
+//   - rdp asks for a URL honeytoken and a PostgreSQL honeypot.
 //   - hint has no honeytoken, only a honeypot.
 const testDeception = `{
   "schema_version": 3,
@@ -33,7 +32,6 @@ const testDeception = `{
   "title": "Title %ID%",
   "summary": "Summary.",
   "techniques": ["T1021.004"],
-  "engage_activities": [%ACTIVITIES%],
   "honeytokens": [%HONEYTOKENS%],
   "honeypots": [%HONEYPOTS%],
   "files": [],
@@ -52,13 +50,13 @@ func testCatalog(t *testing.T) *catalog.Catalog {
 	t.Helper()
 	file := func(content string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(content)} }
 	fsys := fstest.MapFS{}
-	for id, def := range map[string]struct{ activities, tokens, pots string }{
-		"ssh":  {`"EAC0005"`, dnsToken + "," + imageToken, sshPot},
-		"rdp":  {`"EAC0005", "EAC0011"`, urlToken, pgPot},
-		"hint": {`"EAC0011"`, "", sshPot},
+	for id, def := range map[string]struct{ tokens, pots string }{
+		"ssh":  {dnsToken + "," + imageToken, sshPot},
+		"rdp":  {urlToken, pgPot},
+		"hint": {"", sshPot},
 	} {
 		fsys["deceptions/"+id+"/deception.json"] = file(strings.NewReplacer(
-			"%ID%", id, "%ACTIVITIES%", def.activities, "%HONEYTOKENS%", def.tokens, "%HONEYPOTS%", def.pots).Replace(testDeception))
+			"%ID%", id, "%HONEYTOKENS%", def.tokens, "%HONEYPOTS%", def.pots).Replace(testDeception))
 		fsys["deceptions/"+id+"/guide.md"] = file("Guide.\n")
 	}
 	c, err := catalog.Load(fsys)
@@ -111,8 +109,7 @@ func assertNothingStored(t *testing.T, d testDB, name string) {
 }
 
 // Applying a deception creates a scenario that holds nothing of it but its
-// identifier: no honeytoken, no honeypot, no copy of the guide. The
-// activities of its story join those of the scenario.
+// identifier: no honeytoken, no honeypot, no copy of the guide.
 func TestApply_StoresOnlyTheIdentifierOfTheDeception(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
@@ -125,8 +122,7 @@ func TestApply_StoresOnlyTheIdentifierOfTheDeception(t *testing.T) {
 	}
 	sc := applied.Scenario
 	if sc.Name != "Jump server" || sc.Notes != "admin workstation" || len(sc.Deceptions) != 1 ||
-		sc.Deceptions[0].DeceptionID != "rdp" || sc.Deceptions[0].CreatedAt.IsZero() ||
-		!slices.Equal(sc.EngageActivities, []string{"EAC0005", "EAC0011"}) {
+		sc.Deceptions[0].DeceptionID != "rdp" || sc.Deceptions[0].CreatedAt.IsZero() {
 		t.Errorf("scenario = %+v", sc)
 	}
 	if len(applied.Honeytokens) != 0 || len(applied.Honeypots) != 0 {
@@ -335,24 +331,23 @@ func addition(t *testing.T, c *catalog.Catalog, scenarioID, deceptionID string, 
 	return scenario.Addition{ScenarioID: scenarioID, Join: join(t, c, deceptionID, create)}
 }
 
-// Adding a deception to a scenario adds its identifier and its activities, up
-// to the limit of the scenario, and creates the resources in the scenario when
-// asked; it records the change of the scenario and each resource.
+// Adding a deception to a scenario adds its identifier and creates the
+// resources in the scenario when asked; it records the change of the scenario
+// and each resource.
 func TestAddDeception_JoinsTheScenario(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
 	actor := createUser(t, d)
 	c := testCatalog(t)
-	sc := create(t, d, scenario.Spec{Name: "s", EngageActivities: []string{"EAC0012"}})
+	sc := create(t, d, scenario.Spec{Name: "s"})
 
 	applied, err := scenario.AddDeception(t.Context(), d.console, actor, addition(t, c, sc.ID, "rdp", true))
 	if err != nil {
 		t.Fatalf("AddDeception() error = %v", err)
 	}
 	got := applied.Scenario
-	if len(got.Deceptions) != 1 || got.Deceptions[0].DeceptionID != "rdp" ||
-		!slices.Equal(got.EngageActivities, []string{"EAC0012", "EAC0005", "EAC0011"}) || !got.UpdatedAt.After(sc.UpdatedAt) {
-		t.Errorf("scenario = %+v, want rdp and the activities after those of the scenario", got)
+	if len(got.Deceptions) != 1 || got.Deceptions[0].DeceptionID != "rdp" || !got.UpdatedAt.After(sc.UpdatedAt) {
+		t.Errorf("scenario = %+v, want rdp and a later time of the change", got)
 	}
 	if len(applied.Honeytokens) != 1 || len(applied.Honeypots) != 1 ||
 		applied.Honeytokens[0].ScenarioID == nil || *applied.Honeytokens[0].ScenarioID != sc.ID ||
@@ -362,20 +357,10 @@ func TestAddDeception_JoinsTheScenario(t *testing.T) {
 	want := []entry{
 		{"honeytoken.create", "honeytoken", applied.Honeytokens[0].ID, []string{"scenario_id"}, actor.UserID},
 		{"honeypot.create", "honeypot", applied.Honeypots[0].ID, []string{"scenario_id"}, actor.UserID},
-		{"scenario.update", "scenario", sc.ID, []string{"deceptions", "engage_activities"}, actor.UserID},
+		{"scenario.update", "scenario", sc.ID, []string{"deceptions"}, actor.UserID},
 	}
 	if got := entries(t, d); !sameEntries(got, want) {
 		t.Errorf("audit entries = %+v, want %+v", got, want)
-	}
-
-	// A second deception whose activities the scenario has changes only its
-	// deceptions.
-	if _, err := scenario.AddDeception(t.Context(), d.console, actor, addition(t, c, sc.ID, "hint", false)); err != nil {
-		t.Fatal(err)
-	}
-	last := entries(t, d)[len(entries(t, d))-1]
-	if !slices.Equal(last.ChangedFields, []string{"deceptions"}) {
-		t.Errorf("the second addition records %v, want only deceptions", last.ChangedFields)
 	}
 }
 
@@ -396,28 +381,6 @@ func TestAddDeception_JoinsOnce(t *testing.T) {
 	}
 	if after := count(t, d, `SELECT (SELECT count(*) FROM honeytokens) + (SELECT count(*) FROM honeypots) + (SELECT count(*) FROM audit_entries)`); after != before {
 		t.Errorf("a repeat left %d rows, want the %d before", after, before)
-	}
-}
-
-// The activities of a scenario stop at the limit of the schema, and a deception
-// whose activities do not fit still joins.
-func TestAddDeception_StopsAddingActivitiesAtTheLimit(t *testing.T) {
-	t.Parallel()
-	d := newTestDB(t)
-	actor := createUser(t, d)
-	c := testCatalog(t)
-	// 19 activities that are neither of rdp and the first of rdp: the second
-	// of rdp does not fit.
-	others := slices.DeleteFunc(engageIDs(t), func(id string) bool { return id == "EAC0005" || id == "EAC0011" })
-	sc := create(t, d, scenario.Spec{Name: "s", EngageActivities: append(slices.Clone(others[:scenario.MaxEngageActivities-1]), "EAC0005")})
-
-	applied, err := scenario.AddDeception(t.Context(), d.console, actor, addition(t, c, sc.ID, "rdp", false))
-	if err != nil {
-		t.Fatalf("AddDeception() error = %v", err)
-	}
-	if len(applied.Scenario.EngageActivities) != scenario.MaxEngageActivities || slices.Contains(applied.Scenario.EngageActivities, "EAC0011") ||
-		len(applied.Scenario.Deceptions) != 1 {
-		t.Errorf("scenario = %+v, want the full list without EAC0011 and the deception", applied.Scenario)
 	}
 }
 
@@ -452,7 +415,7 @@ func TestAddDeception_IsAtomicAndNeedsAScenario(t *testing.T) {
 			t.Fatal("AddDeception() without audit entry succeeded")
 		}
 		got, err := scenario.NewStore(d.console).Get(t.Context(), sc.ID)
-		if err != nil || len(got.Deceptions) != 0 || len(got.EngageActivities) != 0 || !got.UpdatedAt.Equal(sc.UpdatedAt) {
+		if err != nil || len(got.Deceptions) != 0 || !got.UpdatedAt.Equal(sc.UpdatedAt) {
 			t.Errorf("Get() = %+v, %v; want the scenario as it was", got, err)
 		}
 		for _, table := range []string{"honeytokens", "honeypots"} {
@@ -479,8 +442,8 @@ func TestAddDeception_IsAtomicAndNeedsAScenario(t *testing.T) {
 }
 
 // Removing a deception ends the assignment and nothing else: the resources
-// that were created for it stay in the scenario, and so do the activities, and
-// the deception can be added again.
+// that were created for it stay in the scenario, and the deception can be added
+// again.
 func TestRemoveDeception_EndsTheAssignmentOnly(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
@@ -495,18 +458,13 @@ func TestRemoveDeception_EndsTheAssignmentOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(entries(t, d))
-	held, err := scenario.NewStore(d.console).Get(t.Context(), sc.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	got, err := scenario.RemoveDeception(t.Context(), d.console, actor, sc.ID, "ssh")
 	if err != nil {
 		t.Fatalf("RemoveDeception() error = %v", err)
 	}
-	if len(got.Deceptions) != 1 || got.Deceptions[0].DeceptionID != "hint" ||
-		!slices.Equal(got.EngageActivities, held.EngageActivities) || len(held.EngageActivities) == 0 {
-		t.Errorf("scenario = %+v, want only hint and the activities kept", got)
+	if len(got.Deceptions) != 1 || got.Deceptions[0].DeceptionID != "hint" {
+		t.Errorf("scenario = %+v, want only hint", got)
 	}
 	for _, h := range applied.Honeytokens {
 		if s, ok := scenarioOf(t, d, h.ID); !ok || s != sc.ID {

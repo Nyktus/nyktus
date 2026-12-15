@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -44,8 +43,7 @@ func TestApply_ReturnsTheScenarioAndCreatesNoResourcesUnlessAsked(t *testing.T) 
 	for _, body := range []string{`{"name": "Jump server"}`, `{"name": "Jump server", "create_resources": false}`} {
 		got := f.apply(t, "remote-access", body)
 		sc := got.Scenario
-		if sc.Name != "Jump server" || len(sc.Deceptions) != 1 || sc.Deceptions[0].DeceptionID != "remote-access" ||
-			!slices.Contains(sc.EngageActivities, "EAC0005") {
+		if sc.Name != "Jump server" || len(sc.Deceptions) != 1 || sc.Deceptions[0].DeceptionID != "remote-access" {
 			t.Errorf("scenario = %+v", sc)
 		}
 		if got.Honeytokens == nil || len(got.Honeytokens) != 0 || got.Honeypots == nil || len(got.Honeypots) != 0 {
@@ -192,11 +190,10 @@ func (f fixture) addDeception(t *testing.T, scenarioID, body string) applyRespon
 func TestAddDeception_ReturnsTheScenarioAfterTheChange(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	sc := f.create(t, `{"name": "s", "engage_activities": ["EAC0012"]}`)
+	sc := f.create(t, `{"name": "s"}`)
 
 	got := f.addDeception(t, sc.ID, `{"deception_id": "probe", "create_resources": true}`)
-	if len(got.Scenario.Deceptions) != 1 || got.Scenario.Deceptions[0].DeceptionID != "probe" ||
-		!slices.Equal(got.Scenario.EngageActivities, []string{"EAC0012", "EAC0005", "EAC0011"}) {
+	if len(got.Scenario.Deceptions) != 1 || got.Scenario.Deceptions[0].DeceptionID != "probe" {
 		t.Errorf("scenario = %+v", got.Scenario)
 	}
 	if len(got.Honeytokens) != 2 || len(got.Honeypots) != 2 {

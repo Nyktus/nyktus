@@ -10,12 +10,9 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"nyktus.org/nyktus/internal/engage"
 )
 
 // Category groups deceptions by what they pretend to be.
@@ -123,20 +120,6 @@ func decodeStrict(b []byte, v any) error {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("unexpected data after the definition")
-	}
-	return nil
-}
-
-// validActivities accepts at least one distinct Engage activity of the
-// bundled version.
-func validActivities(ids []string) error {
-	if len(ids) == 0 || len(ids) > 20 {
-		return errors.New("engage_activities: want 1 to 20 activities")
-	}
-	for i, id := range ids {
-		if _, ok := engage.Lookup(id); !ok || slices.Contains(ids[:i], id) {
-			return fmt.Errorf("engage_activities: %q is unknown or listed twice", id)
-		}
 	}
 	return nil
 }
