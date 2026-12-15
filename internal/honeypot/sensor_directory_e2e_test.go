@@ -311,9 +311,9 @@ func TestSensor_TCP_EndToEnd(t *testing.T) { //nolint:paralleltest // see above.
 		_ = conn.Close()
 	}
 
-	if err := env.process.stop(t); err != nil {
-		t.Errorf("the sensor ended with %v, want a clean exit", err)
-	}
+	// The honeypot answers nothing, so only the event tells that the sensor
+	// took a connection from the backlog; a sensor stopped before that closes
+	// its listener and the connection with it, which no client can see.
 	for _, port := range []int{env.port, env.extraPort} {
 		var (
 			service, eventType string
@@ -326,6 +326,9 @@ func TestSensor_TCP_EndToEnd(t *testing.T) { //nolint:paralleltest // see above.
 		if service != "tcp" || eventType != "connection" || !slices.Equal(techniques, []string{"T1046"}) {
 			t.Errorf("port %d: event = %s %s %v, want a connection to the tcp honeypot with T1046", port, service, eventType, techniques)
 		}
+	}
+	if err := env.process.stop(t); err != nil {
+		t.Errorf("the sensor ended with %v, want a clean exit", err)
 	}
 	var n int
 	if err := env.owner.QueryRow(t.Context(), `SELECT count(*) FROM events WHERE resource_id = $1`, env.created.ID).Scan(&n); err != nil || n != 2 {

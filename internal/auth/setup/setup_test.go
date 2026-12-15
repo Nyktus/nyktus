@@ -177,7 +177,8 @@ func TestIssue_TakesNoLockOnceAnAdministratorExists(t *testing.T) {
 		}
 		var waiting bool
 		err := d.owner.QueryRow(t.Context(),
-			`SELECT EXISTS (SELECT FROM pg_locks WHERE relation = 'public.setup_tokens'::regclass AND NOT granted)`).Scan(&waiting)
+			`SELECT EXISTS (SELECT FROM pg_locks WHERE relation = 'public.setup_tokens'::regclass AND NOT granted
+				AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`).Scan(&waiting)
 		if err != nil {
 			t.Fatalf("query locks: %v", err)
 		}
@@ -426,7 +427,8 @@ func waitForLockWaiter(t *testing.T, pool *pgxpool.Pool, done <-chan error) {
 	for {
 		var waiting bool
 		err := pool.QueryRow(ctx,
-			`SELECT EXISTS (SELECT FROM pg_locks WHERE relation = 'public.setup_tokens'::regclass AND NOT granted)`).
+			`SELECT EXISTS (SELECT FROM pg_locks WHERE relation = 'public.setup_tokens'::regclass AND NOT granted
+				AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`).
 			Scan(&waiting)
 		if err != nil {
 			t.Fatalf("query locks: %v", err)
