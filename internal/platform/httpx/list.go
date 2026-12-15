@@ -44,6 +44,14 @@ func ValidID(s string) bool { return uuidFormat.MatchString(s) }
 
 var errInvalidCursor = errors.New("cursor is invalid; use the next_cursor of a previous response")
 
+// parameterError is the refusal of the value of one query parameter, which the
+// response names in its field.
+type parameterError struct {
+	name, message string
+}
+
+func (e parameterError) Error() string { return e.message }
+
 // DecodeListQuery reads the parameters limit and cursor of a list request, and
 // the filter parameters that the list accepts. A missing limit is
 // defaultLimit; a limit outside [1, maxLimit] is rejected. Unknown and repeated
@@ -54,7 +62,9 @@ var errInvalidCursor = errors.New("cursor is invalid; use the next_cursor of a p
 func DecodeListQuery(w http.ResponseWriter, r *http.Request, defaultLimit, maxLimit int, filters ...string) (ListQuery, bool) {
 	q, err := parseListQuery(r.URL.RawQuery, defaultLimit, maxLimit, filters)
 	if err != nil {
-		WriteError(w, r, http.StatusBadRequest, CodeInvalidRequest, err.Error())
+		var refused parameterError
+		errors.As(err, &refused)
+		InvalidField(w, r, refused.name, err.Error())
 		return ListQuery{}, false
 	}
 	return q, true
@@ -80,14 +90,14 @@ func parseListQuery(raw string, defaultLimit, maxLimit int, filters []string) (L
 		// strconv.Atoi would accept.
 		n, err := strconv.Atoi(s)
 		if !limitFormat.MatchString(s) || err != nil || n > maxLimit {
-			return ListQuery{}, errors.New("limit must be a number from 1 to " + strconv.Itoa(maxLimit))
+			return ListQuery{}, parameterError{name: "limit", message: "limit must be a number from 1 to " + strconv.Itoa(maxLimit)}
 		}
 		q.Limit = n
 	}
 	if s, ok := query["cursor"]; ok {
 		c, err := decodeCursor(s)
 		if err != nil {
-			return ListQuery{}, err
+			return ListQuery{}, parameterError{name: "cursor", message: err.Error()}
 		}
 		q.After = &c
 	}

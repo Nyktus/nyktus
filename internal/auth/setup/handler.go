@@ -99,20 +99,19 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	email, err := user.ParseEmail(req.Email)
 	if err != nil {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest,
-			"email must be a single address such as name@example.com")
+		httpx.InvalidField(w, r, "email", "email must be a single address such as name@example.com")
 		return
 	}
 	name, err := user.ParseDisplayName(req.DisplayName)
 	if err != nil {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest,
+		httpx.InvalidField(w, r, "display_name",
 			fmt.Sprintf("display_name must have 1 to %d printable characters without leading or trailing spaces", user.MaxDisplayNameLength))
 		return
 	}
 	hash, err := h.hasher.Hash(ctx, req.Password)
 	switch {
 	case errors.Is(err, password.ErrTooShort), errors.Is(err, password.ErrTooLong), errors.Is(err, password.ErrInvalidUTF8):
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, err.Error())
+		httpx.InvalidField(w, r, "password", err.Error())
 		return
 	case err != nil:
 		httpx.ServerError(w, r, h.logger, "setup: hash password", err)
@@ -129,7 +128,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, user.ErrEmailTaken):
 		// Only possible if an account without the role admin exists, for example
 		// one created directly in the database. The caller holds a valid token.
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, "email is already in use")
+		httpx.InvalidField(w, r, "email", "email is already in use")
 		return
 	case err != nil:
 		httpx.ServerError(w, r, h.logger, "setup: create administrator", err)

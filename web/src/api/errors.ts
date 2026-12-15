@@ -51,13 +51,18 @@ export class ApiError extends Error {
   readonly status: number;
   /** Seconds until a lock or a limit ends, as the server reported it. */
   readonly retryAfter: number | undefined;
+  /** The input that an invalid request is about, such as `redirect_url` or `header.value`, as the server named it. */
+  readonly field: string | undefined;
 
-  constructor(kind: ErrorKind, status: number, retryAfter?: number) {
+  constructor(kind: ErrorKind, status: number, retryAfter?: number, field?: string) {
     super(`request failed: ${kind}`);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
     this.retryAfter = retryAfter;
+    // The name only selects a fixed text, so anything that is not a name of an input is dropped. Names
+    // nested more than one level, which the server does not send today, fall back to the general text.
+    this.field = kind === 'invalid_request' && field !== undefined && /^[a-z_]{1,40}(\.[a-z_]{1,40})?$/.test(field) ? field : undefined;
   }
 }
 

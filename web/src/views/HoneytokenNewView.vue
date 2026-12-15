@@ -9,7 +9,7 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
-import { errorText } from '../api/messages';
+import { errorText, shownAtField } from '../api/messages';
 import HoneytokenForm from '../components/HoneytokenForm.vue';
 import { t } from '../i18n';
 import { readHoneytokenPrefill } from '../slotPrefill';
@@ -22,10 +22,22 @@ const scenario = computed(() => (typeof route.query.scenario === 'string' ? rout
 const prefill = computed(() => readHoneytokenPrefill(route.query));
 const busy = ref(false);
 const error = ref<string | undefined>();
+// A refusal that names a field of the form is shown there instead of above it.
+const rejected = ref<ApiError>();
+const formFields = ['redirect_url', 'techniques'] as const;
+function refuse(failure: unknown): void {
+  const e = failure instanceof ApiError ? failure : new ApiError('server', 0);
+  if (shownAtField(e, formFields)) {
+    rejected.value = e;
+  } else {
+    error.value = errorText(e);
+  }
+}
 
 async function create(body: Parameters<typeof api.call<'createHoneytoken'>>[1]['body']): Promise<void> {
   busy.value = true;
   error.value = undefined;
+  rejected.value = undefined;
   try {
     const { body: created } = await api.call('createHoneytoken', { body });
     // Whoever came from a scenario goes back to it, where the value to place stands in the table of its honeytokens.
@@ -35,7 +47,7 @@ async function create(body: Parameters<typeof api.call<'createHoneytoken'>>[1]['
     }
     await router.replace({ name: 'honeytoken', params: { id: created.id }, query: { created: '1' } });
   } catch (failure) {
-    error.value = errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
+    refuse(failure);
   } finally {
     busy.value = false;
   }
@@ -52,7 +64,7 @@ async function create(body: Parameters<typeof api.call<'createHoneytoken'>>[1]['
       </div>
     </div>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
-    <HoneytokenForm :key="route.fullPath" :scenario="scenario" :prefill="prefill" :busy="busy" :submit-label="t('honeytokens.create.submit')" @create="create" />
+    <HoneytokenForm :key="route.fullPath" :scenario="scenario" :prefill="prefill" :busy="busy" :rejected="rejected" :submit-label="t('honeytokens.create.submit')" @create="create" />
   </section>
 </template>
 

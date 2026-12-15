@@ -109,6 +109,13 @@ func (r response) code() string {
 	return code
 }
 
+// field returns the input that an error names, or the empty string.
+func (r response) field() string {
+	errBody, _ := r.body["error"].(map[string]any)
+	field, _ := errBody["field"].(string)
+	return field
+}
+
 // do sends a request with an optional cookie and a JSON body. A body of type
 // string is sent as it is.
 func (e env) do(t *testing.T, method, path, cookie string, body any) response {
@@ -324,7 +331,10 @@ func TestCreateUser_RejectsInvalidInput(t *testing.T) {
 
 	e := newEnv(t)
 	_, cookie := e.signIn(t, "ada@example.com", "admin")
-	for _, body := range []any{
+	// The field of each refusal, in the order of the bodies; an unknown member
+	// and data after the body name none.
+	createFields := []string{"email", "email", "display_name", "display_name", "role", "role", "", ""}
+	for i, body := range []any{
 		map[string]string{"email": "not an address", "display_name": "Jane", "role": "viewer"},
 		map[string]string{"email": "Jane <jane@example.com>", "display_name": "Jane", "role": "viewer"},
 		map[string]string{"email": "jane@example.com", "display_name": " Jane", "role": "viewer"},
@@ -334,8 +344,8 @@ func TestCreateUser_RejectsInvalidInput(t *testing.T) {
 		map[string]any{"email": "jane@example.com", "display_name": "Jane", "role": "viewer", "password": testPassword},
 		`{"email": "jane@example.com", "display_name": "Jane", "role": "viewer"} {}`,
 	} {
-		if r := e.do(t, http.MethodPost, "/api/v1/users", cookie, body); r.status != http.StatusBadRequest || r.code() != "invalid_request" {
-			t.Errorf("body %v: status %d, body %s; want 400", body, r.status, r.raw)
+		if r := e.do(t, http.MethodPost, "/api/v1/users", cookie, body); r.status != http.StatusBadRequest || r.code() != "invalid_request" || r.field() != createFields[i] {
+			t.Errorf("body %v: status %d, body %s; want 400 with the field %q", body, r.status, r.raw, createFields[i])
 		}
 	}
 	if n := e.count(t, `SELECT count(*) FROM users`); n != 1 {
@@ -471,8 +481,8 @@ func TestActivate_ValidTokenRequiresAValidPassword(t *testing.T) {
 	_, cookie := e.signIn(t, "ada@example.com", "admin")
 	_, tok := e.create(t, cookie, "jane@example.com")
 	for _, pw := range []string{"short", strings.Repeat("a", 129)} {
-		if r := e.activate(t, tok, pw); r.status != http.StatusBadRequest || r.code() != "invalid_request" {
-			t.Errorf("password %q: status %d, body %s; want 400", pw, r.status, r.raw)
+		if r := e.activate(t, tok, pw); r.status != http.StatusBadRequest || r.code() != "invalid_request" || r.field() != "password" {
+			t.Errorf("password %q: status %d, body %s; want 400 with the field password", pw, r.status, r.raw)
 		}
 	}
 	if r := e.do(t, http.MethodPost, "/api/v1/activation", "", map[string]any{"token": tok, "password": testPassword, "email": "x@example.com"}); r.status != http.StatusBadRequest {
@@ -551,21 +561,24 @@ func TestUpdateUser_RejectsInvalidRequests(t *testing.T) {
 	e := newEnv(t)
 	_, cookie := e.signIn(t, "ada@example.com", "admin")
 	id, _ := e.signIn(t, "jane@example.com", "viewer")
-	for _, body := range []string{
-		`{}`,
-		`{"role": null}`,
-		`{"display_name": null}`,
-		`{"status": "pending"}`,
-		`{"status": "locked"}`,
-		`{"role": "owner"}`,
-		`{"role": 1}`,
-		`{"display_name": ""}`,
-		`{"email": "jane.roe@example.com"}`,
-		`{"password_hash": "x"}`,
-		`{"display_name": "Jane"} {}`,
+	// A change of nothing, a null, an unknown member and data after the body
+	// name no field.
+	for body, field := range map[string]string{
+		`{}`:                                "",
+		`{"role": null}`:                    "",
+		`{"display_name": null}`:            "",
+		`{"status": "pending"}`:             "status",
+		`{"status": "locked"}`:              "status",
+		`{"role": "owner"}`:                 "role",
+		`{"role": 1}`:                       "role",
+		`{"display_name": ""}`:              "display_name",
+		`{"email": "jane.roe@example.com"}`: "",
+		`{"password_hash": "x"}`:            "",
+		`{"display_name": "Jane"} {}`:       "",
+		`{"role": "user", "password": "x"}`: "password",
 	} {
-		if r := e.do(t, http.MethodPatch, "/api/v1/users/"+id, cookie, body); r.status != http.StatusBadRequest || r.code() != "invalid_request" {
-			t.Errorf("body %s: status %d, body %s; want 400", body, r.status, r.raw)
+		if r := e.do(t, http.MethodPatch, "/api/v1/users/"+id, cookie, body); r.status != http.StatusBadRequest || r.code() != "invalid_request" || r.field() != field {
+			t.Errorf("body %s: status %d, body %s; want 400 with the field %q", body, r.status, r.raw, field)
 		}
 	}
 	if r := e.do(t, http.MethodPatch, "/api/v1/users/"+unknownID, cookie, map[string]string{"role": "user"}); r.status != http.StatusNotFound {

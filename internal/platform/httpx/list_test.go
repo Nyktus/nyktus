@@ -44,22 +44,25 @@ func TestDecodeListQuery_RejectsInvalidQueries(t *testing.T) {
 	t.Parallel()
 
 	b64 := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
-	for _, query := range []string{
-		"limit=0",
-		"limit=201",
-		"limit=ten",
-		"limit=+50",
-		"limit=0050",
-		"limit=-0",
-		"limit=99999999999999999999",
-		"limit=1&limit=2",
-		"offset=10",
-		"limit=1;cursor=x",
-		"cursor=%%%",
-		"cursor=" + b64("2026-10-10T12:00:00Z"),
-		"cursor=" + b64("yesterday|"+testID),
-		"cursor=" + b64("2026-10-10T12:00:00Z|' OR 1=1 --"),
-		"cursor=" + b64("2026-10-10T12:00:00Z|"+testID) + "%3D",
+	// A value of limit or cursor is named in the field; a parameter that the
+	// request does not accept or that is repeated, and a query that cannot be
+	// parsed, are not, because the client chose them.
+	for query, field := range map[string]string{
+		"limit=0":                               "limit",
+		"limit=201":                             "limit",
+		"limit=ten":                             "limit",
+		"limit=+50":                             "limit",
+		"limit=0050":                            "limit",
+		"limit=-0":                              "limit",
+		"limit=99999999999999999999":            "limit",
+		"limit=1&limit=2":                       "",
+		"offset=10":                             "",
+		"limit=1;cursor=x":                      "",
+		"cursor=%%%":                            "",
+		"cursor=" + b64("2026-10-10T12:00:00Z"): "cursor",
+		"cursor=" + b64("yesterday|"+testID):    "cursor",
+		"cursor=" + b64("2026-10-10T12:00:00Z|' OR 1=1 --"):     "cursor",
+		"cursor=" + b64("2026-10-10T12:00:00Z|"+testID) + "%3D": "cursor",
 	} {
 		rec := httptest.NewRecorder()
 		if _, ok := DecodeListQuery(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/items?"+query, nil), 50, 200); ok {
@@ -67,10 +70,10 @@ func TestDecodeListQuery_RejectsInvalidQueries(t *testing.T) {
 			continue
 		}
 		var body struct {
-			Error struct{ Code string } `json:"error"`
+			Error struct{ Code, Field string } `json:"error"`
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusBadRequest || body.Error.Code != CodeInvalidRequest {
-			t.Errorf("DecodeListQuery(%q): status %d, body %s; want 400 invalid_request", query, rec.Code, rec.Body)
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusBadRequest || body.Error.Code != CodeInvalidRequest || body.Error.Field != field {
+			t.Errorf("DecodeListQuery(%q): status %d, body %s; want 400 invalid_request with the field %q", query, rec.Code, rec.Body, field)
 		}
 	}
 }

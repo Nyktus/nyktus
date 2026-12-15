@@ -367,13 +367,16 @@ func TestDelete_RejectsInvalidRequests(t *testing.T) {
 	h := f.createHoneytoken(t, sc.ID)
 	p := f.createHoneypot(t, sc.ID)
 
-	for _, query := range []string{
-		"?honeytokens=cascade", "?honeytokens=", "?honeytokens=keep&honeytokens=delete", "?honeypots=cascade",
-		"?honeypots=delete&honeypots=delete", "?sensors=keep",
+	// A value of one parameter is named in the field; a parameter that is
+	// repeated or unknown is not, because the client chose it.
+	for query, field := range map[string]string{
+		"?honeytokens=cascade": "honeytokens", "?honeytokens=": "honeytokens", "?honeytokens=keep&honeytokens=delete": "",
+		"?honeypots=cascade": "honeypots", "?honeypots=delete&honeypots=delete": "", "?sensors=keep": "",
+		"?honeytokens=cascade&honeypots=cascade": "honeytokens", "?honeytokens=keep&honeypots=Delete": "honeypots",
 	} {
 		rec := f.serve(t, f.h.Delete, http.MethodDelete, "/api/v1/scenarios/"+sc.ID+query, sc.ID, "")
-		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" {
-			t.Errorf("DELETE %s = %d %s, want 400 invalid_request", query, rec.Code, rec.Body)
+		if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Code != "invalid_request" || got.Field != field {
+			t.Errorf("DELETE %s = %d %s, want 400 invalid_request with the field %q", query, rec.Code, rec.Body, field)
 		}
 	}
 	for _, id := range []string{"00000000-0000-4000-8000-000000000000", "not-a-uuid"} {

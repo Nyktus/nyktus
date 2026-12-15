@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from 'vitest';
-import { classify, type ErrorKind } from './errors';
+import { ApiError, classify, type ErrorKind } from './errors';
+import { errorText } from './messages';
 
 describe('classify', () => {
   const cases: [number, string | undefined, ErrorKind][] = [
@@ -65,5 +66,32 @@ describe('classify', () => {
     // account_locked is a 403 code; at 401 it says nothing about a lock.
     expect(classify(401, 'account_locked')).toBe('unauthenticated');
     expect(classify(500, 'cross_origin')).toBe('server');
+  });
+});
+
+describe('the field of an invalid request', () => {
+  test('is kept when it is the name of an input', () => {
+    expect(new ApiError('invalid_request', 400, undefined, 'redirect_url').field).toBe('redirect_url');
+    expect(new ApiError('invalid_request', 400, undefined, 'header.value').field).toBe('header.value');
+  });
+
+  test.each(['', 'Redirect', 'a b', '<img>', 'a.b.c', 'x'.repeat(41)])('is dropped for %j, which names no input', (field) => {
+    expect(new ApiError('invalid_request', 400, undefined, field).field).toBeUndefined();
+  });
+
+  test('belongs to an invalid request only', () => {
+    expect(new ApiError('conflict', 409, undefined, 'name').field).toBeUndefined();
+  });
+});
+
+describe('errorText of an invalid request', () => {
+  test('explains the input that the server named', () => {
+    expect(errorText(new ApiError('invalid_request', 400, undefined, 'header.value'))).toBe(
+      'The value of the header must be printable ASCII without spaces at its start or end.',
+    );
+  });
+
+  test.each(['lang', 'constructor', 'to_string'])('is the general text for %j, which the console does not explain', (field) => {
+    expect(errorText(new ApiError('invalid_request', 400, undefined, field))).toBe('The input is not valid.');
   });
 });

@@ -139,14 +139,14 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if s, ok := q.Filters[filterType]; ok {
 		t := honeytoken.Type(s)
 		if !t.Valid() {
-			invalid(w, r, typeRule)
+			invalid(w, r, "type", typeRule)
 			return
 		}
 		f.Type = &t
 	}
 	if s, ok := q.Filters[filterEnabled]; ok {
 		if s != "true" && s != "false" {
-			invalid(w, r, "enabled must be true or false")
+			invalid(w, r, "enabled", "enabled must be true or false")
 			return
 		}
 		enabled := s == "true"
@@ -154,7 +154,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	if s, ok := q.Filters[filterScenarioID]; ok {
 		if !httpx.ValidID(s) {
-			invalid(w, r, "scenario_id must be a UUID in lower case")
+			invalid(w, r, "scenario_id", "scenario_id must be a UUID in lower case")
 			return
 		}
 		f.ScenarioID = s
@@ -216,7 +216,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ScenarioID.Set && !httpx.ValidID(req.ScenarioID.Value) {
-		invalid(w, r, "scenario_id must be a UUID in lower case")
+		invalid(w, r, "scenario_id", "scenario_id must be a UUID in lower case")
 		return
 	}
 	if req.Type == honeytoken.TypeDNS && len(h.dnsZones) == 0 {
@@ -278,13 +278,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		// The change removes the redirect with an empty string.
 		c.RedirectURL = new(string)
 	case req.RedirectURL.Set && req.RedirectURL.Value == "":
-		invalid(w, r, redirectURLRule+"; null removes it")
+		invalid(w, r, "redirect_url", redirectURLRule+"; null removes it")
 		return
 	case req.RedirectURL.Set:
 		c.RedirectURL = &req.RedirectURL.Value
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "request must change name, notes, enabled, redirect_url, techniques or severity")
+		invalid(w, r, "", "request must change name, notes, enabled, redirect_url, techniques or severity")
 		return
 	}
 	t, err := honeytoken.Update(r.Context(), h.db, p.Actor(), r.PathValue("id"), c)
@@ -327,7 +327,7 @@ func (h *Handler) AssignScenario(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !httpx.ValidID(req.ScenarioID) {
-		invalid(w, r, "scenario_id must be a UUID in lower case")
+		invalid(w, r, "scenario_id", "scenario_id must be a UUID in lower case")
 		return
 	}
 	h.setScenario(w, r, p, req.ScenarioID)
@@ -383,19 +383,19 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	case errors.Is(err, honeytoken.ErrNotFound):
 		httpx.NotFound(w, r)
 	case errors.Is(err, honeytoken.ErrInvalidType):
-		invalid(w, r, typeRule)
+		invalid(w, r, "type", typeRule)
 	case errors.Is(err, honeytoken.ErrInvalidName):
-		invalid(w, r, nameRule)
+		invalid(w, r, "name", nameRule)
 	case errors.Is(err, honeytoken.ErrInvalidNotes):
-		invalid(w, r, notesRule)
+		invalid(w, r, "notes", notesRule)
 	case errors.Is(err, honeytoken.ErrInvalidRedirectURL):
-		invalid(w, r, redirectURLRule)
+		invalid(w, r, "redirect_url", redirectURLRule)
 	case errors.Is(err, honeytoken.ErrRedirectNotAllowed):
-		invalid(w, r, "redirect_url is only allowed for a honeytoken of the type web_url")
+		invalid(w, r, "redirect_url", "redirect_url is only allowed for a honeytoken of the type web_url")
 	case errors.Is(err, honeytoken.ErrInvalidTechniques):
-		invalid(w, r, techniquesRule)
+		invalid(w, r, "techniques", techniquesRule)
 	case errors.Is(err, honeytoken.ErrInvalidSeverity):
-		invalid(w, r, severityRule)
+		invalid(w, r, "severity", severityRule)
 	case errors.Is(err, honeytoken.ErrScenarioNotFound):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, codeScenarioNotFound, "the scenario does not exist")
 	default:
@@ -403,8 +403,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	}
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }
 
 // levels lists the severities of a honeytoken for the rule of the field.

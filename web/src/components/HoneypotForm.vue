@@ -5,8 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from './HelpLink.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import type { ApiError } from '../api/errors';
 import type { Honeypot, OperationTypes } from '../api/generated';
+import { fieldText } from '../api/messages';
 import { t } from '../i18n';
 import ScenarioSelect from './ScenarioSelect.vue';
 import { honeypotServices, severities } from '../resourceChoices';
@@ -25,6 +27,8 @@ const props = defineProps<{
   prefill?: Prefill;
   busy: boolean;
   submitLabel: string;
+  /** The last refusal of the server, shown at the field that it names if the form has it. */
+  rejected?: ApiError;
 }>();
 
 const emit = defineEmits<{ create: [body: Create]; update: [body: Update] }>();
@@ -41,8 +45,23 @@ const severity = ref<Honeypot['severity'] | ''>(props.existing?.severity ?? prop
 const scenarioId = ref('');
 
 const parsed = computed(() => parseTechniques(techniques.value));
+// What the server refused stays at its field until the user changes that field.
+const refused = ref(props.rejected);
+watch(
+  () => props.rejected,
+  (rejected) => (refused.value = rejected),
+);
+watch(techniques, () => {
+  if (refused.value?.field === 'techniques') {
+    refused.value = undefined;
+  }
+});
 const problem = computed(() =>
-  parsed.value.invalid.length > 0 ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') }) : undefined,
+  parsed.value.invalid.length > 0
+    ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') })
+    : refused.value?.field === 'techniques'
+      ? fieldText(refused.value)
+      : undefined,
 );
 
 const nameMissing = ref(false);

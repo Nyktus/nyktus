@@ -215,7 +215,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		SetEngageActivities: req.EngageActivities.Set,
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "request must change name, notes or engage_activities")
+		invalid(w, r, "", "request must change name, notes or engage_activities")
 		return
 	}
 	s, err := scenario.Update(r.Context(), h.db, p.Actor(), r.PathValue("id"), c)
@@ -242,11 +242,18 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removals := scenario.ResourceRemovals{Honeytokens: scenario.RemovalKeep, Honeypots: scenario.RemovalKeep}
-	if v, ok := query[paramHoneytokens]; ok {
-		removals.Honeytokens = scenario.Removal(v)
-	}
-	if v, ok := query[paramHoneypots]; ok {
-		removals.Honeypots = scenario.Removal(v)
+	for _, p := range []struct {
+		name    string
+		removal *scenario.Removal
+	}{{paramHoneytokens, &removals.Honeytokens}, {paramHoneypots, &removals.Honeypots}} {
+		name, removal := p.name, p.removal
+		if v, ok := query[name]; ok {
+			if !scenario.Removal(v).Valid() {
+				invalid(w, r, name, name+" must be keep or delete")
+				return
+			}
+			*removal = scenario.Removal(v)
+		}
 	}
 	if removals.Honeypots == scenario.RemovalDelete && !h.allowed(w, r, p, deleteHoneypots) {
 		return
@@ -319,15 +326,15 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	case errors.Is(err, scenario.ErrNotFound), errors.Is(err, scenario.ErrDeceptionNotAdded):
 		httpx.NotFound(w, r)
 	case errors.Is(err, scenario.ErrInvalidName):
-		invalid(w, r, nameRule)
+		invalid(w, r, "name", nameRule)
 	case errors.Is(err, scenario.ErrInvalidNotes):
-		invalid(w, r, notesRule)
+		invalid(w, r, "notes", notesRule)
 	case errors.Is(err, scenario.ErrInvalidEngageActivities):
-		invalid(w, r, activitiesRule)
+		invalid(w, r, "engage_activities", activitiesRule)
 	case errors.Is(err, scenario.ErrInvalidRemoval):
-		invalid(w, r, removalRule)
+		invalid(w, r, "", removalRule)
 	case errors.Is(err, scenario.ErrInvalidLanguage):
-		invalid(w, r, languageRule)
+		invalid(w, r, "language", languageRule)
 	case errors.Is(err, scenario.ErrDeceptionAdded):
 		httpx.WriteError(w, r, http.StatusConflict, codeDeceptionAdded, "the deception is part of the scenario already")
 	case errors.Is(err, scenario.ErrDNSNotConfigured):
@@ -338,8 +345,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	}
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }
 
 // applyRequest is the request to apply a deception. The optional members
@@ -464,7 +471,7 @@ func (h *Handler) AddDeception(w http.ResponseWriter, r *http.Request) {
 	}
 	d, ok := h.catalog.Lookup(req.DeceptionID)
 	if !ok {
-		invalid(w, r, "deception_id must be a deception of the catalog")
+		invalid(w, r, "deception_id", "deception_id must be a deception of the catalog")
 		return
 	}
 	applied, err := scenario.AddDeception(r.Context(), h.db, p.Actor(), scenario.Addition{

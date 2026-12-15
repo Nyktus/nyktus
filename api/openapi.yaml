@@ -5433,6 +5433,20 @@ components:
             message:
               type: string
               description: Human-readable description without internal details.
+            field:
+              type: string
+              description: |
+                The input that an `invalid_request` is about: the member of the
+                body or the parameter of the query, which share one set of names,
+                with a dot between the names of nested members, such as
+                `header.value`. An array is named as a whole, never by an element,
+                and a parameter of the path never, because a path that names
+                nothing is answered with `404`. Absent when no single input is at
+                fault, such as a change that changes nothing, and for a member or a
+                parameter that the request does not accept, whose name the client
+                chose. The names and this form are stable within a major version;
+                `message` is not and may change.
+              examples: [redirect_url]
             request_id:
               type: string
               description: Correlates the response with the server log.

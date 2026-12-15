@@ -138,14 +138,14 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if s, ok := q.Filters[filterService]; ok {
 		sv := honeypot.Service(s)
 		if !sv.Valid() {
-			invalid(w, r, serviceRule)
+			invalid(w, r, "service", serviceRule)
 			return
 		}
 		f.Service = &sv
 	}
 	if s, ok := q.Filters[filterEnabled]; ok {
 		if s != "true" && s != "false" {
-			invalid(w, r, "enabled must be true or false")
+			invalid(w, r, "enabled", "enabled must be true or false")
 			return
 		}
 		enabled := s == "true"
@@ -153,7 +153,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	if s, ok := q.Filters[filterScenarioID]; ok {
 		if !httpx.ValidID(s) {
-			invalid(w, r, "scenario_id must be a UUID in lower case")
+			invalid(w, r, "scenario_id", "scenario_id must be a UUID in lower case")
 			return
 		}
 		f.ScenarioID = s
@@ -214,7 +214,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ScenarioID.Set && !httpx.ValidID(req.ScenarioID.Value) {
-		invalid(w, r, "scenario_id must be a UUID in lower case")
+		invalid(w, r, "scenario_id", "scenario_id must be a UUID in lower case")
 		return
 	}
 	spec := honeypot.Spec{
@@ -264,7 +264,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		Severity:      req.Severity.Ptr(),
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "request must change name, notes, enabled, techniques or severity")
+		invalid(w, r, "", "request must change name, notes, enabled, techniques or severity")
 		return
 	}
 	hp, err := honeypot.Update(r.Context(), h.db, p.Actor(), r.PathValue("id"), c)
@@ -343,7 +343,7 @@ func (h *Handler) AssignScenario(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !httpx.ValidID(req.ScenarioID) {
-		invalid(w, r, "scenario_id must be a UUID in lower case")
+		invalid(w, r, "scenario_id", "scenario_id must be a UUID in lower case")
 		return
 	}
 	h.setScenario(w, r, p, req.ScenarioID)
@@ -398,15 +398,15 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	case errors.Is(err, honeypot.ErrNotFound):
 		httpx.NotFound(w, r)
 	case errors.Is(err, honeypot.ErrInvalidService):
-		invalid(w, r, serviceRule)
+		invalid(w, r, "service", serviceRule)
 	case errors.Is(err, honeypot.ErrInvalidName):
-		invalid(w, r, nameRule)
+		invalid(w, r, "name", nameRule)
 	case errors.Is(err, honeypot.ErrInvalidNotes):
-		invalid(w, r, notesRule)
+		invalid(w, r, "notes", notesRule)
 	case errors.Is(err, honeypot.ErrInvalidTechniques):
-		invalid(w, r, techniquesRule)
+		invalid(w, r, "techniques", techniquesRule)
 	case errors.Is(err, honeypot.ErrInvalidSeverity):
-		invalid(w, r, severityRule)
+		invalid(w, r, "severity", severityRule)
 	case errors.Is(err, honeypot.ErrScenarioNotFound):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, codeScenarioNotFound, "the scenario does not exist")
 	default:
@@ -414,8 +414,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	}
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }
 
 // services lists the services for the rule of the field.

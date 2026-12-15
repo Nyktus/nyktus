@@ -78,7 +78,7 @@ func (h *Handler) CompleteSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.proof().Valid() {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, proofRule)
+		httpx.InvalidField(w, r, "", proofRule)
 		return
 	}
 	var previous string
@@ -168,7 +168,7 @@ func (h *Handler) ReplaceRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.proof().Valid() {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, proofRule)
+		httpx.InvalidField(w, r, "", proofRule)
 		return
 	}
 	codes, err := h.svc.ReplaceRecoveryCodes(r.Context(), p, req.Password, req.proof())
@@ -190,7 +190,7 @@ func (h *Handler) RemoveTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.proof().Valid() {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, proofRule)
+		httpx.InvalidField(w, r, "", proofRule)
 		return
 	}
 	sess, tok, err := h.svc.RemoveTOTP(r.Context(), p, req.Password, req.proof())

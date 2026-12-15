@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test, vi } from 'vitest';
-import { failure, fakeServer, json, noContent, sessionBody } from '../testing/fakeServer';
+import { failure, fakeServer, json, noContent, refused, sessionBody } from '../testing/fakeServer';
 import { createClient } from './client';
 import { ApiError } from './errors';
 
@@ -109,6 +109,12 @@ describe('failures', () => {
     });
     const error = await failureOf(client(server).call('signIn', { body: { email: 'a', password: 'b' } }));
     expect([error.kind, error.retryAfter]).toEqual(['account_locked', 840]);
+  });
+
+  test('keep the input that an invalid request names', async () => {
+    const server = fakeServer({ 'POST /api/v1/honeytokens': () => refused('redirect_url') });
+    const error = await failureOf(client(server).call('createHoneytoken', { body: { type: 'web_url', name: 'a' } }));
+    expect([error.kind, error.field]).toEqual(['invalid_request', 'redirect_url']);
   });
 
   test('ignore a delay that is not a number', async () => {

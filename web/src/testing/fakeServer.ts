@@ -24,6 +24,11 @@ export function failure(status: number, code: string, headers: Record<string, st
   return json(status, { error: { code, message: 'message that the console must never show' } }, headers);
 }
 
+/** The 400 of an input that the server refused and names, as only the server can tell, such as a technique that ATT&CK does not have. */
+export function refused(field: string): Response {
+  return json(400, { error: { code: 'invalid_request', message: `${field} must be something else`, field } });
+}
+
 export const noContent = (): Response => new Response(null, { status: 204 });
 
 export function sessionBody(role: 'admin' | 'user' | 'viewer' = 'admin', name = 'Ada Admin', method: 'password' | 'oidc' = 'password', totp = false): Session {

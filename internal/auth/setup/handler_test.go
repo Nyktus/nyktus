@@ -119,6 +119,16 @@ func errorMessage(t *testing.T, w *httptest.ResponseRecorder) string {
 	return resp.Error.Message
 }
 
+// errorField returns the input that the error response in w names.
+func errorField(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var resp httpx.ErrorResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode error response %q: %v", w.Body.String(), err)
+	}
+	return resp.Error.Field
+}
+
 func TestHandler_CreatesAdministrator(t *testing.T) {
 	t.Parallel()
 
@@ -208,16 +218,17 @@ func TestHandler_RejectsInvalidFieldsWithValidToken(t *testing.T) {
 		name    string
 		changes map[string]any
 		message string
+		field   string
 		hashed  bool
 	}{
-		{name: "missing email", changes: map[string]any{"email": nil}, message: "email must be"},
-		{name: "address with display name", changes: map[string]any{"email": "Ada <ada@example.com>"}, message: "email must be"},
-		{name: "empty display name", changes: map[string]any{"display_name": ""}, message: "display_name must have 1 to 100"},
-		{name: "display name with surrounding space", changes: map[string]any{"display_name": " Ada"}, message: "display_name must have"},
-		{name: "display name with bidirectional override", changes: map[string]any{"display_name": "Ada\u202eAdmin"}, message: "display_name must have"},
-		{name: "display name too long", changes: map[string]any{"display_name": strings.Repeat("a", 101)}, message: "display_name must have"},
-		{name: "short password", changes: map[string]any{"password": "too short"}, message: "password must have at least 12", hashed: true},
-		{name: "wrong type", changes: map[string]any{"password": 123456789012}, message: `field "password" has an invalid type`},
+		{name: "missing email", changes: map[string]any{"email": nil}, message: "email must be", field: "email"},
+		{name: "address with display name", changes: map[string]any{"email": "Ada <ada@example.com>"}, message: "email must be", field: "email"},
+		{name: "empty display name", changes: map[string]any{"display_name": ""}, message: "display_name must have 1 to 100", field: "display_name"},
+		{name: "display name with surrounding space", changes: map[string]any{"display_name": " Ada"}, message: "display_name must have", field: "display_name"},
+		{name: "display name with bidirectional override", changes: map[string]any{"display_name": "Ada\u202eAdmin"}, message: "display_name must have", field: "display_name"},
+		{name: "display name too long", changes: map[string]any{"display_name": strings.Repeat("a", 101)}, message: "display_name must have", field: "display_name"},
+		{name: "short password", changes: map[string]any{"password": "too short"}, message: "password must have at least 12", field: "password", hashed: true},
+		{name: "wrong type", changes: map[string]any{"password": 123456789012}, message: `field "password" has an invalid type`, field: "password"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -225,8 +236,8 @@ func TestHandler_RejectsInvalidFieldsWithValidToken(t *testing.T) {
 
 			svc, hasher := &fakeService{}, &fakeHasher{}
 			w := serve(t, svc, hasher, "/api/v1/setup", "application/json", body(tt.changes))
-			if w.Code != http.StatusBadRequest || !strings.Contains(errorMessage(t, w), tt.message) {
-				t.Errorf("response = %d %s, want 400 with %q", w.Code, w.Body, tt.message)
+			if w.Code != http.StatusBadRequest || !strings.Contains(errorMessage(t, w), tt.message) || errorField(t, w) != tt.field {
+				t.Errorf("response = %d %s, want 400 with %q at the field %q", w.Code, w.Body, tt.message, tt.field)
 			}
 			if len(svc.completed) != 0 {
 				t.Error("an invalid request completed the setup")
@@ -270,7 +281,7 @@ func TestHandler_RejectsAddressInUse(t *testing.T) {
 
 	svc := &fakeService{completeErr: fmt.Errorf("complete setup: %w", user.ErrEmailTaken)}
 	w := serve(t, svc, &fakeHasher{}, "/api/v1/setup", "application/json", body(nil))
-	if w.Code != http.StatusBadRequest || errorMessage(t, w) != "email is already in use" {
+	if w.Code != http.StatusBadRequest || errorMessage(t, w) != "email is already in use" || errorField(t, w) != "email" {
 		t.Errorf("response = %d %s, want 400", w.Code, w.Body)
 	}
 }

@@ -195,7 +195,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// The new password is checked first, because the check costs no hash.
 	if err := password.Validate(req.NewPassword); err != nil {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, "new_password: "+err.Error())
+		httpx.InvalidField(w, r, "new_password", "new_password: "+err.Error())
 		return
 	}
 	sess, tok, err := h.svc.ChangePassword(r.Context(), p, req.CurrentPassword, req.NewPassword)

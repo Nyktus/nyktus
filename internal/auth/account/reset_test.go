@@ -179,7 +179,7 @@ func TestResetPassword_ValidTokenRequiresAValidPassword(t *testing.T) {
 	janeID, _ := e.signIn(t, "jane@example.com", "viewer")
 	tok := e.issueReset(t, cookie, janeID)
 
-	if r := e.reset(t, tok, "short"); r.status != http.StatusBadRequest || r.code() != "invalid_request" {
+	if r := e.reset(t, tok, "short"); r.status != http.StatusBadRequest || r.code() != "invalid_request" || r.field() != "password" {
 		t.Errorf("short password: status %d, body %s; want 400", r.status, r.raw)
 	}
 	if r := e.reset(t, tok, "a new password for jane"); r.status != http.StatusOK {

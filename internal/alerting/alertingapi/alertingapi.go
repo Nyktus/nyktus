@@ -227,7 +227,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		c.Header = &alerting.Header{Name: req.Header.Value.Name, Value: req.Header.Value.Value}
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "request must change name, enabled, url, header or recipients")
+		invalid(w, r, "", "request must change name, enabled, url, header or recipients")
 		return
 	}
 	if err := c.Validate(); err != nil {
@@ -296,7 +296,7 @@ func (h *Handler) checkURL(w http.ResponseWriter, r *http.Request, u alerting.Se
 	case err == nil:
 		return true
 	case errors.Is(err, ssrf.ErrInvalidURL):
-		invalid(w, r, urlRule)
+		invalid(w, r, "url", urlRule)
 	case errors.Is(err, ssrf.ErrBlocked):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, codeTargetNotAllowed, targetNotAllowedRule)
 	default:
@@ -340,17 +340,17 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	case errors.Is(err, alerting.ErrNotFound):
 		httpx.NotFound(w, r)
 	case errors.Is(err, alerting.ErrInvalidType):
-		invalid(w, r, typeRule)
+		invalid(w, r, "type", typeRule)
 	case errors.Is(err, alerting.ErrInvalidName):
-		invalid(w, r, nameRule)
+		invalid(w, r, "name", nameRule)
 	case errors.Is(err, alerting.ErrInvalidURL):
-		invalid(w, r, urlRule)
+		invalid(w, r, "url", urlRule)
 	case errors.Is(err, alerting.ErrInvalidHeaderName):
-		invalid(w, r, headerNameRule)
+		invalid(w, r, "header.name", headerNameRule)
 	case errors.Is(err, alerting.ErrInvalidHeaderValue):
-		invalid(w, r, headerValueRule)
+		invalid(w, r, "header.value", headerValueRule)
 	case errors.Is(err, alerting.ErrInvalidRecipients):
-		invalid(w, r, recipientsRule)
+		invalid(w, r, "recipients", recipientsRule)
 	case errors.Is(err, alerting.ErrHeaderNotAllowed):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, codeHeaderNotAllowed, headerNotAllowedRule)
 	case errors.Is(err, alerting.ErrURLNotAllowed):
@@ -369,6 +369,6 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 	}
 }
 
-func invalid(w http.ResponseWriter, r *http.Request, message string) {
-	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest, message)
+func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
+	httpx.InvalidField(w, r, field, message)
 }
