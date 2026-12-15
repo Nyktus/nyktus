@@ -1,0 +1,9 @@
+{
+  "schema_version": 4,
+  "id": "word-document",
+  "title": "Word document with a linked image or a remote template",
+  "summary": "A document of your own that links an invisible image or names a template on a remote host. Word loads the image or resolves the host when someone opens the document and enables editing, also on the computer of an intruder who copied it.",
+  "techniques": ["T1005", "T1039"],
+  "files": [],
+  "guide": "guide.md"
+}

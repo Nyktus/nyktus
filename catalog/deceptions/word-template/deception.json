@@ -1,9 +1,0 @@
-{
-  "schema_version": 4,
-  "id": "word-template",
-  "title": "Word document with a template on a remote host",
-  "summary": "A document of your own that names a template on a remote host. Word resolves the host when someone opens the document, also on the computer of an intruder who copied it.",
-  "techniques": ["T1005", "T1039"],
-  "files": [],
-  "guide": "guide.md"
-}
