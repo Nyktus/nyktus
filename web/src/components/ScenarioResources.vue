@@ -76,7 +76,7 @@ onMounted(() => {
         </RouterLink>
       </div>
       <p v-if="honeytokens.error.value" class="notice notice-error" role="alert">{{ t('scenarios.members.loadFailed') }}</p>
-      <p v-else-if="honeytokens.loaded.value && honeytokens.items.value.length === 0" class="hint">{{ t('scenarios.members.none') }}</p>
+      <p v-else-if="honeytokens.loaded.value && honeytokens.items.value.length === 0" class="hint">{{ t('scenarios.members.noHoneytokens') }}</p>
       <div v-else-if="honeytokens.items.value.length > 0" class="table-wrap">
         <table class="table">
           <thead>
@@ -123,7 +123,7 @@ onMounted(() => {
         </RouterLink>
       </div>
       <p v-if="honeypots.error.value" class="notice notice-error" role="alert">{{ t('scenarios.members.loadFailed') }}</p>
-      <p v-else-if="honeypots.loaded.value && honeypots.items.value.length === 0" class="hint">{{ t('scenarios.members.none') }}</p>
+      <p v-else-if="honeypots.loaded.value && honeypots.items.value.length === 0" class="hint">{{ t('scenarios.members.noHoneypots') }}</p>
       <div v-else-if="honeypots.items.value.length > 0" class="table-wrap">
         <table class="table">
           <thead>

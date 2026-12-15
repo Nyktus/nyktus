@@ -291,6 +291,14 @@ describe('a new API key', () => {
     expect(requestsOf(s, 'POST')).toHaveLength(0);
   });
 
+  test('says what the key outlives, and asks a local account for its password only in the field', async () => {
+    const { wrapper } = await boot(creating(), create);
+    await fill(wrapper);
+    await ask(wrapper);
+    expect(dialog(wrapper).text()).toContain('The API key stays valid until it expires, also after your session ends.');
+    expect(dialog(wrapper).text()).not.toContain('identity provider');
+  });
+
   test('sends the name, the scopes and the start of the day of expiry, with the password', async () => {
     const { s } = await make(creating(), ['honeytokens:write']);
     expect(requestsOf(s, 'POST').map((r) => r.body)).toEqual([
@@ -373,6 +381,14 @@ describe('a new API key', () => {
   });
 
   describe('for an account of the identity provider', () => {
+    test('is told that it may have to sign in again, and never about a password', async () => {
+      const { wrapper } = await boot(creating({}, 'oidc'), create);
+      await fill(wrapper);
+      await ask(wrapper);
+      expect(dialog(wrapper).text()).toContain('To confirm, you may have to sign in to your identity provider again.');
+      expect(dialog(wrapper).text().toLowerCase()).not.toContain('password');
+    });
+
     test('asks for no password and sends none', async () => {
       const s = creating({}, 'oidc');
       const { wrapper } = await boot(s, create);

@@ -122,6 +122,7 @@ async function run(): Promise<void> {
         <label :for="`${id}-password`">{{ t('confirm.password') }}</label>
         <input :id="`${id}-password`" ref="password-input" v-model="password" type="password" name="password" autocomplete="current-password" required />
       </form>
+      <p v-else-if="!needsReauthentication" class="hint">{{ t('confirm.identityProvider') }}</p>
       <p v-if="message" class="notice notice-error" role="alert">{{ message }}</p>
     </div>
   </ConfirmDialog>

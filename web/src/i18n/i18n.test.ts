@@ -26,6 +26,21 @@ describe('the catalogs', () => {
     }
   });
 
+  test('German addresses the user formally, as the console does everywhere', () => {
+    for (const [key, text] of Object.entries(de)) {
+      expect(text, key).not.toMatch(/\b(du|dich|dir|dein\w*|kopiere|lade|passe)\b/i);
+    }
+  });
+
+  test('a hint under a field says more than the label of the field', () => {
+    for (const catalog of [en, de]) {
+      const labels = new Set(Object.entries(catalog).filter(([key]) => key.startsWith('field.')).map(([, text]) => text));
+      for (const [key, text] of Object.entries(catalog).filter(([key]) => key.endsWith('Hint'))) {
+        expect(labels.has(text), key).toBe(false);
+      }
+    }
+  });
+
   test('no text holds markup, because texts are shown as text', () => {
     for (const [key, text] of [...Object.entries(en), ...Object.entries(de)]) {
       expect(text, key).not.toMatch(/[<>]/);

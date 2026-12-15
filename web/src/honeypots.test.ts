@@ -39,6 +39,13 @@ describe('the list of honeypots', () => {
     expect(rows[1]?.text()).toContain('No report yet');
   });
 
+  test('names each column once, the state of the honeypot apart from the reports of its sensor', async () => {
+    const { wrapper } = await boot(server('admin', { 'GET /api/v1/honeypots': () => json(200, { honeypots: [honeypot()] }) }), '/honeypots');
+    const heads = wrapper.findAll('thead th').map((th) => th.text()).filter((text) => text !== '');
+    expect(new Set(heads).size).toBe(heads.length);
+    expect(heads).toContain('Sensor');
+  });
+
   test('asks for what the filters name', async () => {
     const s = server();
     const { wrapper } = await boot(s, '/honeypots');

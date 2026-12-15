@@ -158,6 +158,13 @@ describe('a new alert channel', () => {
     expect(dialog(wrapper).get('input[type=password]').attributes('autocomplete')).toBe('current-password');
   });
 
+  test('asks the user to check the target, not only to confirm', async () => {
+    const { wrapper } = await boot(creating(), create);
+    await fill(wrapper, { '#channel-name': 'SOAR', '#channel-url': secretUrl });
+    await submit(wrapper);
+    expect(dialog(wrapper).text()).toContain('Check the target: the alerts of this channel go there.');
+  });
+
   test.each([
     ['a name of spaces', { '#channel-name': '   ', '#channel-url': secretUrl }, 'Enter a name.'],
     ['a URL of spaces', { '#channel-name': 'SOAR', '#channel-url': '   ' }, 'Enter the URL.'],
