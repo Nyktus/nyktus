@@ -26,9 +26,10 @@ import (
 // log instead of silently losing fields. Operators update the server before the
 // sensors.
 
-// ReportVersion is the version of the report that sensors send. Once there is
-// a newer one, the trigger accepts the one before it as well, so that sensors
-// can be updated after the server.
+// ReportVersion is the version of the report that sensors send. The trigger
+// keeps accepting every version since the first release of this major version
+// until the next one, so that a sensor in a network that is rarely updated
+// keeps reporting; a later version only adds members.
 const ReportVersion = 3
 
 // MaxReportBytes is the largest report that the trigger reads, and with it the

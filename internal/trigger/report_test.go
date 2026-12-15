@@ -568,7 +568,7 @@ func TestDecodeReport_TellsALaterVersionApart(t *testing.T) {
 	t.Parallel()
 
 	for version, newer := range map[string]bool{
-		"4": true, "17": true, "1": false, "0": false, "-4": false, "4.5": false, `"4"`: false, "null": false,
+		"4": true, "17": true, "2": false, "1": false, "0": false, "-4": false, "4.5": false, `"4"`: false, "null": false,
 	} {
 		_, err := DecodeReport([]byte(`{"version":` + version + `,"type":"heartbeat"}`))
 		if !errors.Is(err, ErrUnsupportedVersion) || errors.Is(err, ErrNewerVersion) != newer {
