@@ -100,12 +100,8 @@ type SessionQuery struct {
 // Attempt is one login or bind of a session.
 type Attempt struct {
 	Username string
-	// Password is the password that was sent, or nil if none was. A sensor of
-	// an older report version does not send it.
+	// Password is the password that was sent, or nil if none was.
 	Password *string
-	// PasswordLength is the length of the password that a sensor of the older
-	// report version sent in its place, or nil.
-	PasswordLength *int
 	// KeyFingerprint is the fingerprint of the public key that was offered,
 	// or nil.
 	KeyFingerprint *string
@@ -166,7 +162,7 @@ func loadSessionDetails(ctx context.Context, q db.Querier, events []Event) error
 		return nil
 	}
 	rows, err := q.Query(ctx, `
-SELECT event_id, username, password, password_length, key_fingerprint
+SELECT event_id, username, password, key_fingerprint
 FROM public.event_attempts WHERE event_id = ANY($1::uuid[]) ORDER BY event_id, ordinal`, ids)
 	if err != nil {
 		return fmt.Errorf("load attempts: %w", err)
@@ -175,7 +171,7 @@ FROM public.event_attempts WHERE event_id = ANY($1::uuid[]) ORDER BY event_id, o
 		id string
 		a  Attempt
 	)
-	_, err = pgx.ForEachRow(rows, []any{&id, &a.Username, &a.Password, &a.PasswordLength, &a.KeyFingerprint}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.Username, &a.Password, &a.KeyFingerprint}, func() error {
 		s := bySession[id]
 		s.Attempts = append(s.Attempts, a)
 		return nil

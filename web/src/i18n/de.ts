@@ -467,7 +467,6 @@ export const de: Record<MessageKey, string> = {
   'event.username': 'Benutzername',
   'event.password': 'Passwort',
   'event.keyFingerprint': 'Fingerabdruck',
-  'event.characters': '{count} Zeichen',
   'eventType.connection': 'Verbindung',
   'eventType.login_attempt': 'Anmeldeversuch',
   'eventType.directory_query': 'Verzeichnisabfrage',

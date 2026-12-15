@@ -126,7 +126,6 @@ func TestStore_RecordsASessionOfAnEnabledHoneypot(t *testing.T) {
 		{Username: "root", Password: ptr("hunter2")},
 		{Username: "admin", KeyFingerprint: "SHA256:" + strings.Repeat("A", 43)},
 		{Username: "", Password: ptr("")},
-		{Username: "old", PasswordLength: intPtr(8)},
 	}
 	res := f.session(t, secret, s)
 	if want := (ReportResult{Outcome: ReportRecorded, HoneypotID: id, Service: "ssh"}); res != want {
@@ -161,7 +160,7 @@ FROM events AS e`).Scan(&resourceType, &resourceID, &scenario, &channel, &eventT
 		t.Errorf("techniques = %v, want %v", techniques, want)
 	}
 
-	rows, err := f.owner.Query(t.Context(), `SELECT ordinal, username, password, password_length, key_fingerprint FROM event_attempts ORDER BY ordinal`)
+	rows, err := f.owner.Query(t.Context(), `SELECT ordinal, username, password, key_fingerprint FROM event_attempts ORDER BY ordinal`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +168,6 @@ FROM events AS e`).Scan(&resourceType, &resourceID, &scenario, &channel, &eventT
 		Ordinal     int
 		Username    string
 		Password    *string
-		Length      *int
 		Fingerprint *string
 	}
 	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
@@ -177,12 +175,11 @@ FROM events AS e`).Scan(&resourceType, &resourceID, &scenario, &channel, &eventT
 		t.Fatal(err)
 	}
 	fingerprint := "SHA256:" + strings.Repeat("A", 43)
-	if len(got) != 4 ||
-		got[0].Ordinal != 1 || got[0].Username != "root" || got[0].Password == nil || *got[0].Password != "hunter2" || got[0].Length != nil || got[0].Fingerprint != nil ||
-		got[1].Ordinal != 2 || got[1].Username != "admin" || got[1].Password != nil || got[1].Length != nil || got[1].Fingerprint == nil || *got[1].Fingerprint != fingerprint ||
-		got[2].Ordinal != 3 || got[2].Username != "" || got[2].Password == nil || *got[2].Password != "" || got[2].Length != nil || got[2].Fingerprint != nil ||
-		got[3].Ordinal != 4 || got[3].Username != "old" || got[3].Password != nil || got[3].Length == nil || *got[3].Length != 8 || got[3].Fingerprint != nil {
-		t.Errorf("attempts = %+v, want root with its password, admin with a key, an empty name with an empty password, and a name with a length from an older sensor", got)
+	if len(got) != 3 ||
+		got[0].Ordinal != 1 || got[0].Username != "root" || got[0].Password == nil || *got[0].Password != "hunter2" || got[0].Fingerprint != nil ||
+		got[1].Ordinal != 2 || got[1].Username != "admin" || got[1].Password != nil || got[1].Fingerprint == nil || *got[1].Fingerprint != fingerprint ||
+		got[2].Ordinal != 3 || got[2].Username != "" || got[2].Password == nil || *got[2].Password != "" || got[2].Fingerprint != nil {
+		t.Errorf("attempts = %+v, want root with its password, admin with a key and an empty name with an empty password", got)
 	}
 }
 
@@ -845,10 +842,10 @@ SELECT outcome FROM public.record_honeypot_session($1, gen_random_uuid(), interv
 	if columns, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"event_id", "ordinal", "username", "password", "password_length", "key_fingerprint"}; !slices.Equal(columns, want) {
+	if want := []string{"event_id", "ordinal", "username", "password", "key_fingerprint"}; !slices.Equal(columns, want) {
 		t.Errorf("columns of event_attempts = %v, want %v", columns, want)
 	}
-	if n := f.count(t, "SELECT count(*) FROM event_attempts WHERE password = '"+password+"' AND password_length IS NULL"); n != 1 {
+	if n := f.count(t, "SELECT count(*) FROM event_attempts WHERE password = '"+password+"'"); n != 1 {
 		t.Errorf("%d attempts hold the password, want 1", n)
 	}
 	if n := f.count(t, "SELECT count(*) FROM events AS e WHERE row_to_json(e)::text LIKE '%hunter2%' OR row_to_json(e)::text LIKE '%unknown-member%'"); n != 0 {
@@ -1042,8 +1039,8 @@ VALUES ('honeypot', $1, 'medium', now(), now(), 'sensor', '192.0.2.1', $2, 'ssh'
 	if err := f.owner.QueryRow(t.Context(), "SELECT id FROM events").Scan(&eventID); err != nil {
 		t.Fatal(err)
 	}
-	const attempt = `INSERT INTO event_attempts (event_id, ordinal, username, password_length, key_fingerprint) VALUES ($1, $2, $3, $4, $5)`
-	if _, err := f.owner.Exec(t.Context(), attempt, eventID, 6, "u", 65535, "SHA256:"+strings.Repeat("a", 43)); err != nil {
+	const attempt = `INSERT INTO event_attempts (event_id, ordinal, username, password, key_fingerprint) VALUES ($1, $2, $3, $4, $5)`
+	if _, err := f.owner.Exec(t.Context(), attempt, eventID, 6, "u", nil, "SHA256:"+strings.Repeat("a", 43)); err != nil {
 		t.Fatalf("a valid attempt: %v", err)
 	}
 	attempts := []struct {
@@ -1053,8 +1050,6 @@ VALUES ('honeypot', $1, 'medium', now(), now(), 'sensor', '192.0.2.1', $2, 'ssh'
 	}{
 		{"ordinal 0", []any{eventID, 0, "u", nil, nil}, "event_attempts_ordinal_check"},
 		{"ordinal 7", []any{eventID, 7, "u", nil, nil}, "event_attempts_ordinal_check"},
-		{"negative length", []any{eventID, 1, "u", -1, nil}, "event_attempts_password_length_check"},
-		{"length beyond 65535", []any{eventID, 1, "u", 65536, nil}, "event_attempts_password_length_check"},
 		{"fingerprint of MD5", []any{eventID, 1, "u", nil, "MD5:aa:bb:cc"}, "event_attempts_key_fingerprint_check"},
 		{"fingerprint too short", []any{eventID, 1, "u", nil, "SHA256:" + strings.Repeat("a", 42)}, "event_attempts_key_fingerprint_check"},
 		{"fingerprint with a space", []any{eventID, 1, "u", nil, "SHA256:" + strings.Repeat("a", 42) + " "}, "event_attempts_key_fingerprint_check"},
@@ -1067,23 +1062,21 @@ VALUES ('honeypot', $1, 'medium', now(), now(), 'sensor', '192.0.2.1', $2, 'ssh'
 		}
 	}
 	// The password is text that an attacker chose, within the limits that the trigger keeps.
-	const withPassword = `INSERT INTO event_attempts (event_id, ordinal, username, password, password_length) VALUES ($1, $2, 'u', $3, $4)`
-	if _, err := f.owner.Exec(t.Context(), withPassword, eventID, 5, strings.Repeat("p", 256), nil); err != nil {
+	const withPassword = `INSERT INTO event_attempts (event_id, ordinal, username, password) VALUES ($1, $2, 'u', $3)`
+	if _, err := f.owner.Exec(t.Context(), withPassword, eventID, 5, strings.Repeat("p", 256)); err != nil {
 		t.Fatalf("a password at the limit: %v", err)
 	}
 	for _, tt := range []struct {
 		name     string
 		password any
-		length   any
 		want     string
 	}{
-		{"password beyond its length", strings.Repeat("p", 257), nil, "event_attempts_password_check"},
-		{"password with a line break", "a\nb", nil, "event_attempts_password_check"},
-		{"password with a control character", "a\x1bb", nil, "event_attempts_password_check"},
-		{"password that hides text", "a\u202eb", nil, "event_attempts_password_check"},
-		{"password and the length of one", "p", 1, "event_attempts_password_once_check"},
+		{"password beyond its length", strings.Repeat("p", 257), "event_attempts_password_check"},
+		{"password with a line break", "a\nb", "event_attempts_password_check"},
+		{"password with a control character", "a\x1bb", "event_attempts_password_check"},
+		{"password that hides text", "a\u202eb", "event_attempts_password_check"},
 	} {
-		_, err := f.owner.Exec(t.Context(), withPassword, eventID, 1, tt.password, tt.length)
+		_, err := f.owner.Exec(t.Context(), withPassword, eventID, 1, tt.password)
 		if pgError(err) == nil || pgError(err).ConstraintName != tt.want {
 			t.Errorf("%s: error = %v, want a violation of %s", tt.name, err, tt.want)
 		}
