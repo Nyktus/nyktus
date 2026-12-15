@@ -42,6 +42,17 @@ describe('the audit log', () => {
     expect(row.text()).toContain('203.0.113.9');
   });
 
+  test.each([
+    ['an API key once', { kind: 'api_key', auth_method: 'api_key', display_name: 'SIEM export' }, 'API key'],
+    ['a job of the system without a method', { kind: 'system', auth_method: 'none' }, 'System'],
+    ['the setup with its token', { kind: 'setup', auth_method: 'setup_token' }, 'Setup, setup token'],
+    ['an account with its method', { kind: 'user', auth_method: 'oidc', email: 'ada@example.com' }, 'Account, identity provider'],
+  ] as const)('names %s', async (_what, actor, said) => {
+    const entry = auditEntry({ actor: { ...actor } });
+    const { wrapper } = await boot(server('admin', { 'GET /api/v1/audit-entries': () => json(200, { entries: [entry] }) }), '/audit');
+    expect(wrapper.get('tbody .how').text()).toBe(said);
+  });
+
   test('links a resource to its page, where the console has one, by its identifier', async () => {
     const { wrapper } = await boot(server(), '/audit');
     expect(wrapper.get('tbody tr .resource a').attributes('href')).toBe('/honeytokens/c0ffee00-1111-4222-8333-944444444444');
@@ -104,10 +115,10 @@ describe('the audit log', () => {
     expect(rows[0]?.get('.badge').classes()).not.toContain('badge-strong');
     expect(rows[1]?.get('.badge').classes()).toContain('badge-strong');
     expect(rows[1]?.text()).toContain('Failed');
-    expect(rows[1]?.text()).toContain('Anonymous, none');
+    expect(rows[1]?.get('.how').text()).toBe('Anonymous');
     expect(rows[2]?.get('.badge').classes()).toContain('badge-muted');
     expect(rows[2]?.text()).toContain('Denied');
-    expect(rows[2]?.text()).toContain('API key, API key');
+    expect(rows[2]?.get('.how').text()).toBe('API key');
     expect(rows[2]?.text()).toContain('SIEM export');
   });
 

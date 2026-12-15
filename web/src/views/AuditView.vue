@@ -19,6 +19,16 @@ const list = usePagedList<AuditEntry>(async (cursor) => {
 });
 
 onMounted(list.reload);
+
+// A key authenticates only as itself and a job without authenticating, so for them
+// the method would only repeat the kind of actor.
+function how(actor: AuditEntry['actor']): string {
+  const kind = t(`auditActor.${actor.kind}`);
+  if (actor.kind === 'api_key' || actor.auth_method === 'none') {
+    return kind;
+  }
+  return `${kind}, ${t(`auditMethod.${actor.auth_method}`)}`;
+}
 </script>
 
 <template>
@@ -63,7 +73,7 @@ onMounted(list.reload);
               <span class="actor">
                 <bdi v-if="entry.actor.display_name">{{ entry.actor.display_name }}</bdi>
                 <bdi v-if="entry.actor.email" class="email">{{ entry.actor.email }}</bdi>
-                <span class="how">{{ t(`auditActor.${entry.actor.kind}`) }}, {{ t(`auditMethod.${entry.actor.auth_method}`) }}</span>
+                <span class="how">{{ how(entry.actor) }}</span>
               </span>
             </td>
             <td>

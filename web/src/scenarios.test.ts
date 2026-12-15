@@ -193,7 +193,17 @@ describe('a scenario', () => {
 
   test('says when it has none', async () => {
     const { wrapper } = await boot(server(), path);
-    expect(wrapper.findAll('.hint').filter((h) => h.text().startsWith('No honeytokens or honeypots')).length).toBe(2);
+    const hints = wrapper.findAll('.hint').map((h) => h.text());
+    expect(hints).toContain('No honeytoken belongs to this scenario yet.');
+    expect(hints).toContain('No honeypot belongs to this scenario yet.');
+  });
+
+  test('says of the honeypots alone that there are none, when a honeytoken is there', async () => {
+    const s = server('admin', { 'GET /api/v1/honeytokens': () => json(200, { honeytokens: [honeytoken({ scenario_id: scenarioId })] }) });
+    const { wrapper } = await boot(s, path);
+    const hints = wrapper.findAll('.hint').map((h) => h.text());
+    expect(hints).toContain('No honeypot belongs to this scenario yet.');
+    expect(hints).not.toContain('No honeytoken belongs to this scenario yet.');
   });
 
   test('removes a honeytoken from itself, which then stands alone', async () => {
