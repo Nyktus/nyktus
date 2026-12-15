@@ -60,16 +60,22 @@ func NewHandler(logger *slog.Logger, svc *Service, cookies CookieSetter) *Handle
 }
 
 // Authorize handles GET /api/v1/oidc/authorize. It starts a sign-in and sends
-// the browser to the provider.
+// the browser to the provider. Once signed in, the browser goes to the path
+// return_to, such as the page of an incident that a link of an alert named, or
+// to the start page.
 //
 // The browser comes from a page of the console, so it sends its session
 // cookie, if any. That session ends when the sign-in completes.
 func (h *Handler) Authorize(w http.ResponseWriter, r *http.Request) {
+	returnTo, ok := h.returnTo(w, r)
+	if !ok {
+		return
+	}
 	var previous string
 	if c, err := r.Cookie(session.CookieName); err == nil {
 		previous = c.Value
 	}
-	redirect, browser, err := h.svc.Begin(r.Context(), previous)
+	redirect, browser, err := h.svc.Begin(r.Context(), previous, returnTo)
 	switch {
 	case errors.Is(err, ErrUnavailable):
 		httpx.Unavailable(w, r, h.logger, "oidc: authorize", err)
@@ -102,14 +108,12 @@ func (h *Handler) Reauthenticate(w http.ResponseWriter, r *http.Request) {
 			"the account confirms sensitive actions with its password, not through the identity provider")
 		return
 	}
-	returnTo := r.URL.Query().Get("return_to")
+	returnTo, ok := h.returnTo(w, r)
+	if !ok {
+		return
+	}
 	if returnTo == "" {
 		returnTo = successPage
-	}
-	if !ValidReturnTo(returnTo) {
-		httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest,
-			"return_to must be a path of the console, such as /settings, without a fragment")
-		return
 	}
 	redirect, browser, err := h.svc.BeginReauthentication(r.Context(), sess, returnTo)
 	switch {
@@ -126,6 +130,22 @@ func (h *Handler) Reauthenticate(w http.ResponseWriter, r *http.Request) {
 	// provider; nothing of the request enters the URL but the state that the
 	// console generated.
 	http.Redirect(w, r, redirect, http.StatusFound) //nolint:gosec // Not an open redirect, see above.
+}
+
+// returnTo reads the optional query parameter return_to, the page of the
+// console to which a sign-in returns. It answers 400 and returns false if the
+// parameter is not such a path, or is repeated.
+func (h *Handler) returnTo(w http.ResponseWriter, r *http.Request) (string, bool) {
+	values := r.URL.Query()["return_to"]
+	switch {
+	case len(values) == 0:
+		return "", true
+	case len(values) == 1 && ValidReturnTo(values[0]):
+		return values[0], true
+	}
+	httpx.WriteError(w, r, http.StatusBadRequest, httpx.CodeInvalidRequest,
+		"return_to must be a path of the console, such as /settings, without a fragment")
+	return "", false
 }
 
 // Callback handles GET /api/v1/oidc/callback, to which the provider sends the
@@ -151,13 +171,13 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request) {
 		// from the provider, but travels through the browser, so only the
 		// registered code is logged.
 		h.logger.InfoContext(r.Context(), "oidc: the identity provider returned an error", slog.String("error", errorCode(e)))
-		h.fail(w, r, "")
+		h.fail(w, r, Result{})
 		return
 	}
 	state, code := q.Get("state"), q.Get("code")
 	if state == "" || code == "" || browser == "" {
 		h.logger.InfoContext(r.Context(), "oidc: callback without state, code or cookie")
-		h.fail(w, r, "")
+		h.fail(w, r, Result{})
 		return
 	}
 
@@ -166,36 +186,40 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &rejected):
 		h.logger.WarnContext(r.Context(), "oidc: sign-in rejected", slog.Any("rejection", rejected))
-		h.fail(w, r, res.ReturnTo)
+		h.fail(w, r, res)
 		return
 	case errors.Is(err, ErrInvalidSignIn):
 		h.logger.InfoContext(r.Context(), "oidc: invalid sign-in", slog.Any("error", err))
-		h.fail(w, r, res.ReturnTo)
+		h.fail(w, r, res)
 		return
 	case errors.Is(err, ErrUnavailable):
 		h.logger.WarnContext(r.Context(), "oidc: sign-in while the identity provider is not discovered", slog.Any("error", err))
-		h.fail(w, r, res.ReturnTo)
+		h.fail(w, r, res)
 		return
 	case err != nil:
 		h.logger.ErrorContext(r.Context(), "http: request failed", slog.String("op", "oidc: callback"), slog.Any("error", err))
-		h.fail(w, r, res.ReturnTo)
+		h.fail(w, r, res)
 		return
 	}
-	if res.ReturnTo != "" {
+	if res.Reauthentication {
 		h.logger.InfoContext(r.Context(), "oidc: reauthenticated", slog.Any("session", res.Session))
 		http.Redirect(w, r, res.ReturnTo, http.StatusSeeOther)
 		return
 	}
 	h.cookies.SetCookie(w, res.Token)
 	h.logger.InfoContext(r.Context(), "session: signed in", slog.Any("session", res.Session))
-	http.Redirect(w, r, successPage, http.StatusSeeOther)
+	page := successPage
+	if res.ReturnTo != "" {
+		page = res.ReturnTo
+	}
+	http.Redirect(w, r, page, http.StatusSeeOther)
 }
 
-// fail sends the browser to the sign-in page, or back to returnTo with an
-// error if a reauthentication failed.
-func (h *Handler) fail(w http.ResponseWriter, r *http.Request, returnTo string) {
-	if returnTo != "" {
-		http.Redirect(w, r, returnTo+reauthenticationFailed, http.StatusSeeOther)
+// fail sends the browser to the sign-in page, or back to the page of a
+// reauthentication that failed, with an error.
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, res Result) {
+	if res.Reauthentication {
+		http.Redirect(w, r, res.ReturnTo+reauthenticationFailed, http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, failurePage, http.StatusSeeOther)

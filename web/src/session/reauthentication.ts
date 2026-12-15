@@ -3,8 +3,28 @@
 
 import { isConsolePath } from './returnTo';
 
-/** The path that a browser navigates to; the client never requests it. */
+/** The paths that a browser navigates to; the client never requests them. */
 const reauthenticatePath = '/api/v1/oidc/reauthenticate';
+const signInPath = '/api/v1/oidc/authorize';
+
+/**
+ * Appends a page to return to, a path with an optional query and without its
+ * fragment, if it is a path of the console other than the overview, to which the
+ * server returns anyway.
+ */
+function returningTo(address: string, returnTo: string | undefined): string {
+  const path = returnTo?.split('#')[0] ?? '';
+  return path !== '/' && isConsolePath(path) ? `${address}?return_to=${encodeURIComponent(path)}` : address;
+}
+
+/**
+ * Returns the address to which the browser goes to sign in at the identity
+ * provider, and then to the page it was going to, such as the incident that the
+ * link of an alert names, or to the overview.
+ */
+export function signInAddress(returnTo: string | undefined): string {
+  return returningTo(signInPath, returnTo);
+}
 
 /**
  * Returns the address to which the browser goes to sign in again at the identity
@@ -13,8 +33,7 @@ const reauthenticatePath = '/api/v1/oidc/reauthenticate';
  * would refuse it; the user then returns to the overview.
  */
 export function reauthenticationAddress(returnTo: string): string {
-  const path = returnTo.split('#')[0] ?? '';
-  return isConsolePath(path) ? `${reauthenticatePath}?return_to=${encodeURIComponent(path)}` : reauthenticatePath;
+  return returningTo(reauthenticatePath, returnTo);
 }
 
 /**

@@ -8,11 +8,13 @@ import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
-import { operations, type OperationTypes } from '../api/generated';
+import type { OperationTypes } from '../api/generated';
 import { errorText } from '../api/messages';
 import { t } from '../i18n';
 import { leaveSignIn } from '../router';
 import { session } from '../session';
+import { signInAddress } from '../session/reauthentication';
+import { peekReturnPath } from '../session/returnTo';
 import AuthCard from '../components/AuthCard.vue';
 
 type Options = OperationTypes['getSignInOptions']['responses'][200];
@@ -30,6 +32,10 @@ const error = ref<string | undefined>();
 const email = ref('');
 const password = ref('');
 const code = ref('');
+
+// The page that the user was going to, such as the incident that the link of an
+// alert names, goes along to the identity provider and back.
+const ssoAddress = signInAddress(peekReturnPath());
 
 const emailInput = useTemplateRef<HTMLInputElement>('email-input');
 const codeInput = useTemplateRef<HTMLInputElement>('code-input');
@@ -70,8 +76,7 @@ async function submitPassword(): Promise<void> {
   try {
     const outcome = await session.signIn(email.value, typed);
     if (outcome.next === 'done') {
-      email.value = '';
-      await leaveSignIn(router);
+      await enter();
       return;
     }
     step.value = 'second-factor';
@@ -94,9 +99,10 @@ async function submitSecondFactor(): Promise<void> {
   const typed = code.value.trim();
   try {
     await session.completeSecondFactor(recovery.value ? { recovery_code: typed } : { code: typed });
-    email.value = '';
     code.value = '';
-    await leaveSignIn(router);
+    if (!(await enter())) {
+      startAgain(false);
+    }
   } catch (failure) {
     show(failure);
     // The challenge is gone when it expired or the account is locked.
@@ -106,6 +112,17 @@ async function submitSecondFactor(): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+/** Goes on into the console once the browser holds the session, and otherwise says why it cannot. */
+async function enter(): Promise<boolean> {
+  if (!(await session.kept())) {
+    error.value = t('signIn.cookieRefused');
+    return false;
+  }
+  email.value = '';
+  await leaveSignIn(router);
+  return true;
 }
 
 function startAgain(clearError = true): void {
@@ -171,7 +188,7 @@ function switchFactor(): void {
 
         <p v-if="options.password && options.oidc !== 'off'" class="or" aria-hidden="true">{{ t('signIn.or') }}</p>
 
-        <a v-if="options.oidc === 'available'" class="button button-ghost" :href="operations.beginOIDCSignIn.path">
+        <a v-if="options.oidc === 'available'" class="button button-ghost" :href="ssoAddress">
           {{ t('signIn.sso') }}
         </a>
         <template v-else-if="options.oidc === 'unavailable'">

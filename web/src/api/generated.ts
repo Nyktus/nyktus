@@ -701,7 +701,7 @@ export interface OperationTypes {
   };
   beginOIDCSignIn: {
     path: Record<string, never>;
-    query: Record<string, never>;
+    query: { return_to?: string };
     body: undefined;
     responses: Record<string, never>;
   };

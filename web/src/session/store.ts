@@ -86,6 +86,25 @@ export function createSessionStore(api: Pick<Client, 'call'>) {
       signedIn(body);
     },
 
+    /**
+     * Asks the server whether the browser kept the session that a sign-in just
+     * started. A browser that refuses the cookie, as Safari does with a Secure
+     * cookie over plain HTTP, would otherwise send the user back to sign in
+     * without a word. Any other failure says nothing about the cookie.
+     */
+    async kept(): Promise<boolean> {
+      try {
+        await api.call('getSession', {});
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.kind === 'unauthenticated') {
+          expire();
+          return false;
+        }
+        return true;
+      }
+    },
+
     async signOut(): Promise<void> {
       try {
         await api.call('signOut', {});
