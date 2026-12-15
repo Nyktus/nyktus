@@ -283,16 +283,4 @@ describe('the pages for the administration', () => {
       await arrive(router, 'forbidden');
     }
   });
-
-  test('speak German, and keep the values as they are', async () => {
-    const { wrapper, i18n, router } = await boot(server(), '/audit');
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Ge\u00E4nderte Felder');
-    expect(wrapper.text()).toContain('honeytoken.update');
-    await router.push('/metrics');
-    await arrive(router, 'metrics');
-    expect(wrapper.get('h1').text()).toBe('Metriken');
-    expect(wrapper.text()).toContain('nyktus_event_jobs');
-  });
 });

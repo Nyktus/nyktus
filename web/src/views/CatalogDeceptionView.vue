@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from '../components/HelpLink.vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
@@ -13,7 +13,7 @@ import type { CatalogDeception } from '../api/generated';
 import { errorText } from '../api/messages';
 import DeceptionDetail from '../components/DeceptionDetail.vue';
 import { engageLabel, useEngageNames } from '../engageNames';
-import { locale, t } from '../i18n';
+import { t } from '../i18n';
 import { session } from '../session';
 
 const route = useRoute();
@@ -42,35 +42,19 @@ function show(failure: unknown): string {
   return errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
 }
 
-// A change of the language asks again; the answer of the last question is the one that counts.
-let asked = 0;
-
 async function load(): Promise<void> {
-  const mine = ++asked;
-  loadError.value = undefined;
   try {
-    const previous = deception.value;
-    const body = (await api.call('getCatalogDeception', { path: { id: id.value }, query: { lang: locale.value } })).body;
-    if (mine !== asked) {
-      return;
-    }
+    const body = (await api.call('getCatalogDeception', { path: { id: id.value } })).body;
     deception.value = body;
-    if (previous === undefined || name.value === previous.title) {
-      name.value = body.title;
-    }
+    name.value = body.title;
   } catch (failure) {
-    if (mine !== asked) {
-      return;
-    }
     if (failure instanceof ApiError && failure.kind === 'not_found') {
       missing.value = true;
     } else {
       loadError.value = show(failure);
     }
   } finally {
-    if (mine === asked) {
-      loading.value = false;
-    }
+    loading.value = false;
   }
 }
 
@@ -88,7 +72,6 @@ async function apply(): Promise<void> {
       body: {
         name: name.value.trim(),
         notes: notes.value,
-        language: locale.value,
         create_resources: canCreate.value && createResources.value,
       },
     });
@@ -101,7 +84,6 @@ async function apply(): Promise<void> {
 }
 
 onMounted(load);
-watch(locale, load);
 </script>
 
 <template>

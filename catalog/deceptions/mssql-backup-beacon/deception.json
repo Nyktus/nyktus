@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "mssql-backup-beacon",
   "category": "data",
-  "title": {
-    "en": "SQL Server procedure that travels with every backup",
-    "de": "SQL-Server-Prozedur, die in jeder Sicherung mitreist"
-  },
-  "summary": {
-    "en": "SQL for a stored procedure of your SQL Server database. Whoever restores a backup and runs the procedure resolves the name of a DNS honeytoken.",
-    "de": "SQL für eine gespeicherte Prozedur Ihrer SQL-Server-Datenbank. Wer eine Sicherung wiederherstellt und die Prozedur ausführt, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "SQL Server procedure that travels with every backup",
+  "summary": "SQL for a stored procedure of your SQL Server database. Whoever restores a backup and runs the procedure resolves the name of a DNS honeytoken.",
   "techniques": ["T1213", "T1005"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Share host", "de": "Share-Host"},
+      "label": "Share host",
       "type": "dns",
       "techniques": ["T1213", "T1005"],
       "severity": "critical"
@@ -24,5 +18,5 @@
   "files": [
     {"name": "procedure.sql", "format": "config", "file": "procedure.sql"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

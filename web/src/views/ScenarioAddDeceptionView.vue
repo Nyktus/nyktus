@@ -10,7 +10,7 @@ import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { CatalogDeception, CatalogDeceptionSummary, Scenario } from '../api/generated';
 import { errorText } from '../api/messages';
-import { locale, t } from '../i18n';
+import { t } from '../i18n';
 import { session } from '../session';
 
 const route = useRoute();
@@ -49,7 +49,7 @@ async function load(): Promise<void> {
   try {
     const [found, list] = await Promise.all([
       api.call('getScenario', { path: { id: id.value } }),
-      api.call('listCatalogDeceptions', { query: { lang: locale.value } }),
+      api.call('listCatalogDeceptions', {}),
     ]);
     scenario.value = found.body;
     choices.value = list.body.deceptions;
@@ -80,7 +80,7 @@ async function loadDetail(): Promise<void> {
     return;
   }
   try {
-    const body = (await api.call('getCatalogDeception', { path: { id: chosen.value }, query: { lang: locale.value } })).body;
+    const body = (await api.call('getCatalogDeception', { path: { id: chosen.value } })).body;
     if (mine !== asked) {
       return;
     }
@@ -104,7 +104,6 @@ async function submit(): Promise<void> {
       path: { id: id.value },
       body: {
         deception_id: deception.value.id,
-        language: locale.value,
         create_resources: canCreate.value && createResources.value,
       },
     });
@@ -116,30 +115,8 @@ async function submit(): Promise<void> {
   }
 }
 
-// Only the texts of the catalog depend on the language; the scenario is not read again. The answer
-// to the last question is the one that counts.
-let askedChoices = 0;
-
-async function reloadChoices(): Promise<void> {
-  const mine = ++askedChoices;
-  try {
-    const body = (await api.call('listCatalogDeceptions', { query: { lang: locale.value } })).body.deceptions;
-    if (mine === askedChoices) {
-      choices.value = body;
-    }
-  } catch (failure) {
-    if (mine === askedChoices) {
-      loadError.value = show(failure);
-    }
-  }
-}
-
 onMounted(load);
 watch(chosen, loadDetail);
-watch(locale, () => {
-  void reloadChoices();
-  void loadDetail();
-});
 </script>
 
 <template>

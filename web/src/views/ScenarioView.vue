@@ -16,7 +16,7 @@ import ScenarioForm from '../components/ScenarioForm.vue';
 import ScenarioResources from '../components/ScenarioResources.vue';
 import TimeStamp from '../components/TimeStamp.vue';
 import { engageLabel, useEngageNames } from '../engageNames';
-import { locale, t } from '../i18n';
+import { t } from '../i18n';
 import { session } from '../session';
 
 const route = useRoute();
@@ -50,9 +50,8 @@ watch(deleting, () => {
 const removeTarget = ref<string | undefined>();
 const removing = ref(false);
 
-// The titles come from the list of the catalog, in the language of the console. A deception that the list lacks is gone
-// from the catalog. The slots, files and guide of the others are read at once, in the same language; one that could not be
-// read is asked for again on request.
+// The titles come from the list of the catalog. A deception that the list lacks is gone from the catalog. The slots,
+// files and guide of the others are read at once; one that could not be read is asked for again on request.
 const titles = ref<Record<string, string> | undefined>();
 const titlesFailed = ref(false);
 const details = ref<Record<string, CatalogDeception | 'failed'>>({});
@@ -62,12 +61,12 @@ function show(failure: unknown): string {
   return errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
 }
 
-// The answer of the last question is the one that counts, also when the language changes meanwhile.
+// The answer of the last question is the one that counts, also when the scenario is read again meanwhile.
 let asked = 0;
 
-async function loadDetail(deceptionId: string, mine: number, language: typeof locale.value): Promise<void> {
+async function loadDetail(deceptionId: string, mine: number): Promise<void> {
   try {
-    const body = (await api.call('getCatalogDeception', { path: { id: deceptionId }, query: { lang: language } })).body;
+    const body = (await api.call('getCatalogDeception', { path: { id: deceptionId } })).body;
     if (mine === asked) {
       details.value = { ...details.value, [deceptionId]: body };
     }
@@ -80,7 +79,6 @@ async function loadDetail(deceptionId: string, mine: number, language: typeof lo
 
 async function loadCatalog(): Promise<void> {
   const mine = ++asked;
-  const language = locale.value;
   titlesFailed.value = false;
   titles.value = undefined;
   details.value = {};
@@ -91,14 +89,14 @@ async function loadCatalog(): Promise<void> {
   }
   let list;
   try {
-    list = (await api.call('listCatalogDeceptions', { query: { lang: language } })).body.deceptions;
+    list = (await api.call('listCatalogDeceptions', {})).body.deceptions;
   } catch {
     if (mine !== asked) {
       return;
     }
     // Without the list nothing is known to be gone, so every deception is asked for itself; its detail names it.
     titlesFailed.value = true;
-    await Promise.all(entries.map((entry) => loadDetail(entry.deception_id, mine, language)));
+    await Promise.all(entries.map((entry) => loadDetail(entry.deception_id, mine)));
     return;
   }
   if (mine !== asked) {
@@ -106,14 +104,14 @@ async function loadCatalog(): Promise<void> {
   }
   const known = Object.fromEntries(list.map((entry) => [entry.id, entry.title]));
   titles.value = known;
-  await Promise.all(entries.filter((entry) => entry.deception_id in known).map((entry) => loadDetail(entry.deception_id, mine, language)));
+  await Promise.all(entries.filter((entry) => entry.deception_id in known).map((entry) => loadDetail(entry.deception_id, mine)));
 }
 
 function retry(deceptionId: string): void {
   const rest = { ...details.value };
   delete rest[deceptionId];
   details.value = rest;
-  void loadDetail(deceptionId, asked, locale.value);
+  void loadDetail(deceptionId, asked);
 }
 
 // The catalog lacks a deception that its list does not name, once the list has been read.
@@ -205,9 +203,6 @@ onMounted(() => {
     void router.replace({ name: 'scenario', params: { id: id.value } });
   }
   void load();
-});
-watch(locale, () => {
-  void loadCatalog();
 });
 </script>
 

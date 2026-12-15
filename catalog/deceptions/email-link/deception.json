@@ -2,24 +2,18 @@
   "schema_version": 3,
   "id": "email-link",
   "category": "data",
-  "title": {
-    "en": "Saved e-mail with a link and an image",
-    "de": "Gespeicherte E-Mail mit Link und Bild"
-  },
-  "summary": {
-    "en": "An HTML e-mail as a file, with a link and an invisible image. Following the link or loading the image raises an event.",
-    "de": "Eine E-Mail als HTML-Datei mit einem Link und einem unsichtbaren Bild. Wer dem Link folgt oder das Bild lädt, löst ein Ereignis aus."
-  },
+  "title": "Saved e-mail with a link and an image",
+  "summary": "An HTML e-mail as a file, with a link and an invisible image. Following the link or loading the image raises an event.",
   "techniques": ["T1114"],
   "engage_activities": ["EAC0005", "EAC0009"],
   "honeytokens": [
     {
-      "label": {"en": "Link", "de": "Link"},
+      "label": "Link",
       "type": "web_url",
       "techniques": ["T1114", "T1204.001"]
     },
     {
-      "label": {"en": "Image", "de": "Bild"},
+      "label": "Image",
       "type": "web_image",
       "techniques": ["T1114"]
     }
@@ -28,5 +22,5 @@
   "files": [
     {"name": "message.html", "format": "html", "file": "message.html"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

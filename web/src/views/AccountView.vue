@@ -29,6 +29,9 @@ const totpEnabled = ref(false);
 
 const local = computed(() => user.value?.sign_in_method === 'password');
 
+// The choice of the language appears once the console has a second one.
+const choosable = locales.length > 1;
+
 function chooseLocale(event: Event): void {
   const value = (event.target as HTMLSelectElement).value;
   const chosen = locales.find((l) => l === value);
@@ -209,7 +212,7 @@ function refused(failure: ApiError): void {
       </div>
     </div>
 
-    <div class="section panel">
+    <div v-if="choosable" class="section panel">
       <h2>{{ t('account.language.title') }}</h2>
       <div class="field language">
         <label for="language">{{ t('account.language.label') }}</label>

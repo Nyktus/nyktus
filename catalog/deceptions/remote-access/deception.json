@@ -2,35 +2,29 @@
   "schema_version": 3,
   "id": "remote-access",
   "category": "network",
-  "title": {
-    "en": "Remote access of administrators",
-    "de": "Fernzugriff von Administratoren"
-  },
-  "summary": {
-    "en": "Connections of administrators to servers: Remote Desktop, SSH, an Ansible inventory and a WireGuard tunnel. Connecting resolves the name of a DNS honeytoken.",
-    "de": "Verbindungen von Administratoren zu Servern: Remotedesktop, SSH, ein Ansible-Inventar und ein WireGuard-Tunnel. Wer sich verbindet, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "Remote access of administrators",
+  "summary": "Connections of administrators to servers: Remote Desktop, SSH, an Ansible inventory and a WireGuard tunnel. Connecting resolves the name of a DNS honeytoken.",
   "techniques": ["T1021.001", "T1021.004", "T1018", "T1133"],
   "engage_activities": ["EAC0005", "EAC0011", "EAC0022"],
   "honeytokens": [
     {
-      "label": {"en": "Server", "de": "Server"},
+      "label": "Server",
       "type": "dns",
       "techniques": ["T1021.001"]
     },
     {
-      "label": {"en": "Jump host", "de": "Jump-Host"},
+      "label": "Jump host",
       "type": "dns",
       "techniques": ["T1021.004"]
     },
     {
-      "label": {"en": "Application server", "de": "Anwendungsserver"},
+      "label": "Application server",
       "type": "dns",
       "techniques": ["T1021.004", "T1018"],
       "severity": "high"
     },
     {
-      "label": {"en": "VPN gateway", "de": "VPN-Gateway"},
+      "label": "VPN gateway",
       "type": "dns",
       "techniques": ["T1133", "T1078"],
       "severity": "high"
@@ -45,5 +39,5 @@
     {"name": "shell-history.txt", "format": "text", "file": "shell-history.txt"},
     {"name": "Tickets.csv", "format": "text", "file": "Tickets.csv"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

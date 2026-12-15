@@ -44,12 +44,6 @@ const (
 // Categories lists every category.
 var Categories = []Category{CategoryIdentity, CategoryNetwork, CategoryData, CategoryEndpoint, CategoryApplication, CategoryCloud}
 
-// Languages lists the languages of the texts and guides of every entry.
-var Languages = []string{"en", "de"}
-
-// Text is a text in every language of Languages.
-type Text map[string]string
-
 // Limits of the entries of the catalog.
 const (
 	maxTitleLength   = 100
@@ -147,22 +141,16 @@ func validActivities(ids []string) error {
 	return nil
 }
 
-// validText accepts a text in every language of Languages, each of 1 to max
-// printable characters on one line without surrounding spaces.
-func validText(t Text, maxRunes int) error {
-	if len(t) != len(Languages) {
-		return fmt.Errorf("want a text in each of %v", Languages)
+// validText accepts a text of 1 to max printable characters on one line
+// without surrounding spaces.
+func validText(s string, maxRunes int) error {
+	n := utf8.RuneCountInString(s)
+	if n < 1 || n > maxRunes || strings.TrimSpace(s) != s || !utf8.ValidString(s) {
+		return fmt.Errorf("want 1 to %d characters without surrounding spaces", maxRunes)
 	}
-	for _, lang := range Languages {
-		s := t[lang]
-		n := utf8.RuneCountInString(s)
-		if n < 1 || n > maxRunes || strings.TrimSpace(s) != s || !utf8.ValidString(s) {
-			return fmt.Errorf("%s: want 1 to %d characters without surrounding spaces", lang, maxRunes)
-		}
-		for _, r := range s {
-			if !unicode.IsGraphic(r) {
-				return fmt.Errorf("%s: contains the character %U", lang, r)
-			}
+	for _, r := range s {
+		if !unicode.IsGraphic(r) {
+			return fmt.Errorf("contains the character %U", r)
 		}
 	}
 	return nil

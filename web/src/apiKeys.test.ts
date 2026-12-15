@@ -421,13 +421,3 @@ describe('a new API key', () => {
     });
   });
 });
-
-describe('the pages in German', () => {
-  test('speak German and keep the values as they are', async () => {
-    const { wrapper, i18n } = await boot(server(), '/api-keys');
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Widerrufen');
-    expect(wrapper.text()).toContain('SIEM export');
-  });
-});

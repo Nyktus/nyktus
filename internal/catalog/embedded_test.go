@@ -49,10 +49,8 @@ func TestEmbeddedCatalog_GuidesAndFilesHoldNoTemplateActions(t *testing.T) {
 	t.Parallel()
 
 	for _, d := range load(t).Deceptions() {
-		for lang, g := range d.Guide {
-			if strings.Contains(g, "{{.") {
-				t.Errorf("%s: the guide %s contains a template action", d.ID, lang)
-			}
+		if strings.Contains(d.Guide, "{{.") {
+			t.Errorf("%s: the guide contains a template action", d.ID)
 		}
 		for _, f := range d.Files {
 			if strings.Contains(string(f.Content), "{{.") {
@@ -91,32 +89,6 @@ func TestEmbeddedCatalog_DeceptionsNameWhatTheirFilesCarryOut(t *testing.T) {
 	}
 }
 
-var codeSpan = regexp.MustCompile("`[^`\n]+`")
-
-// Commands, file names and values are the same in both languages of the guide
-// of the accounts in the directory; only the prose is translated. A command
-// that differs would send an administrator of one language to something else
-// than the other.
-func TestEmbeddedCatalog_DirectoryGuideNamesTheSameCodeInBothLanguages(t *testing.T) {
-	t.Parallel()
-
-	d, ok := load(t).Lookup("ad-decoy-accounts")
-	if !ok {
-		t.Fatal("the catalog has no ad-decoy-accounts")
-	}
-	spans := map[string][]string{}
-	for _, lang := range catalog.Languages {
-		spans[lang] = codeSpan.FindAllString(d.Guide[lang], -1)
-		slices.Sort(spans[lang])
-	}
-	if len(spans["en"]) == 0 {
-		t.Fatal("the guide names no code")
-	}
-	if !slices.Equal(spans["en"], spans["de"]) {
-		t.Errorf("the guides name different code\nen: %q\nde: %q", spans["en"], spans["de"])
-	}
-}
-
 var codeBlock = regexp.MustCompile("(?s)```powershell\n(.*?)```")
 
 // The scripts that add the accounts of the directory stand in the guide. They
@@ -133,25 +105,23 @@ func TestEmbeddedCatalog_DirectoryAccountScriptsGenerateTheirPasswordWhenRun(t *
 	literal := regexp.MustCompile(`(?i)\$(plain|password)\s*=\s*['"]|ConvertTo-SecureString\s+['"]`)
 	// The password comes from the bytes of the generator, in this order.
 	generated := []string{"RandomNumberGenerator]::Create()", ".GetBytes($bytes)", "ToBase64String($bytes)", "$plain -AsPlainText"}
-	for _, lang := range catalog.Languages {
-		blocks := codeBlock.FindAllStringSubmatch(d.Guide[lang], -1)
-		if len(blocks) != 3 {
-			t.Fatalf("%s: the guide holds %d scripts, want the three that add an account", lang, len(blocks))
+	blocks := codeBlock.FindAllStringSubmatch(d.Guide, -1)
+	if len(blocks) != 3 {
+		t.Fatalf("the guide holds %d scripts, want the three that add an account", len(blocks))
+	}
+	for _, b := range blocks {
+		out := b[1]
+		last := -1
+		for _, part := range generated {
+			i := strings.Index(out, part)
+			if i < last || i < 0 {
+				t.Errorf("a script does not generate its password from the random number generator (missing or out of order: %q):\n%s", part, out)
+				break
+			}
+			last = i
 		}
-		for _, b := range blocks {
-			out := b[1]
-			last := -1
-			for _, part := range generated {
-				i := strings.Index(out, part)
-				if i < last || i < 0 {
-					t.Errorf("%s: a script does not generate its password from the random number generator (missing or out of order: %q):\n%s", lang, part, out)
-					break
-				}
-				last = i
-			}
-			if literal.MatchString(out) {
-				t.Errorf("%s: a script assigns a literal to the password:\n%s", lang, out)
-			}
+		if literal.MatchString(out) {
+			t.Errorf("a script assigns a literal to the password:\n%s", out)
 		}
 	}
 	// The accounts of the story are not files, because a file is placed as it

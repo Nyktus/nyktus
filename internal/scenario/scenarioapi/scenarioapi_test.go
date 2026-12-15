@@ -40,20 +40,20 @@ const probe = `{
   "schema_version": 3,
   "id": "probe",
   "category": "network",
-  "title": {"en": "Probe", "de": "Sonde"},
-  "summary": {"en": "Probe.", "de": "Sonde."},
+  "title": "Probe",
+  "summary": "Probe.",
   "techniques": ["T1021.004"],
   "engage_activities": ["EAC0005", "EAC0011"],
   "honeytokens": [
-    {"label": {"en": "Gateway", "de": "Zugang"}, "type": "dns", "techniques": ["T1021.004"], "severity": "high"},
-    {"label": {"en": "Image", "de": "Bild"}, "type": "web_image", "techniques": []}
+    {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"], "severity": "high"},
+    {"label": "Image", "type": "web_image", "techniques": []}
   ],
   "honeypots": [
-    {"label": {"en": "Jump host", "de": "Sprungserver"}, "service": "ssh"},
-    {"label": {"en": "Database", "de": "Datenbank"}, "service": "postgres"}
+    {"label": "Jump host", "service": "ssh"},
+    {"label": "Database", "service": "postgres"}
   ],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }`
 
 // testCatalog returns the embedded catalog and the deception probe.
@@ -71,8 +71,7 @@ func testCatalog(t *testing.T) *catalog.Catalog {
 		t.Fatal(err)
 	}
 	fsys["deceptions/probe/deception.json"] = &fstest.MapFile{Data: []byte(probe)}
-	fsys["deceptions/probe/guide.en.md"] = &fstest.MapFile{Data: []byte("Guide.\n")}
-	fsys["deceptions/probe/guide.de.md"] = &fstest.MapFile{Data: []byte("Anleitung.\n")}
+	fsys["deceptions/probe/guide.md"] = &fstest.MapFile{Data: []byte("Guide.\n")}
 	c, err := catalog.Load(fsys)
 	if err != nil {
 		t.Fatal(err)
@@ -406,7 +405,7 @@ func TestResponses_MatchTheSpecification(t *testing.T) {
 
 	created := f.serve(t, f.h.Create, http.MethodPost, "/api/v1/scenarios", "", `{"name": "a", "engage_activities": ["EAC0005"]}`)
 	sc := decode[response](t, created)
-	applied := f.apply(t, "probe", `{"name": "Jump server", "language": "de", "create_resources": true}`)
+	applied := f.apply(t, "probe", `{"name": "Jump server", "create_resources": true}`)
 	for _, b := range []struct {
 		schema string
 		rec    *httptest.ResponseRecorder

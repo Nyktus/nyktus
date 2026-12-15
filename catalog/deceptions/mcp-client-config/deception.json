@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "mcp-client-config",
   "category": "application",
-  "title": {
-    "en": "Configuration of an MCP client",
-    "de": "Konfiguration eines MCP-Clients"
-  },
-  "summary": {
-    "en": "The configuration of an AI assistant with an MCP server that is reached over HTTP, with an authorization header. Connecting to the server resolves the name of a DNS honeytoken.",
-    "de": "Die Konfiguration eines KI-Assistenten mit einem MCP-Server, der über HTTP erreicht wird, mit einem Authorization-Header. Wer sich mit dem Server verbindet, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "Configuration of an MCP client",
+  "summary": "The configuration of an AI assistant with an MCP server that is reached over HTTP, with an authorization header. Connecting to the server resolves the name of a DNS honeytoken.",
   "techniques": ["T1213", "T1552.001"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "MCP server", "de": "MCP-Server"},
+      "label": "MCP server",
       "type": "dns",
       "techniques": ["T1552.001", "T1213"],
       "severity": "high"
@@ -24,5 +18,5 @@
   "files": [
     {"name": "mcp.json", "format": "config", "file": "mcp.json"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

@@ -12,7 +12,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"nyktus.org/nyktus/api"
-	"nyktus.org/nyktus/internal/catalog"
 	"nyktus.org/nyktus/internal/scenario"
 )
 
@@ -119,11 +118,9 @@ func TestSpecification_MatchesCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(apply.Required, []string{"name"}) ||
-		!slices.Equal(slices.Sorted(maps.Keys(apply.Properties)), []string{"create_resources", "language", "name", "notes"}) ||
-		apply.Properties["name"].MaxLength != scenario.MaxNameLength || apply.Properties["notes"].MaxLength != scenario.MaxNotesLength ||
-		!slices.Equal(slices.Sorted(slices.Values(apply.Properties["language"].Enum)), slices.Sorted(slices.Values(catalog.Languages))) ||
-		defaultLanguage != "en" {
-		t.Errorf("ApplyDeceptionRequest = %+v, want name, notes, language of %v, English by default, and create_resources", apply, catalog.Languages)
+		!slices.Equal(slices.Sorted(maps.Keys(apply.Properties)), []string{"create_resources", "name", "notes"}) ||
+		apply.Properties["name"].MaxLength != scenario.MaxNameLength || apply.Properties["notes"].MaxLength != scenario.MaxNotesLength {
+		t.Errorf("ApplyDeceptionRequest = %+v, want name, notes and create_resources", apply)
 	}
 	// The request that extends a scenario, as the code names it.
 	var schema struct {
@@ -134,7 +131,7 @@ func TestSpecification_MatchesCode(t *testing.T) {
 	if err := node.Decode(&schema); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := slices.Sorted(maps.Keys(schema.Properties)), []string{"create_resources", "deception_id", "language"}; !slices.Equal(got, want) ||
+	if got, want := slices.Sorted(maps.Keys(schema.Properties)), []string{"create_resources", "deception_id"}; !slices.Equal(got, want) ||
 		!slices.Equal(schema.Required, []string{"deception_id"}) {
 		t.Errorf("AddDeceptionRequest properties = %v, required %v; want %v and deception_id required", got, schema.Required, want)
 	}

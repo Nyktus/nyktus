@@ -69,8 +69,7 @@ describe('the deceptions of a scenario', () => {
 
   test('do not ask the catalog for titles before the scenario has been read', async () => {
     const s = server('admin', { [`GET ${detail}`]: () => new Promise<Response>(() => undefined) as never });
-    const { i18n } = await boot(s, `/scenarios/${scenarioId}`);
-    i18n.setLocale('de');
+    await boot(s, `/scenarios/${scenarioId}`);
     await flushPromises();
     expect(s.requests.some((r) => r.url.startsWith('/api/v1/catalog/deceptions'))).toBe(false);
   });
@@ -166,15 +165,13 @@ describe('adding a deception', () => {
     expect(wrapper.find('fieldset.files').exists()).toBe(false);
   });
 
-  test('sends the deception, the language of the console and no request for the resources unless asked', async () => {
+  test('sends the deception and no request for the resources unless asked', async () => {
     const s = server('admin', { [add]: added });
-    const { wrapper, router, i18n } = await boot(s, path);
-    i18n.setLocale('de');
-    await flushPromises();
+    const { wrapper, router } = await boot(s, path);
     await choose(wrapper);
     expect((wrapper.get('#create-resources').element as HTMLInputElement).checked).toBe(false);
     await submit(wrapper);
-    expect(s.requests.find((r) => r.method === 'POST')?.body).toEqual({ deception_id: 'browser-bookmarks', language: 'de', create_resources: false });
+    expect(s.requests.find((r) => r.method === 'POST')?.body).toEqual({ deception_id: 'browser-bookmarks', create_resources: false });
     await arrive(router, 'scenario');
   });
 

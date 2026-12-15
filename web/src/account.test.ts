@@ -588,13 +588,3 @@ describe('the second factor', () => {
     });
   });
 });
-
-describe('the page in German', () => {
-  test('speaks German and keeps the values as they are', async () => {
-    const { wrapper, i18n } = await boot(server(), '/account');
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Zweiten Faktor einrichten');
-    expect(wrapper.text()).toContain('ada@example.com');
-  });
-});

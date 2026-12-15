@@ -925,14 +925,3 @@ describe('an event', () => {
     expect(wrapper.get('[role=alert]').text()).toBe('Something went wrong on the server.');
   });
 });
-
-describe('the pages in German', () => {
-  test('speak German and keep the values as they are', async () => {
-    const { wrapper, i18n } = await boot(server(), `/incidents/${incidentId}`);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Triage');
-    expect(wrapper.text()).toContain('Inhalt');
-    expect(wrapper.text()).toContain('curl/8.4.0');
-  });
-});

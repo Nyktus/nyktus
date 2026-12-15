@@ -41,14 +41,6 @@ describe('the navigation of the frame', () => {
     expect(wrapper.findAll('nav .group-label').map((l) => l.text())).toEqual(['Detect', 'Inventory']);
   });
 
-  test('speaks German', async () => {
-    const { wrapper, i18n } = await boot(server('admin'), '/');
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.findAll('nav .group-label').map((l) => l.text())).toEqual(['Erkennen', 'Inventar', 'Verwaltung']);
-    expect(wrapper.get('.menu-button').text()).toBe('Men\u00FC');
-  });
-
   test('has no language choice: it is on the account page', async () => {
     const { wrapper } = await boot(server('admin'), '/');
     expect(wrapper.find('header select').exists()).toBe(false);

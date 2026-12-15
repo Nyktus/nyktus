@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "ad-decoy-accounts",
   "category": "identity",
-  "title": {
-    "en": "Decoy accounts in the directory",
-    "de": "Köderkonten im Verzeichnis"
-  },
-  "summary": {
-    "en": "Scripts that add a service account with an SPN, an account without Kerberos preauthentication and an administrator account that nobody uses. A log forwarder on each domain controller reports the Windows events that requests for these accounts raise to the URL of a honeytoken.",
-    "de": "Skripte, die ein Dienstkonto mit SPN, ein Konto ohne Kerberos-Preauthentifizierung und ein Administratorkonto anlegen, das niemand benutzt. Ein Log-Forwarder auf jedem Domänencontroller meldet die Windows-Ereignisse, die Anfragen an diese Konten auslösen, an die URL eines Honeytokens."
-  },
+  "title": "Decoy accounts in the directory",
+  "summary": "Scripts that add a service account with an SPN, an account without Kerberos preauthentication and an administrator account that nobody uses. A log forwarder on each domain controller reports the Windows events that requests for these accounts raise to the URL of a honeytoken.",
   "techniques": ["T1558.003", "T1558.004", "T1110.001", "T1110.003", "T1110.004"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Log ingest of a domain controller", "de": "Log-Eingang eines Domänencontrollers"},
+      "label": "Log ingest of a domain controller",
       "type": "web_url",
       "techniques": ["T1558.003", "T1558.004", "T1110.001", "T1110.003", "T1110.004"],
       "severity": "critical"
@@ -22,5 +16,5 @@
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

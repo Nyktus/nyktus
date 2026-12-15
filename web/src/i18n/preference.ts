@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Nyktus Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export const locales = ['en', 'de'] as const;
+export const locales = ['en'] as const;
 export type Locale = (typeof locales)[number];
 
 const key = 'nyktus.locale';

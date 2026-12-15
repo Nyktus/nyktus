@@ -2,31 +2,25 @@
   "schema_version": 3,
   "id": "developer-access",
   "category": "application",
-  "title": {
-    "en": "Access that developers leave behind",
-    "de": "Zugänge, die Entwickler zurücklassen"
-  },
-  "summary": {
-    "en": "A note with an API call, the credentials of a Git server and the configuration of the package managers npm and pip, with host names and tokens. Using them resolves the name of a DNS honeytoken.",
-    "de": "Eine Notiz mit einem API-Aufruf, die Zugangsdaten eines Git-Servers und die Konfiguration der Paketmanager npm und pip, mit Hostnamen und Token. Wer sie benutzt, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "Access that developers leave behind",
+  "summary": "A note with an API call, the credentials of a Git server and the configuration of the package managers npm and pip, with host names and tokens. Using them resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.001", "T1213.003", "T1195.001"],
   "engage_activities": ["EAC0005", "EAC0011", "EAC0022"],
   "honeytokens": [
     {
-      "label": {"en": "API host", "de": "API-Host"},
+      "label": "API host",
       "type": "dns",
       "techniques": ["T1552.001", "T1078"],
       "severity": "high"
     },
     {
-      "label": {"en": "Git server", "de": "Git-Server"},
+      "label": "Git server",
       "type": "dns",
       "techniques": ["T1552.001", "T1213.003"],
       "severity": "high"
     },
     {
-      "label": {"en": "Package registry", "de": "Paket-Registry"},
+      "label": "Package registry",
       "type": "dns",
       "techniques": ["T1552.001", "T1195.001"],
       "severity": "high"
@@ -41,5 +35,5 @@
     {"name": "pip.conf", "format": "config", "file": "pip.conf"},
     {"name": "README.md", "format": "markdown", "file": "README.md"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

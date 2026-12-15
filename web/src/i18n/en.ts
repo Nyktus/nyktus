@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The English texts are the reference: de.ts must have exactly these keys and
- * the same placeholders, so a missing text is an error of the type check.
+ * The English texts are the reference: a further language must have exactly
+ * these keys and the same placeholders, so a missing text is an error of the
+ * type check.
  */
 export const en = {
   'app.skipToContent': 'Skip to content',

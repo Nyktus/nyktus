@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "website-clone",
   "category": "application",
-  "title": {
-    "en": "Script that detects a copy of your website",
-    "de": "Skript, das eine Kopie Ihrer Website erkennt"
-  },
-  "summary": {
-    "en": "A small script for your own website. Served from another host, as on a cloned page, it loads an invisible image and raises an event.",
-    "de": "Ein kleines Skript für Ihre eigene Website. Wird es von einem anderen Host ausgeliefert, etwa auf einer kopierten Seite, lädt es ein unsichtbares Bild und löst ein Ereignis aus."
-  },
+  "title": "Script that detects a copy of your website",
+  "summary": "A small script for your own website. Served from another host, as on a cloned page, it loads an invisible image and raises an event.",
   "techniques": ["T1566.002", "T1684.001"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Image", "de": "Bild"},
+      "label": "Image",
       "type": "web_image",
       "techniques": ["T1566.002", "T1684.001"],
       "severity": "medium"
@@ -24,5 +18,5 @@
   "files": [
     {"name": "site.js", "format": "config", "file": "site.js"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

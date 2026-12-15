@@ -1460,13 +1460,6 @@ paths:
       security:
         - sessionCookie: []
         - bearerKey: []
-      parameters:
-        - name: lang
-          in: query
-          description: The language of the texts. Without it, they are English.
-          schema:
-            type: string
-            enum: [en, de]
       responses:
         "200":
           description: The deceptions of the catalog.
@@ -1535,13 +1528,6 @@ paths:
       security:
         - sessionCookie: []
         - bearerKey: []
-      parameters:
-        - name: lang
-          in: query
-          description: The language of the texts. Without it, they are English.
-          schema:
-            type: string
-            enum: [en, de]
       responses:
         "200":
           description: The deception.
@@ -1651,7 +1637,7 @@ paths:
 
         With `create_resources`, the honeytokens and honeypots that the
         deception asks for are created as well, named after the labels of the
-        slots in the chosen language, and join the scenario. A honeypot comes
+        slots, and join the scenario. A honeypot comes
         without its secret, which `getHoneypotSecret` returns. Everything is
         created in one transaction: an error leaves nothing behind. A DNS
         honeytoken is named under the first zone of the DNS role; without
@@ -4374,7 +4360,7 @@ components:
           type: string
           description: |
             The instruction for the administrator in Markdown: the story, what to create and where to
-            place it. Static text of the catalog in the chosen language. Where it shows a file or a
+            place it. Static text of the catalog. Where it shows a file or a
             command, the host name or URL of a honeytoken stands as a placeholder such as
             `Honeytoken-Domain`.
         honeytokens:
@@ -4869,10 +4855,6 @@ components:
           maxLength: 2000
           default: ""
           description: The notes of the scenario. Line breaks and tabs are allowed.
-        language:
-          type: string
-          enum: [en, de]
-          description: The language of the names of the resources that are created. Without it, English.
         create_resources:
           type: boolean
           default: false
@@ -4888,10 +4870,6 @@ components:
           type: string
           pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
           description: The deception of the catalog to add.
-        language:
-          type: string
-          enum: [en, de]
-          description: The language of the names of the resources that are created. Without it, English.
         create_resources:
           type: boolean
           default: false

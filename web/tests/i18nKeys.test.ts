@@ -4,7 +4,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
 
 const src = join(import.meta.dirname, '..', 'src');
@@ -19,14 +18,10 @@ function sources(): string {
   return parts.join('\n');
 }
 
-// A text that nothing shows is a text that has to be kept in two languages for nothing.
+// A text that nothing shows is a text that has to be kept for nothing.
 test('every text of the catalog is used, by its key or by the start of a key that is put together', () => {
   const code = sources();
   const prefixes = [...code.matchAll(/[`'"]([A-Za-z0-9_.]+\.)\$\{/g)].map((m) => m[1] ?? '');
   const unused = Object.keys(en).filter((key) => !code.includes(`'${key}'`) && !code.includes(`"${key}"`) && !code.includes(`\`${key}\``) && !prefixes.some((p) => key.startsWith(p)));
   expect(unused).toEqual([]);
-});
-
-test('both languages have the same keys', () => {
-  expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
 });
