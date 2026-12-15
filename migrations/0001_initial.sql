@@ -727,9 +727,11 @@ CREATE TABLE public.oidc_logins (
 	),
 	-- A path of the console, never another site: not a URL, not
 	-- protocol-relative, and without a fragment, to which the console appends
-	-- its own.
+	-- its own. Printable ASCII only and bounded in bytes, as the console checks
+	-- it, so that no character beyond ASCII reaches the header Location.
 	CONSTRAINT oidc_logins_return_to_check CHECK (
-		char_length(return_to) <= 512 AND return_to ~ '^/([^/\\]|$)' AND return_to !~ '[#\\\x01-\x20\x7f]'
+		octet_length(return_to) <= 512 AND return_to ~ '^/([^/\\]|$)' AND return_to ~ '^[\x21-\x7e]*$'
+		AND return_to !~ '[#\\]'
 	),
 	CONSTRAINT oidc_logins_state_hash_check CHECK (octet_length(state_hash) = 32),
 	CONSTRAINT oidc_logins_browser_hash_check CHECK (octet_length(browser_hash) = 32),

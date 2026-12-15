@@ -291,6 +291,11 @@ SELECT sha256(gen_random_uuid()::text::bytea), sha256('b'), repeat('n', 43), rep
 		{"URL", "reauthentication", "", "x", "https://evil.example.com", "oidc_logins_return_to_check"},
 		{"fragment", "reauthentication", "", "x", "/a#b", "oidc_logins_return_to_check"},
 		{"space", "reauthentication", "", "x", "/a b", "oidc_logins_return_to_check"},
+		{"tab", "reauthentication", "", "x", "/a\tb", "oidc_logins_return_to_check"},
+		{"delete", "reauthentication", "", "x", "/a\x7f", "oidc_logins_return_to_check"},
+		{"beyond ASCII", "sign_in", "", "", "/\u00e4", "oidc_logins_return_to_check"},
+		{"ideographic space", "sign_in", "", "", "/\u3000x", "oidc_logins_return_to_check"},
+		{"513 bytes", "sign_in", "", "", "/" + strings.Repeat("a", 512), "oidc_logins_return_to_check"},
 	} {
 		err := insert(tc.purpose, tc.previous, tc.session, tc.returnTo)
 		if err == nil || !strings.Contains(err.Error(), tc.constraint) {
@@ -298,7 +303,13 @@ SELECT sha256(gen_random_uuid()::text::bytea), sha256('b'), repeat('n', 43), rep
 		}
 	}
 	for _, tc := range []struct{ purpose, previous, session, returnTo string }{
-		{"sign_in", "", "", ""}, {"sign_in", "p", "", ""}, {"sign_in", "p", "", "/incidents/1"}, {"reauthentication", "", "x", "/"}, {"reauthentication", "", "x", "/users?x=1"},
+		{"sign_in", "", "", ""},
+		{"sign_in", "p", "", ""},
+		{"sign_in", "p", "", "/incidents/1"},
+		{"reauthentication", "", "x", "/"},
+		{"reauthentication", "", "x", "/users?x=1"},
+		{"sign_in", "", "", "/" + strings.Repeat("a", 511)},
+		{"sign_in", "", "", "/~!$&'()*+,;=:@%[]?"},
 	} {
 		if err := insert(tc.purpose, tc.previous, tc.session, tc.returnTo); err != nil {
 			t.Errorf("%+v: error = %v, want nil", tc, err)

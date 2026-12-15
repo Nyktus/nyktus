@@ -150,7 +150,7 @@ describe('signing in with a password', () => {
     await type(wrapper, '#password', 'a long password');
     await submit(wrapper);
     expect(router.currentRoute.value.name).toBe('sign-in');
-    expect(wrapper.get('[role=alert]').text()).toBe('You were signed in, but the browser did not keep the session. Open the console over HTTPS.');
+    expect(wrapper.get('[role=alert]').text()).toBe('You were signed in, but the browser did not keep the session cookie. Open the console over HTTPS and allow its cookies.');
     expect(wrapper.find('nav').exists()).toBe(false);
   });
 
@@ -249,7 +249,7 @@ describe('the second factor', () => {
     await type(wrapper, '#code', '123456');
     await submit(wrapper);
     expect(router.currentRoute.value.name).toBe('sign-in');
-    expect(wrapper.get('[role=alert]').text()).toBe('You were signed in, but the browser did not keep the session. Open the console over HTTPS.');
+    expect(wrapper.get('[role=alert]').text()).toBe('You were signed in, but the browser did not keep the session cookie. Open the console over HTTPS and allow its cookies.');
     expect(wrapper.find('#code').exists()).toBe(false);
   });
 

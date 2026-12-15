@@ -400,9 +400,10 @@ paths:
       parameters:
         - name: return_to
           in: query
-          description: Path of the console to go to once signed in, such as `/incidents/{id}`, with an optional query and without a fragment. Defaults to `/`.
+          description: Path of the console to go to once signed in, such as `/incidents/{id}`, with an optional query and without a fragment, given once. Defaults to `/`.
           schema:
             type: string
+            minLength: 1
             maxLength: 512
       responses:
         "302":
@@ -454,9 +455,10 @@ paths:
       parameters:
         - name: return_to
           in: query
-          description: Path of the console to return to, such as `/settings/api-keys`, with an optional query and without a fragment. Defaults to `/`.
+          description: Path of the console to return to, such as `/settings/api-keys`, with an optional query and without a fragment, given once. Defaults to `/`.
           schema:
             type: string
+            minLength: 1
             maxLength: 512
       responses:
         "302":
@@ -495,11 +497,13 @@ paths:
         account is created at the first sign-in; its role follows the groups of
         the user at the provider with every sign-in.
 
-        The browser always goes on to a page of the console: the `return_to` of
-        the sign-in, or `/`, when signed in, `/sign-in#error=oidc` otherwise. A reauthentication returns to its
-        `return_to`, with `#error=reauthentication` if it failed. The reason of a failure is recorded only
-        in the log and, for an identity that the provider vouched for, in the
-        audit log. Without a configured identity provider, the response is `404`.
+        The browser always goes on to a page of the console. When signed in, it
+        goes to the `return_to` of the sign-in, or to `/`; otherwise to
+        `/sign-in#error=oidc`. A reauthentication returns to its `return_to`,
+        with `#error=reauthentication` if it failed. The reason of a failure is
+        recorded only in the log and, for an identity that the provider vouched
+        for, in the audit log. Without a configured identity provider, the
+        response is `404`.
       tags: [session]
       x-access: public
       parameters:

@@ -303,7 +303,7 @@ func (s *Service) verify(ctx context.Context, code, nonce, verifier string) (cla
 	ctx = s.provider.withClient(ctx)
 	tok, err := e.oauth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return claims{}, fmt.Errorf("%w: exchange code: %w", ErrInvalidSignIn, err)
+		return claims{}, fmt.Errorf("%w: exchange code: %w", ErrInvalidSignIn, withoutResponseBody(err))
 	}
 	raw, ok := tok.Extra("id_token").(string)
 	if !ok {
@@ -669,4 +669,40 @@ func (s *Service) reauthenticate(ctx context.Context, c claims, sessionID string
 		return session.Session{}, outcome
 	}
 	return sess, nil
+}
+
+// maxErrorDescription bounds the description of an error of the token
+// endpoint that reaches the log.
+const maxErrorDescription = 200
+
+// withoutResponseBody returns err without the body of the answer of the token
+// endpoint, which oauth2 puts into its error and which can be the whole error
+// page of a proxy in front of the provider. The status, the error code that
+// OAuth defines and the beginning of its description stay, so that an operator
+// still learns why the exchange failed.
+func withoutResponseBody(err error) error {
+	var re *oauth2.RetrieveError
+	if !errors.As(err, &re) {
+		return err
+	}
+	status := "no status"
+	if re.Response != nil {
+		status = re.Response.Status
+	}
+	description := strings.ToValidUTF8(re.ErrorDescription, "")
+	if len(description) > maxErrorDescription {
+		description = strings.ToValidUTF8(description[:maxErrorDescription], "")
+	}
+	return fmt.Errorf("token endpoint answered %s with error %q: %q", status, tokenErrorCode(re.ErrorCode), description)
+}
+
+// tokenErrorCode returns code if it is an error code of the token endpoint
+// (RFC 6749, section 5.2), and "unregistered" otherwise.
+func tokenErrorCode(code string) string {
+	switch code {
+	case "", "invalid_request", "invalid_client", "invalid_grant", "unauthorized_client", "unsupported_grant_type", "invalid_scope":
+		return code
+	default:
+		return "unregistered"
+	}
 }
