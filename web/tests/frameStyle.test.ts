@@ -30,3 +30,17 @@ test('a note keeps its distance from the panel, the table or the note that follo
   const base = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'base.css'), 'utf8');
   expect(base).toMatch(/\.notice \+ \.panel,\s*\.notice \+ \.table-wrap,\s*\.notice \+ \.notice \{\s*margin-top:\s*1rem;/);
 });
+
+test('every grid of the shared styles lets its column shrink, so that a table or a code block scrolls within it instead of pushing the page past the edge of a narrow screen', () => {
+  const base = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'base.css'), 'utf8');
+  const rules = [...base.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selectors = '', body = '']) => ({
+    selectors: selectors.replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((s) => s.trim()),
+    body,
+  }));
+  const shrinking = new Set(rules.filter((r) => /grid-template-columns:\s*minmax\(0, 1fr\);/.test(r.body)).flatMap((r) => r.selectors));
+  const grids = rules.filter((r) => /display:\s*grid;/.test(r.body) && !/grid-template-columns/.test(r.body)).flatMap((r) => r.selectors);
+  expect(grids.length).toBeGreaterThan(0);
+  for (const grid of grids) {
+    expect(shrinking.has(grid), grid).toBe(true);
+  }
+});
