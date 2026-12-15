@@ -9,6 +9,18 @@ import { failure, fakeServer, json, noContent, sessionBody } from './testing/fak
 const signedOut = () => failure(401, 'unauthenticated');
 const options = (body = { password: true, oidc: 'off' }) => () => json(200, body);
 
+/** A server that knows the session once a sign-in started it, as it does for a browser that keeps the cookie. */
+function sessionOnceStarted() {
+  let started: unknown;
+  return {
+    get: () => (started === undefined ? signedOut() : json(200, started)),
+    start: (body: unknown) => () => {
+      started = body;
+      return json(200, body);
+    },
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
@@ -85,10 +97,11 @@ describe('a server that does not answer when the page asks for the session', () 
 
 describe('signing in with a password', () => {
   function server(extra: Record<string, () => Response> = {}) {
+    const session = sessionOnceStarted();
     return fakeServer({
-      'GET /api/v1/session': signedOut,
+      'GET /api/v1/session': session.get,
       'GET /api/v1/sign-in-options': options(),
-      'POST /api/v1/session': () => json(200, sessionBody('admin', 'Ada Admin')),
+      'POST /api/v1/session': session.start(sessionBody('admin', 'Ada Admin')),
       ...extra,
     });
   }
@@ -128,6 +141,17 @@ describe('signing in with a password', () => {
     await submit(wrapper);
     await arrive(router, 'honeytokens');
     expect(router.currentRoute.value.fullPath).toBe('/honeytokens');
+  });
+
+  test('says so when the browser does not keep the session, instead of asking again for the password', async () => {
+    // The server started a session, but the browser sends no cookie, as Safari does over plain HTTP.
+    const { wrapper, router } = await boot(server({ 'GET /api/v1/session': signedOut }));
+    await type(wrapper, '#email', 'ada@example.com');
+    await type(wrapper, '#password', 'a long password');
+    await submit(wrapper);
+    expect(router.currentRoute.value.name).toBe('sign-in');
+    expect(wrapper.get('[role=alert]').text()).toBe('You were signed in, but the browser did not keep the session. Open the console over HTTPS.');
+    expect(wrapper.find('nav').exists()).toBe(false);
   });
 
   test('does not return to a page that does not exist', async () => {
@@ -193,11 +217,12 @@ describe('the second factor', () => {
   const challenge = () => json(202, { second_factor: 'totp', expires_at: '2026-10-22T20:05:00Z' });
 
   function server(extra: Record<string, () => Response> = {}) {
+    const session = sessionOnceStarted();
     return fakeServer({
-      'GET /api/v1/session': signedOut,
+      'GET /api/v1/session': session.get,
       'GET /api/v1/sign-in-options': options(),
       'POST /api/v1/session': challenge,
-      'POST /api/v1/session/second-factor': () => json(200, sessionBody()),
+      'POST /api/v1/session/second-factor': session.start(sessionBody()),
       ...extra,
     });
   }
@@ -217,6 +242,15 @@ describe('the second factor', () => {
     await submit(wrapper);
     await arrive(router, 'home');
     expect(s.requests.filter((r) => r.method === 'POST').at(-1)?.body).toEqual({ code: '123456' });
+  });
+
+  test('says so when the browser does not keep the session, and starts again from the password', async () => {
+    const { wrapper, router } = await toSecondFactor(server({ 'GET /api/v1/session': signedOut }));
+    await type(wrapper, '#code', '123456');
+    await submit(wrapper);
+    expect(router.currentRoute.value.name).toBe('sign-in');
+    expect(wrapper.get('[role=alert]').text()).toBe('You were signed in, but the browser did not keep the session. Open the console over HTTPS.');
+    expect(wrapper.find('#code').exists()).toBe(false);
   });
 
   // A password manager finds the field of the code by its autocomplete value and its name.
@@ -291,6 +325,16 @@ describe('the forms of sign-in that the server offers', () => {
     const { wrapper } = await boot2({ password: false, oidc: 'available' });
     expect(wrapper.find('form').exists()).toBe(false);
     expect(wrapper.find('a[href="/api/v1/oidc/authorize"]').exists()).toBe(true);
+  });
+
+  test('the identity provider, which returns to the page that the user was going to, such as the incident of an alert', async () => {
+    const page = '/incidents/8d1c0f0e-1111-4222-8333-944444444444';
+    const { wrapper, router } = await boot(
+      fakeServer({ 'GET /api/v1/session': signedOut, 'GET /api/v1/sign-in-options': options({ password: true, oidc: 'available' }) }),
+      page,
+    );
+    await arrive(router, 'sign-in');
+    expect(wrapper.get('a.button-ghost').attributes('href')).toBe(`/api/v1/oidc/authorize?return_to=${encodeURIComponent(page)}`);
   });
 
   test('an identity provider that cannot be reached is shown, but cannot be used', async () => {

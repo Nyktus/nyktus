@@ -83,6 +83,7 @@ export const en = {
   'signIn.or': 'or',
   'signIn.loadFailed': 'The sign-in options could not be loaded.',
   'signIn.retry': 'Try again',
+  'signIn.cookieRefused': 'You were signed in, but the browser did not keep the session. Open the console over HTTPS.',
   'session.unavailable.title': 'Could not verify your session',
   'session.unavailable.body': 'The server did not respond. Try again later.',
   'session.retry': 'Try again',

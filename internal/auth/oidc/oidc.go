@@ -117,16 +117,21 @@ const (
 const authTimeLeeway = time.Minute
 
 // Begin starts a sign-in. previous is the token of the session that the
-// browser holds, if any, which ends when the sign-in completes. It returns the
-// URL of the provider, to which the browser is sent, and the token that binds
-// the sign-in to the browser, which it keeps in a cookie. It returns
-// ErrUnavailable if the provider has not been discovered yet.
-func (s *Service) Begin(ctx context.Context, previous string) (redirect, browser string, err error) {
+// browser holds, if any, which ends when the sign-in completes. returnTo is the
+// page of the console to which the browser goes once signed in, empty for the
+// start page, or a path that ValidReturnTo accepts. It returns the URL of the
+// provider, to which the browser is sent, and the token that binds the sign-in
+// to the browser, which it keeps in a cookie. It returns ErrUnavailable if the
+// provider has not been discovered yet.
+func (s *Service) Begin(ctx context.Context, previous, returnTo string) (redirect, browser string, err error) {
+	if returnTo != "" && !ValidReturnTo(returnTo) {
+		return "", "", errors.New("oidc: invalid return path")
+	}
 	var previousHash []byte
 	if previous != "" {
 		previousHash = token.Hash(previous)
 	}
-	return s.begin(ctx, login{purpose: purposeSignIn, previousHash: previousHash})
+	return s.begin(ctx, login{purpose: purposeSignIn, previousHash: previousHash, returnTo: returnTo})
 }
 
 // BeginReauthentication starts a reauthentication of the session sess, whose
@@ -179,11 +184,11 @@ func nullable(s string) *string {
 	return &s
 }
 
-// maxReturnToLength bounds the path to which a reauthentication returns.
+// maxReturnToLength bounds the path to which a sign-in returns.
 const maxReturnToLength = 512
 
 // ValidReturnTo reports whether path is a path of the console to which a
-// reauthentication may return: it starts with a single slash, so that it names
+// sign-in or a reauthentication may return: it starts with a single slash, so that it names
 // neither another site nor a protocol-relative one, and consists of printable
 // ASCII without backslashes, which some browsers read as slashes, and without
 // a fragment, to which the console appends its own.
@@ -201,8 +206,11 @@ func ValidReturnTo(path string) bool {
 
 // Result is the outcome of a sign-in at the provider.
 type Result struct {
-	// ReturnTo is set for a reauthentication, also one that failed after its
-	// state was found: the path to which the browser returns.
+	// Reauthentication is set for a reauthentication, also one that failed
+	// after its state was found.
+	Reauthentication bool
+	// ReturnTo is the path to which the browser returns: always set for a
+	// reauthentication, and for a sign-in that named one.
 	ReturnTo string
 	// Session is the new session of a sign-in, or the session that a
 	// reauthentication confirmed. Token is the token of a new session.
@@ -245,7 +253,7 @@ RETURNING nonce, code_verifier, purpose, previous_session_hash, session_id, retu
 
 	switch {
 	case purpose == purposeReauthentication && sessionID != nil && returnTo != nil:
-		res := Result{ReturnTo: *returnTo}
+		res := Result{Reauthentication: true, ReturnTo: *returnTo}
 		c, err := s.verify(ctx, code, nonce, verifier)
 		if err != nil {
 			return res, err
@@ -262,7 +270,11 @@ RETURNING nonce, code_verifier, purpose, previous_session_hash, session_id, retu
 		return Result{}, err
 	}
 	sess, tok, err := s.signIn(ctx, c, previous)
-	return Result{Session: sess, Token: tok}, err
+	res := Result{Session: sess, Token: tok}
+	if returnTo != nil {
+		res.ReturnTo = *returnTo
+	}
+	return res, err
 }
 
 // claims are what the console takes from a verified ID token. Claims are taken

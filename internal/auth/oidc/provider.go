@@ -60,10 +60,14 @@ type ProviderConfig struct {
 // the internal network, so its requests do not go through the guard against
 // server-side request forgery that protects requests to URLs supplied by users.
 type Provider struct {
-	cfg     ProviderConfig
-	logger  *slog.Logger
-	client  *http.Client
-	current atomic.Pointer[endpoints]
+	cfg    ProviderConfig
+	logger *slog.Logger
+	client *http.Client
+	// discovery fetches the discovery document and the signing keys. Their
+	// library puts the whole body of an answer that failed into its error,
+	// such as the error page of a proxy, which would then fill the log.
+	discovery *http.Client
+	current   atomic.Pointer[endpoints]
 }
 
 // endpoints are what the discovery of the provider yields.
@@ -77,7 +81,28 @@ func NewProvider(cfg ProviderConfig, logger *slog.Logger) *Provider {
 	if cfg.Issuer == "" || cfg.ClientID == "" || cfg.RedirectURL == "" || logger == nil {
 		panic("oidc: provider needs an issuer, a client ID, a redirect URL and a logger")
 	}
-	return &Provider{cfg: cfg, logger: logger, client: newClient(cfg.AllowHTTP)}
+	client := newClient(cfg.AllowHTTP)
+	discovery := *client
+	discovery.Transport = withoutErrorBody{next: client.Transport}
+	return &Provider{cfg: cfg, logger: logger, client: client, discovery: &discovery}
+}
+
+// withoutErrorBody drops the body of an answer that is not a success, so that
+// an error built from it names the status only.
+type withoutErrorBody struct {
+	next http.RoundTripper
+}
+
+func (t withoutErrorBody) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.next.RoundTrip(r)
+	if err != nil || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
+		return resp, err
+	}
+	// The connection is not reused, which matters little for an answer that failed.
+	_ = resp.Body.Close()
+	resp.Body = http.NoBody
+	resp.ContentLength = 0
+	return resp, nil
 }
 
 // newClient returns the HTTP client for the provider, with timeouts and,
@@ -126,7 +151,7 @@ func (p *Provider) Run(ctx context.Context) {
 }
 
 func (p *Provider) discover(ctx context.Context) error {
-	discovered, err := gooidc.NewProvider(p.withClient(ctx), p.cfg.Issuer)
+	discovered, err := gooidc.NewProvider(gooidc.ClientContext(ctx, p.discovery), p.cfg.Issuer)
 	if err != nil {
 		return err
 	}

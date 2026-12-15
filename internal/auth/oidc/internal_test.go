@@ -4,6 +4,7 @@
 package oidc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -40,6 +41,43 @@ func TestProvider_RefusesRequestsWithoutTLS(t *testing.T) {
 	if _, err := p.endpoints(); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("endpoints() error = %v, want ErrUnavailable", err)
 	}
+}
+
+// A provider that answers with an error page, such as a proxy in front of it
+// does, is reported in the log by its status, without the page.
+func TestProvider_LogsAFailedDiscoveryWithoutTheErrorPage(t *testing.T) {
+	t.Parallel()
+
+	page := "<!DOCTYPE html><html><body>" + strings.Repeat("<p>Bad Gateway</p>", 500) + "</body></html>"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(page))
+	}))
+	t.Cleanup(srv.Close)
+
+	var log strings.Builder
+	// Run waits for its next attempt until the context ends, which the first
+	// record of the log does here.
+	ctx, cancel := context.WithCancel(t.Context())
+	p := NewProvider(ProviderConfig{Issuer: srv.URL, ClientID: "c", RedirectURL: "https://nyktus.example.com/cb"},
+		slog.New(cancelOnRecord{Handler: slog.NewJSONHandler(&log, nil), cancel: cancel}))
+	p.client.Transport.(httpsOnly).next.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig
+	p.Run(ctx)
+
+	if got := log.String(); !strings.Contains(got, "502 Bad Gateway") || strings.Contains(got, "<p>") || len(got) > 1024 {
+		t.Errorf("log = %q, want the status of the answer and nothing of its page", got)
+	}
+}
+
+type cancelOnRecord struct {
+	slog.Handler
+	cancel context.CancelFunc
+}
+
+func (h cancelOnRecord) Handle(ctx context.Context, r slog.Record) error {
+	defer h.cancel()
+	return h.Handler.Handle(ctx, r)
 }
 
 // The sign-in page offers the provider only once a sign-in through it can succeed.

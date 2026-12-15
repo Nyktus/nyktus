@@ -282,7 +282,7 @@ SELECT sha256(gen_random_uuid()::text::bytea), sha256('b'), repeat('n', 43), rep
 	}{
 		{"unknown purpose", "other", "", "", "", "oidc_logins_purpose_check"},
 		{"sign-in with a session", "sign_in", "", "x", "", "oidc_logins_purpose_check"},
-		{"sign-in with a return path", "sign_in", "", "", "/", "oidc_logins_purpose_check"},
+		{"sign-in to another site", "sign_in", "", "", "//evil.example.com", "oidc_logins_return_to_check"},
 		{"reauthentication without a session", "reauthentication", "", "", "/", "oidc_logins_purpose_check"},
 		{"reauthentication without a return path", "reauthentication", "", "x", "", "oidc_logins_purpose_check"},
 		{"reauthentication with a previous session", "reauthentication", "p", "x", "/", "oidc_logins_purpose_check"},
@@ -298,7 +298,7 @@ SELECT sha256(gen_random_uuid()::text::bytea), sha256('b'), repeat('n', 43), rep
 		}
 	}
 	for _, tc := range []struct{ purpose, previous, session, returnTo string }{
-		{"sign_in", "", "", ""}, {"sign_in", "p", "", ""}, {"reauthentication", "", "x", "/"}, {"reauthentication", "", "x", "/users?x=1"},
+		{"sign_in", "", "", ""}, {"sign_in", "p", "", ""}, {"sign_in", "p", "", "/incidents/1"}, {"reauthentication", "", "x", "/"}, {"reauthentication", "", "x", "/users?x=1"},
 	} {
 		if err := insert(tc.purpose, tc.previous, tc.session, tc.returnTo); err != nil {
 			t.Errorf("%+v: error = %v, want nil", tc, err)

@@ -81,6 +81,7 @@ export const de: Record<MessageKey, string> = {
   'signIn.or': 'oder',
   'signIn.loadFailed': 'Die Anmeldeoptionen konnten nicht geladen werden.',
   'signIn.retry': 'Erneut versuchen',
+  'signIn.cookieRefused': 'Die Anmeldung war erfolgreich, aber der Browser hat die Session nicht behalten. Öffnen Sie die Console über HTTPS.',
   'session.unavailable.title': 'Session konnte nicht überprüft werden',
   'session.unavailable.body': 'Der Server hat nicht geantwortet. Versuchen Sie es später erneut.',
   'session.retry': 'Erneut versuchen',

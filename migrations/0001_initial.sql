@@ -710,8 +710,8 @@ CREATE TABLE public.oidc_logins (
 	-- sends it back from another site.
 	previous_session_hash bytea,
 	-- The session that a reauthentication confirms, and the page of the
-	-- console to which the browser returns. A reauthentication ends with its
-	-- session.
+	-- console to which the browser returns, which a sign-in may name as well.
+	-- A reauthentication ends with its session.
 	session_id    uuid CONSTRAINT oidc_logins_session_id_fkey REFERENCES public.sessions (id) ON DELETE CASCADE,
 	return_to     text,
 	created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -720,7 +720,7 @@ CREATE TABLE public.oidc_logins (
 
 	CONSTRAINT oidc_logins_purpose_check CHECK (
 		CASE purpose
-			WHEN 'sign_in' THEN session_id IS NULL AND return_to IS NULL
+			WHEN 'sign_in' THEN session_id IS NULL
 			WHEN 'reauthentication' THEN session_id IS NOT NULL AND return_to IS NOT NULL AND previous_session_hash IS NULL
 			ELSE false
 		END

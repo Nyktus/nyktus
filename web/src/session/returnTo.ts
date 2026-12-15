@@ -24,6 +24,11 @@ export function rememberReturnPath(path: string): void {
   remembered = isConsolePath(path) ? path : undefined;
 }
 
+/** Returns the remembered path and keeps it, for a sign-in that leaves the console and returns to it. */
+export function peekReturnPath(): string | undefined {
+  return remembered;
+}
+
 /** Returns the remembered path once, if it is acceptable to the router. */
 export function takeReturnPath(acceptable: (path: string) => boolean): string | undefined {
   const path = remembered;

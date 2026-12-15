@@ -323,6 +323,59 @@ func TestAuthorize_SendsTheBrowserToTheProvider(t *testing.T) {
 	}
 }
 
+// A sign-in that starts from a link, such as the link of an alert to an
+// incident, ends on that page instead of the start page.
+func TestSignIn_ReturnsToThePageItStartedFrom(t *testing.T) {
+	t.Parallel()
+
+	e := newEnv(t)
+	e.discover(t)
+	page := "/incidents/4f1c2b7e-1111-4222-8333-944444444444?tab=events"
+	start := e.get(t, "/api/v1/oidc/authorize?"+url.Values{"return_to": {page}}.Encode())
+	if start.status != http.StatusFound {
+		t.Fatalf("authorize: status %d, body %s; want 302", start.status, start.body)
+	}
+	state, code := e.idp.authorize(start.location, "jane", []string{"nyktus-admins"})
+	r := e.get(t, callbackPath(state, code), start.cookies[oidc.CookieName])
+	if r.status != http.StatusSeeOther || r.location != page || r.cookies[session.CookieName] == nil {
+		t.Errorf("callback: status %d, location %q, session cookie %v; want 303 to %s with a session", r.status, r.location, r.cookies[session.CookieName], page)
+	}
+	if status, _ := e.sessionOf(t, r.cookies[session.CookieName]); status != http.StatusOK {
+		t.Errorf("session: status %d, want 200", status)
+	}
+}
+
+// A sign-in that fails goes to the sign-in page, never to the page that it
+// named, which would look like a reauthentication that failed.
+func TestSignIn_RejectedGoesToTheSignInPageWhateverItNamed(t *testing.T) {
+	t.Parallel()
+
+	e := newEnv(t)
+	e.discover(t)
+	start := e.get(t, "/api/v1/oidc/authorize?return_to=%2Fincidents")
+	state, code := e.idp.authorize(start.location, "jane", []string{"no-such-group"})
+	wantRejected(t, e.get(t, callbackPath(state, code), start.cookies[oidc.CookieName]))
+}
+
+func TestAuthorize_RejectsAReturnPathThatIsNoPageOfTheConsole(t *testing.T) {
+	t.Parallel()
+
+	e := newEnv(t)
+	e.discover(t)
+	for _, query := range []string{
+		"return_to=%2F%2Fevil.example.com", "return_to=https%3A%2F%2Fevil.example.com", "return_to=%2F%5Cevil.example.com",
+		"return_to=%2Fa%23b", "return_to=%2Fa+b", "return_to=settings", "return_to=", "return_to=%2Fa&return_to=%2Fb",
+		"return_to=%2F" + strings.Repeat("a", 512),
+	} {
+		if r := e.get(t, "/api/v1/oidc/authorize?"+query); r.status != http.StatusBadRequest || r.cookies[oidc.CookieName] != nil {
+			t.Errorf("%s: status %d, cookie %v; want 400 without a cookie", query, r.status, r.cookies[oidc.CookieName])
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM oidc_logins`); n != 0 {
+		t.Errorf("%d sign-ins started, want none", n)
+	}
+}
+
 // Until the provider has been discovered, a sign-in cannot start, and the
 // answer says to retry.
 func TestAuthorize_UnavailableUntilTheProviderIsDiscovered(t *testing.T) {

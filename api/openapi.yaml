@@ -387,13 +387,23 @@ paths:
         Sends the browser to the identity provider, which sends it back to
         `GET /api/v1/oidc/callback`. A browser navigates here; it is not called
         with `fetch`. The response sets a cookie that binds the sign-in to the
-        browser. The sign-in must complete within ten minutes.
+        browser. The sign-in must complete within ten minutes. Once signed in,
+        the browser goes to `return_to`, such as the page of an incident that
+        the link of an alert named, or to `/`; a sign-in that fails goes to the
+        sign-in page.
 
         Until the console has reached the identity provider, for example after
         a start while the provider was down, the response is `503`. Without a
         configured identity provider, it is `404`.
       tags: [session]
       x-access: public
+      parameters:
+        - name: return_to
+          in: query
+          description: Path of the console to go to once signed in, such as `/incidents/{id}`, with an optional query and without a fragment. Defaults to `/`.
+          schema:
+            type: string
+            maxLength: 512
       responses:
         "302":
           description: The browser goes to the identity provider.
@@ -406,6 +416,8 @@ paths:
               description: The cookie `__Host-nyktus_oidc`, with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`, valid for ten minutes.
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -483,8 +495,8 @@ paths:
         account is created at the first sign-in; its role follows the groups of
         the user at the provider with every sign-in.
 
-        The browser always goes on to a page of the console: `/` when signed in,
-        `/sign-in#error=oidc` otherwise. A reauthentication returns to its
+        The browser always goes on to a page of the console: the `return_to` of
+        the sign-in, or `/`, when signed in, `/sign-in#error=oidc` otherwise. A reauthentication returns to its
         `return_to`, with `#error=reauthentication` if it failed. The reason of a failure is recorded only
         in the log and, for an identity that the provider vouched for, in the
         audit log. Without a configured identity provider, the response is `404`.
