@@ -1639,10 +1639,6 @@ CREATE TABLE public.event_attempts (
 	username        text NOT NULL,
 	-- NULL if the attacker sent no password; the empty text for an empty one.
 	password        text,
-	-- The length of the password that a sensor of the previous report version
-	-- sent in its place, which did not send the password itself. NULL for a
-	-- newer sensor.
-	password_length integer,
 	-- The SHA-256 fingerprint of an offered public key, such as the one OpenSSH
 	-- prints.
 	key_fingerprint text,
@@ -1653,8 +1649,6 @@ CREATE TABLE public.event_attempts (
 	CONSTRAINT event_attempts_ordinal_check CHECK (ordinal BETWEEN 1 AND 6),
 	CONSTRAINT event_attempts_username_check CHECK (public.untrusted_text_valid(username, 256)),
 	CONSTRAINT event_attempts_password_check CHECK (public.untrusted_text_valid(password, 256)),
-	CONSTRAINT event_attempts_password_length_check CHECK (password_length BETWEEN 0 AND 65535),
-	CONSTRAINT event_attempts_password_once_check CHECK (num_nonnulls(password, password_length) <= 1),
 	CONSTRAINT event_attempts_key_fingerprint_check CHECK (key_fingerprint ~ '^SHA256:[A-Za-z0-9+/]{43}$')
 );
 
@@ -2037,9 +2031,8 @@ BEGIN
 		RETURN;
 	END IF;
 
-	INSERT INTO public.event_attempts (event_id, ordinal, username, password, password_length, key_fingerprint)
-	SELECT new_event_id, a.ordinal, a.item ->> 'username', a.item ->> 'password', (a.item ->> 'password_length')::integer,
-		a.item ->> 'key_fingerprint'
+	INSERT INTO public.event_attempts (event_id, ordinal, username, password, key_fingerprint)
+	SELECT new_event_id, a.ordinal, a.item ->> 'username', a.item ->> 'password', a.item ->> 'key_fingerprint'
 	FROM jsonb_array_elements(report_attempts) WITH ORDINALITY AS a (item, ordinal);
 	INSERT INTO public.event_tool_calls (event_id, ordinal, tool_name, arguments_excerpt)
 	SELECT new_event_id, c.ordinal, c.item ->> 'tool_name', c.item ->> 'arguments'

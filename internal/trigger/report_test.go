@@ -50,8 +50,6 @@ func mutated(t *testing.T, name string, edit func(m map[string]any)) []byte {
 	return b
 }
 
-func intPtr(n int) *int { return &n }
-
 func TestDecodeReport_GoldenFiles(t *testing.T) {
 	t.Parallel()
 
@@ -155,20 +153,6 @@ func TestDecodeReport_RefusesWhatDoesNotFit(t *testing.T) {
 	attempt := func(edit func(a map[string]any)) func(map[string]any) {
 		return func(m map[string]any) { edit(m["attempts"].([]any)[0].(map[string]any)) }
 	}
-	// previous makes the report one of the previous version, which sends the
-	// length of a password in place of the password; edit changes its first
-	// attempt after that.
-	previous := func(edit func(a map[string]any)) func(map[string]any) {
-		return func(m map[string]any) {
-			m["version"] = previousReportVersion
-			a := m["attempts"].([]any)[0].(map[string]any)
-			if edit != nil {
-				delete(a, "password")
-				a["password_length"] = 8
-				edit(a)
-			}
-		}
-	}
 	toolCall := func(edit func(c map[string]any)) func(map[string]any) {
 		return func(m map[string]any) { edit(m["tool_calls"].([]any)[0].(map[string]any)) }
 	}
@@ -201,12 +185,13 @@ func TestDecodeReport_RefusesWhatDoesNotFit(t *testing.T) {
 		{"version 0", "session_ssh.json", set("version", 0), ErrUnsupportedVersion},
 		{"version 4", "session_ssh.json", set("version", 4), ErrUnsupportedVersion},
 		{"version 1", "session_ssh.json", set("version", 1), ErrUnsupportedVersion},
+		{"version 2, which sent the length of a password", "session_ssh.json", set("version", 2), ErrUnsupportedVersion},
+		{"version 2 of a heartbeat", "heartbeat.json", set("version", 2), ErrUnsupportedVersion},
 		{"version that is a string", "session_ssh.json", set("version", "1"), ErrUnsupportedVersion},
 		{"unknown type", "session_ssh.json", set("type", "event"), ErrInvalidReport},
 		{"no type", "session_ssh.json", drop("type"), ErrInvalidReport},
 		{"unknown member", "session_ssh.json", set("service", "ssh"), ErrInvalidReport},
-		{"password in the previous version", "session_ssh.json", previous(nil), ErrInvalidReport},
-		{"password length in the current version", "session_ssh.json", attempt(func(a map[string]any) { a["password_length"] = 8 }), ErrInvalidReport},
+		{"password length", "session_ssh.json", attempt(func(a map[string]any) { a["password_length"] = 8 }), ErrInvalidReport},
 		{"password that is no text", "session_ssh.json", attempt(func(a map[string]any) { a["password"] = 8 }), ErrInvalidReport},
 		{"unknown member of a heartbeat", "heartbeat.json", set("host", "web1"), ErrInvalidReport},
 		{"unknown member of a query", "session_ldap.json", func(m map[string]any) {
@@ -240,8 +225,6 @@ func TestDecodeReport_RefusesWhatDoesNotFit(t *testing.T) {
 		{"tool call without arguments", "session_mcp.json", toolCall(func(c map[string]any) { delete(c, "arguments") }), ErrInvalidReport},
 		{"tool call with another member", "session_mcp.json", toolCall(func(c map[string]any) { c["result"] = "x" }), ErrInvalidReport},
 		{"attempt without a user name", "session_ssh.json", attempt(func(a map[string]any) { delete(a, "username") }), ErrInvalidReport},
-		{"negative password length", "session_ssh.json", previous(func(a map[string]any) { a["password_length"] = -1 }), ErrInvalidReport},
-		{"password length beyond 65535", "session_ssh.json", previous(func(a map[string]any) { a["password_length"] = 65536 }), ErrInvalidReport},
 		{"fingerprint of another form", "session_ssh.json", attempt(func(a map[string]any) { a["key_fingerprint"] = "MD5:aa:bb" }), ErrInvalidReport},
 		{"query without a base", "session_ldap.json", func(m map[string]any) { delete(m["query"].(map[string]any), "base_dn") }, ErrInvalidReport},
 		{"query without a filter", "session_ldap.json", func(m map[string]any) { delete(m["query"].(map[string]any), "filter") }, ErrInvalidReport},
@@ -299,10 +282,6 @@ func TestDecodeReport_AcceptsTheLimits(t *testing.T) {
 		},
 		{"port 1", "session_ssh.json", func(m map[string]any) { m["port"] = 1 }, func(s Session) bool { return s.Port == 1 }},
 		{"port 65535", "session_ssh.json", func(m map[string]any) { m["port"] = 65535 }, func(s Session) bool { return s.Port == 65535 }},
-		{"password length 65535 in the previous version", "session_ssh.json", func(m map[string]any) {
-			m["version"] = previousReportVersion
-			m["attempts"] = []any{map[string]any{"username": "root", "password_length": 65535}}
-		}, func(s Session) bool { return *s.Attempts[0].PasswordLength == 65535 && s.Attempts[0].Password == nil }},
 		{"an empty password", "session_ssh.json", func(m map[string]any) {
 			m["attempts"] = []any{map[string]any{"username": "root", "password": ""}}
 		}, func(s Session) bool { return s.Attempts[0].Password != nil && *s.Attempts[0].Password == "" }},
@@ -556,34 +535,6 @@ func (f *fakeReporter) reported() (sessions int, heartbeats int) {
 	return len(f.sessions), len(f.heartbeats)
 }
 
-// A sensor that has not been updated keeps reporting: the server is updated
-// first, and the previous version means the same, except that it sends the
-// length of a password and not the password.
-func TestDecodeReport_AcceptsThePreviousVersion(t *testing.T) {
-	t.Parallel()
-
-	for _, file := range []string{"session_mcp.json", "session_telnet.json", "heartbeat.json"} {
-		want, err := DecodeReport(golden(t, file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := DecodeReport(mutated(t, file, func(m map[string]any) { m["version"] = previousReportVersion }))
-		if err != nil || !sameReport(got, want) {
-			t.Errorf("%s in the previous version = %s, %v; want %s", file, describe(got), err, describe(want))
-		}
-	}
-
-	got, err := DecodeReport(mutated(t, "session_ssh.json", func(m map[string]any) {
-		m["version"] = previousReportVersion
-		m["attempts"] = []any{map[string]any{"username": "root", "password_length": 8}, map[string]any{"username": "admin"}}
-	}))
-	if err != nil || got.Session == nil || len(got.Session.Attempts) != 2 ||
-		got.Session.Attempts[0].Password != nil || got.Session.Attempts[0].PasswordLength == nil || *got.Session.Attempts[0].PasswordLength != 8 ||
-		got.Session.Attempts[1].Password != nil || got.Session.Attempts[1].PasswordLength != nil {
-		t.Errorf("session in the previous version = %s, %v; want the length of the password and no password", describe(got), err)
-	}
-}
-
 // What a client passed to a tool is cut and cleaned like the headers of a
 // request, and it stays text: it is not read as JSON.
 func TestDecodeReport_CleansTheToolCalls(t *testing.T) {
@@ -617,7 +568,7 @@ func TestDecodeReport_TellsALaterVersionApart(t *testing.T) {
 	t.Parallel()
 
 	for version, newer := range map[string]bool{
-		"4": true, "17": true, "1": false, "0": false, "-4": false, "4.5": false, `"4"`: false, "null": false,
+		"4": true, "17": true, "2": false, "1": false, "0": false, "-4": false, "4.5": false, `"4"`: false, "null": false,
 	} {
 		_, err := DecodeReport([]byte(`{"version":` + version + `,"type":"heartbeat"}`))
 		if !errors.Is(err, ErrUnsupportedVersion) || errors.Is(err, ErrNewerVersion) != newer {

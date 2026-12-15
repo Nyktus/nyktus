@@ -253,9 +253,8 @@ export function sensorEvent(overrides: Partial<Event> = {}): Event {
       application_name: null,
       query: null,
       attempts: [
-        { username: 'root', password: 'hunter2', password_length: null, key_fingerprint: null },
-        { username: 'admin', password: null, password_length: null, key_fingerprint: 'SHA256:abc' },
-        { username: 'old', password: null, password_length: 8, key_fingerprint: null },
+        { username: 'root', password: 'hunter2', key_fingerprint: null },
+        { username: 'admin', password: null, key_fingerprint: 'SHA256:abc' },
       ],
       tool_calls: [],
     },

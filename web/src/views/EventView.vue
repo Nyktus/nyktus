@@ -191,10 +191,7 @@ onMounted(load);
             <tbody>
               <tr v-for="(attempt, index) in event.sensor.attempts" :key="index">
                 <td><UntrustedText :value="attempt.username" /></td>
-                <td>
-                  <template v-if="attempt.password === null && attempt.password_length !== null">{{ t('event.characters', { count: attempt.password_length }) }}</template>
-                  <UntrustedText v-else :value="attempt.password" />
-                </td>
+                <td><UntrustedText :value="attempt.password" /></td>
                 <td><UntrustedText :value="attempt.key_fingerprint" /></td>
               </tr>
             </tbody>

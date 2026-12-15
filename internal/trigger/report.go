@@ -27,13 +27,10 @@ import (
 // sensors.
 
 // ReportVersion is the version of the report that sensors send. The trigger
-// also accepts the one before it, so that a sensor that has not been updated
-// keeps reporting; that version sends the length of a password instead of the
-// password.
-const (
-	ReportVersion         = 3
-	previousReportVersion = 2
-)
+// keeps accepting every version since the first release of this major version
+// until the next one, so that a sensor in a network that is rarely updated
+// keeps reporting; a later version only adds members.
+const ReportVersion = 3
 
 // MaxReportBytes is the largest report that the trigger reads, and with it the
 // largest that the collector decodes.
@@ -122,7 +119,6 @@ const (
 	maxToolCalls       = 6
 	maxToolName        = 128
 	maxToolArguments   = 2048
-	maxPasswordLength  = 65535
 	// maxAge is the oldest age that the trigger passes on, and the longest
 	// duration. The database keeps the age within five minutes as well, and a
 	// session is reported within that window of its beginning, so it cannot
@@ -136,12 +132,8 @@ const (
 type Attempt struct {
 	// Username is the user name or the distinguished name that the client used.
 	Username string
-	// Password is the password that was sent, or nil if none was. A sensor of
-	// the previous report version never sends it.
+	// Password is the password that was sent, or nil if none was.
 	Password *string
-	// PasswordLength is the length of the password that a sensor of the
-	// previous report version sent in its place, or nil.
-	PasswordLength *int
 	// KeyFingerprint is the fingerprint of the public key that was offered, or
 	// empty.
 	KeyFingerprint string
@@ -269,7 +261,6 @@ type sessionWire struct {
 type attemptWire struct {
 	Username       *string `json:"username"`
 	Password       *string `json:"password"`
-	PasswordLength *int    `json:"password_length"`
 	KeyFingerprint *string `json:"key_fingerprint"`
 }
 
@@ -340,7 +331,7 @@ func DecodeReport(body []byte) (Report, error) {
 }
 
 func acceptedVersion(v json.RawMessage) bool {
-	return string(v) == strconv.Itoa(ReportVersion) || string(v) == strconv.Itoa(previousReportVersion)
+	return string(v) == strconv.Itoa(ReportVersion)
 }
 
 // decodeStrict decodes body into v, refusing unknown members. Data after the
@@ -380,16 +371,11 @@ func (w sessionWire) session() (Session, bool) {
 		Attempts:        make([]Attempt, 0, len(*w.Attempts)),
 	}
 	for _, a := range *w.Attempts {
-		// A member belongs to one version: a new one needs a new version, and
-		// the length of a password has no place beside the password.
-		if a.Username == nil || (a.PasswordLength != nil && (*a.PasswordLength < 0 || *a.PasswordLength > maxPasswordLength)) ||
-			(a.KeyFingerprint != nil && !fingerprintFormat.MatchString(*a.KeyFingerprint)) ||
-			(w.Version == ReportVersion && a.PasswordLength != nil) || (w.Version == previousReportVersion && a.Password != nil) {
+		if a.Username == nil || (a.KeyFingerprint != nil && !fingerprintFormat.MatchString(*a.KeyFingerprint)) {
 			return Session{}, false
 		}
 		attempt := Attempt{
 			Username:       untrusted(*a.Username, maxUsername),
-			PasswordLength: a.PasswordLength,
 			KeyFingerprint: deref(a.KeyFingerprint),
 		}
 		if a.Password != nil {

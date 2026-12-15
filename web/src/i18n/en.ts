@@ -466,7 +466,6 @@ export const en = {
   'event.username': 'User name',
   'event.password': 'Password',
   'event.keyFingerprint': 'Fingerprint',
-  'event.characters': '{count} characters',
   'eventType.connection': 'Connection',
   'eventType.login_attempt': 'Login attempt',
   'eventType.directory_query': 'Directory query',
