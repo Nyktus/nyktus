@@ -275,8 +275,13 @@ func TestRun_BacksOffWhileTheQueueFails(t *testing.T) {
 		t.Errorf("wait after a new failure = %v, want the poll interval", d)
 	}
 
-	if n := strings.Count(h.logged(), `"msg":"worker: job failed"`); n != 5 {
-		t.Errorf("logged %d failures, want 5:\n%s", n, h.logged())
+	if n := strings.Count(h.logged(), `"level":"WARN","msg":"worker: job failed"`); n != 5 {
+		t.Errorf("logged %d failures as warnings, want 5:\n%s", n, h.logged())
+	}
+	// What the worker repeats by itself is no error: ERROR stays for what does
+	// not go on without a person.
+	if strings.Contains(h.logged(), `"level":"ERROR"`) {
+		t.Errorf("a failure of the queue that the worker repeats was logged as an error:\n%s", h.logged())
 	}
 }
 
@@ -293,7 +298,7 @@ func TestRun_LogsAJobThatFailedAfterItsClaim(t *testing.T) {
 	if d := h.clock.next(t); d != time.Second {
 		t.Errorf("wait = %v, want the poll interval", d)
 	}
-	if !strings.Contains(h.logged(), `"msg":"worker: job failed","claimed":true,"error":"commit failed"`) {
+	if !strings.Contains(h.logged(), `"level":"ERROR","msg":"worker: job failed","claimed":true,"error":"commit failed"`) {
 		t.Errorf("log = %s, want the failed job", h.logged())
 	}
 }
