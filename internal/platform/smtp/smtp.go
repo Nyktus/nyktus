@@ -78,6 +78,10 @@ var (
 	// ErrNoAuth means that a username is configured, but the server offers
 	// no authentication.
 	ErrNoAuth = errors.New("smtp: server does not offer authentication")
+	// ErrUnencryptedAuth means that a username is configured, but the
+	// connection is not encrypted and the server is not on the loopback
+	// interface: the password is not sent.
+	ErrUnencryptedAuth = errors.New("smtp: refusing to send the password without TLS")
 	// ErrRepliesTooLarge means that the server sent more than the limit.
 	ErrRepliesTooLarge = errors.New("smtp: replies of the server exceed the limit")
 )
@@ -272,6 +276,11 @@ func (c *Client) converse(client *netsmtp.Client, to []string, data []byte) erro
 // Exchange does. Both send the password only over TLS, or to the loopback
 // interface in development.
 func (c *Client) auth(client *netsmtp.Client) (netsmtp.Auth, error) {
+	// Decided here, once, for both mechanisms: net/smtp words its own refusal
+	// as an error that cannot be told from a broken network.
+	if _, encrypted := client.TLSConnectionState(); !encrypted && !Loopback(c.opts.Host) {
+		return nil, ErrUnencryptedAuth
+	}
 	ok, mechanisms := client.Extension("AUTH")
 	if !ok {
 		return nil, ErrNoAuth
@@ -287,21 +296,15 @@ func (c *Client) auth(client *netsmtp.Client) (netsmtp.Auth, error) {
 	}
 }
 
-// errUnencrypted means that a password would be sent without TLS.
-var errUnencrypted = errors.New("smtp: refusing to send the password without TLS")
-
 // loginAuth implements the mechanism LOGIN, which asks for the username and
-// then the password. Like PlainAuth, it sends them only over TLS, with a
-// verified certificate, or to the loopback interface.
+// then the password. The caller makes sure that the connection is encrypted
+// or on the loopback interface.
 type loginAuth struct {
 	username, password string
 	step               int
 }
 
-func (a *loginAuth) Start(server *netsmtp.ServerInfo) (string, []byte, error) {
-	if !server.TLS && !loopback(server.Name) {
-		return "", nil, errUnencrypted
-	}
+func (a *loginAuth) Start(*netsmtp.ServerInfo) (string, []byte, error) {
 	return "LOGIN", nil, nil
 }
 
@@ -322,9 +325,10 @@ func (a *loginAuth) Next(_ []byte, more bool) ([]byte, error) {
 	}
 }
 
-// loopback reports whether host names the loopback interface, as net/smtp
-// decides for PlainAuth.
-func loopback(host string) bool {
+// Loopback reports whether host names the loopback interface, as net/smtp
+// decides for PlainAuth. Only there may a password cross a connection in plain
+// text.
+func Loopback(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 

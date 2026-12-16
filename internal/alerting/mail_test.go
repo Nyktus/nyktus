@@ -4,6 +4,8 @@
 package alerting
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -317,6 +319,54 @@ func TestProcess_FinalOutcomesOfMail(t *testing.T) {
 	}
 }
 
+// A certificate that the worker does not trust and a server without STARTTLS
+// both end in the class tls; the log tells them apart, with fixed values.
+func TestProcess_MailTLSFailuresNameTheirCause(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		opts smtptest.Options
+		// otherCA makes the worker trust another authority than the one of the server.
+		otherCA bool
+		cause   string
+	}{
+		{"unknown authority", smtptest.Options{}, true, causeCertificate},
+		{"no STARTTLS", smtptest.Options{NoSTARTTLS: true}, false, causeNoSTARTTLS},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			tt.opts.Auth = &smtptest.Credentials{Username: "nyktus", Password: smtpPassword}
+			tt.opts.CertHosts = []string{"127.0.0.1"}
+			s := smtptest.New(t, tt.opts)
+			roots := s.RootCAs
+			if tt.otherCA {
+				roots = smtptest.New(t, smtptest.Options{}).RootCAs
+			}
+			mail := smtp.New(smtp.Options{
+				Host: s.Host, Port: s.Port, TLS: smtp.TLSStartTLS, Username: "nyktus", Password: smtpPassword,
+				From: "nyktus@example.com", HeloName: "worker.example.com", RootCAs: roots,
+			})
+			c := f.channel(t, emailSpec("SOC", "soc@example.com"))
+			alertID := f.alert(t)
+			process(t, f.mailDeliverer(mail))
+
+			got := f.delivery(t, alertID, c.ID)
+			if got.LastError == nil || *got.LastError != FailureTLS {
+				t.Fatalf("delivery = %+v", got)
+			}
+			logs := f.logs.String()
+			if !strings.Contains(logs, `"failure":"tls"`) || !strings.Contains(logs, `"cause":"`+tt.cause+`"`) {
+				t.Errorf("log = %s, want the cause %s", logs, tt.cause)
+			}
+			if strings.Contains(logs, smtpPassword) {
+				t.Errorf("log holds the password: %s", logs)
+			}
+		})
+	}
+}
+
 // A test of a channel of the type email sends a test message once, also
 // while the channel is disabled.
 func TestProcess_TestOfAnEmailChannel(t *testing.T) {
@@ -347,20 +397,25 @@ func TestClassifyMail(t *testing.T) {
 		err       error
 		failure   Failure
 		permanent bool
+		cause     string
 	}{
-		{&smtp.ReplyError{Command: "RCPT", Code: 452}, FailureSMTPStatus, false},
-		{&smtp.ReplyError{Command: "RCPT", Code: 550}, FailureSMTPStatus, true},
-		{smtp.ErrInvalidAddress, FailureInvalidChannel, true},
-		{smtp.ErrInvalidMessage, FailureInvalidChannel, true},
-		{smtp.ErrNoAuth, FailureNotConfigured, true},
-		{fmt.Errorf("smtp: %w", smtp.ErrNoSTARTTLS), FailureTLS, false},
-		{fmt.Errorf("smtp: EHLO: %w", timeoutError{}), FailureTimeout, false},
-		{errors.New("connection reset"), FailureNetwork, false},
+		{&smtp.ReplyError{Command: "RCPT", Code: 452}, FailureSMTPStatus, false, ""},
+		{&smtp.ReplyError{Command: "RCPT", Code: 550}, FailureSMTPStatus, true, ""},
+		{smtp.ErrInvalidAddress, FailureInvalidChannel, true, ""},
+		{smtp.ErrInvalidMessage, FailureInvalidChannel, true, ""},
+		{smtp.ErrNoAuth, FailureNotConfigured, true, ""},
+		{fmt.Errorf("smtp: AUTH: %w", smtp.ErrUnencryptedAuth), FailureNotConfigured, true, causeLoginWithoutTLS},
+		{fmt.Errorf("smtp: %w", smtp.ErrNoSTARTTLS), FailureTLS, false, causeNoSTARTTLS},
+		{fmt.Errorf("smtp: STARTTLS: %w", &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), FailureTLS, false, causeCertificate},
+		{fmt.Errorf("smtp: connect: %w", x509.HostnameError{Host: "mail.example.com"}), FailureTLS, false, causeCertificate},
+		{fmt.Errorf("smtp: connect: %w", tls.RecordHeaderError{}), FailureTLS, false, causeNotTLS},
+		{fmt.Errorf("smtp: EHLO: %w", timeoutError{}), FailureTimeout, false, ""},
+		{errors.New("connection reset"), FailureNetwork, false, ""},
 	}
 	for _, tt := range tests {
 		o := classifyMail(tt.err)
-		if o.delivered || o.failure != tt.failure || o.permanent != tt.permanent {
-			t.Errorf("classifyMail(%v) = %+v, want %s, permanent %v", tt.err, o, tt.failure, tt.permanent)
+		if o.delivered || o.failure != tt.failure || o.permanent != tt.permanent || o.cause != tt.cause {
+			t.Errorf("classifyMail(%v) = %+v, want %s, permanent %v, cause %q", tt.err, o, tt.failure, tt.permanent, tt.cause)
 		}
 	}
 	if o := classifyMail(nil); !o.delivered {

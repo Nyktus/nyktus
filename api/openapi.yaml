@@ -4040,7 +4040,8 @@ components:
             or its TLS handshake, also when an SMTP server does not offer STARTTLS (`tls`), the target
             resolved to an address that is not allowed (`blocked`), the channel cannot be sent to, for
             example because its secrets cannot be decrypted (`invalid_channel`), or mail cannot be sent,
-            because no SMTP server is configured or it offers no authentication (`not_configured`).
+            because no SMTP server is configured, it offers no authentication, or the password would
+            have to cross an unencrypted connection (`not_configured`).
         last_duration_ms:
           type: [integer, "null"]
           minimum: 0

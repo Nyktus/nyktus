@@ -129,16 +129,53 @@ func TestLoadServe_SMTPRejections(t *testing.T) {
 	}
 }
 
-// Plain SMTP is allowed in development, for a local mail catcher.
+// Plain SMTP is allowed in development, for a local mail catcher. The client
+// sends a password in plain text to the loopback interface only, so a login
+// to another host is refused at the start instead of failing every delivery.
 func TestLoadServe_SMTPInPlainTextInDevelopment(t *testing.T) {
 	t.Parallel()
 
-	env := smtpEnv()
-	env["NYKTUS_ENV"] = "development"
-	env["NYKTUS_SMTP_TLS"] = "none"
-	cfg, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleWorker})
-	if err != nil || cfg.Worker.SMTP == nil || cfg.Worker.SMTP.TLS != smtp.TLSNone {
-		t.Errorf("SMTP = %+v, %v", cfg.Worker.SMTP, err)
+	for _, tt := range []struct {
+		name, host string
+		login      bool
+		ok         bool
+	}{
+		{"localhost with login", "localhost", true, true},
+		{"IPv4 loopback with login", "127.0.0.1", true, true},
+		{"IPv6 loopback with login", "::1", true, true},
+		{"other host without login", "mail.example.com", false, true},
+		{"other host with login", "mail.example.com", true, false},
+		{"other address with login", "10.0.0.5", true, false},
+	} {
+		env := smtpEnv()
+		env["NYKTUS_ENV"] = "development"
+		env["NYKTUS_SMTP_TLS"] = "none"
+		env["NYKTUS_SMTP_HOST"] = tt.host
+		if !tt.login {
+			delete(env, "NYKTUS_SMTP_USERNAME")
+			delete(env, "NYKTUS_SMTP_PASSWORD")
+		}
+		cfg, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleWorker})
+		if tt.ok && (err != nil || cfg.Worker.SMTP == nil || cfg.Worker.SMTP.TLS != smtp.TLSNone) {
+			t.Errorf("%s: SMTP = %+v, %v", tt.name, cfg.Worker.SMTP, err)
+		}
+		if !tt.ok && (err == nil || !strings.Contains(err.Error(), "NYKTUS_SMTP_USERNAME")) {
+			t.Errorf("%s: error = %v, want it to name NYKTUS_SMTP_USERNAME", tt.name, err)
+		}
+	}
+}
+
+// With TLS, a login to any host is fine, in development as well.
+func TestLoadServe_SMTPLoginOverTLSToAnyHost(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"starttls", "tls"} {
+		env := smtpEnv()
+		env["NYKTUS_ENV"] = "development"
+		env["NYKTUS_SMTP_TLS"] = mode
+		if _, err := LoadServe(fakeSource{env: env}.source(), []Role{RoleWorker}); err != nil {
+			t.Errorf("%s: LoadServe() error = %v", mode, err)
+		}
 	}
 }
 
