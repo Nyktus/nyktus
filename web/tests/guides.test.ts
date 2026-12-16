@@ -42,10 +42,11 @@ test('every guide of the catalog is read, and shows no mark of a code block as t
 });
 
 test('the guide that writes a command below a step of a list keeps it as a code block of that step', () => {
-  const source = readFileSync(join(deceptions, 'word-image', 'guide.md'), 'utf8');
+  const source = readFileSync(join(deceptions, 'word-document', 'guide.md'), 'utf8');
   const list = parseMarkdown(source).find((b) => b.kind === 'list' && b.items.some((item) => item.blocks.some((x) => x.kind === 'code')));
   expect(list).toBeDefined();
   expect(JSON.stringify(list)).toContain('INCLUDEPICTURE');
+  // One numbered list for each variant of the setup: a command does not split its list in two.
   const numbered = parseMarkdown(source).filter((b) => b.kind === 'list' && b.ordered);
-  expect(numbered).toHaveLength(1);
+  expect(numbered).toHaveLength(2);
 });

@@ -102,11 +102,11 @@ Every guide has the same sections at level 2, in this order, so that a reader an
 | `## Removing` | Optional. Only where the deception leaves traces in a system, such as accounts of the directory. |
 | `## Limits` | What the deception does not detect, what an intruder can see, side effects. |
 
-A step is a heading of level 3 under Setup only in a recipe with many commands, that is, in the accounts of the directory. Elsewhere a guide has no level 3. A heading stands once in a guide.
+A heading of level 3 stands under Setup only in a recipe with many commands, that is, in the accounts of the directory, and in a guide that has a setup for each of several variants, such as one for each database. Elsewhere a guide has no level 3. A heading stands once in a guide.
 
 The console renders headings, paragraphs, lists, code blocks, quotations, code, emphasis and links to `http` and `https`. It has no tables and no list inside an item, which it runs into the text of the item, so a guide uses a list where it would use a table and a numbered step for each part of a step. A test rejects both.
 
-A test limits the length of a guide in lines, by group: the directory and the rest. A limit stands just above the longest guide of its group, so that a guide that grows has to say why.
+A test limits the length of a guide in lines, by group: the directory, the guides with variants and the rest. A limit stands just above the longest guide of its group, so that a guide that grows has to say why.
 
 ### Placeholders in guides
 

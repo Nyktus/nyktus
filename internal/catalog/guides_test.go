@@ -23,17 +23,27 @@ var outline = []string{"Story", "Setup", "Testing", "Limits"}
 const removing = "Removing"
 
 // maxGuideLines is the length of a guide in lines, by group. The groups are
-// recipes with many commands (the directory) and everything else.
-// A limit stands just above the longest guide of its group, so that a guide
-// that grows has to say why.
-var maxGuideLines = map[string]int{"other": 55, "directory": 125}
+// recipes with many commands (the directory), guides with a setup for each of
+// several variants, such as one for each database, and everything else. A
+// limit stands just above the longest guide of its group, so that a guide that
+// grows has to say why.
+var maxGuideLines = map[string]int{"other": 55, "variants": 60, "directory": 125}
 
-// guideGroup tells which limit holds for a deception.
+// variants are the deceptions whose setup has a section of level 3 for each
+// variant of the story.
+var variants = map[string]bool{"database-backup-beacon": true, "word-document": true}
+
+// guideGroup tells which limit holds for a deception, and whether its setup
+// has sections of level 3, which every group but the rest has.
 func guideGroup(d catalog.Deception) string {
-	if strings.HasPrefix(d.ID, "ad-") {
+	switch {
+	case strings.HasPrefix(d.ID, "ad-"):
 		return "directory"
+	case variants[d.ID]:
+		return "variants"
+	default:
+		return "other"
 	}
-	return "other"
 }
 
 type heading struct {
@@ -287,7 +297,7 @@ func TestEmbeddedCatalog_GuidesTestEachKindOfHoneytokenWithACommand(t *testing.T
 	t.Parallel()
 
 	for _, d := range load(t).Deceptions() {
-		if guideGroup(d) != "other" {
+		if guideGroup(d) == "directory" {
 			continue
 		}
 		if p := testCommandProblem(section(d.Guide, outline[2]), d); p != "" {

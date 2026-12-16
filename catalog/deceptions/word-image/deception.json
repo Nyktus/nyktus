@@ -1,9 +1,0 @@
-{
-  "schema_version": 4,
-  "id": "word-image",
-  "title": "Linked image in a Word document",
-  "summary": "A document of your own that links an invisible image. Word loads the image when someone opens the document and enables editing, also on the computer of an intruder who copied it.",
-  "techniques": ["T1005", "T1039"],
-  "files": [],
-  "guide": "guide.md"
-}

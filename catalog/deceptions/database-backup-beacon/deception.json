@@ -1,0 +1,14 @@
+{
+  "schema_version": 4,
+  "id": "database-backup-beacon",
+  "title": "Database objects that travel with every backup",
+  "summary": "SQL for PostgreSQL and SQL Server and a script for MongoDB that put a trigger into your database, so that every backup carries it. Whoever restores a backup and runs or queries the object, or uses the connection string, resolves the name of a DNS honeytoken.",
+  "techniques": ["T1213", "T1005", "T1552.001"],
+  "files": [
+    {"name": "restore-hook.sql", "format": "config", "file": "restore-hook.sql"},
+    {"name": "foreign-table.sql", "format": "config", "file": "foreign-table.sql"},
+    {"name": "procedure.sql", "format": "config", "file": "procedure.sql"},
+    {"name": "endpoints.js", "format": "config", "file": "endpoints.js"}
+  ],
+  "guide": "guide.md"
+}
