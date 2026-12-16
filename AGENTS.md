@@ -58,7 +58,6 @@ web/                web console
 deploy/             reference deployment configuration
 tools/              generators for embedded data and web types, run by developers, never by the server
 docs/development/   contributor documentation and guidelines
-docs/public/        the published deception catalog, generated; the documentation site copies it
 docs/images/        images of the README, such as the screenshot of the console
 ```
 
@@ -101,7 +100,7 @@ Never weaken these without an explicit decision by a maintainer:
 - Keep changes within the scope of the task. Report unrelated problems instead of fixing them on the side.
 - Do not add a dependency without asking. Explain why the standard library is not enough.
 - Write or update tests with every change. A bug fix includes a regression test that fails without the fix.
-- Update the documentation when behavior, configuration or the API changes. The user documentation lives in `Nyktus/nyktus-docs`: open the matching pull request there and link the two. That repository copies `api/openapi.yaml` and `docs/public/deception-catalog.json` from a pinned commit of this one, so a change to either needs a new pin there.
+- Update the documentation when behavior, configuration or the API changes. The user documentation lives in `Nyktus/nyktus-docs`: open the matching pull request there and link the two. That repository copies `api/openapi.yaml` from a pinned commit of this one, so a change to it needs a new pin there.
 - Comments explain *why*, in English. No history, no ticket identifiers, no commented-out code. See [Comments](docs/development/engineering.md#comments).
 - Every new source file starts with the SPDX header described in the engineering guidelines.
 - Commits follow Conventional Commits and carry a DCO sign-off (`git commit -s`).
