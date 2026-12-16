@@ -182,6 +182,8 @@ docker compose exec db psql --username postgres --dbname nyktus --command "DELET
 
 Alert channels refuse targets in internal networks. `NYKTUS_ALERTING_ALLOWED_NETWORKS` in `.env` lists the networks, in CIDR notation and separated by commas, that channels may reach, such as the network of a SOAR platform; loopback, link-local and metadata addresses stay refused. `compose.yaml` hands the list to the `console`, which checks the target when a channel is created, and to the `worker`, which delivers the alerts.
 
+A target with a certificate of your own CA needs that CA in the services as well, or the delivery fails at the certificate. Set `SSL_CERT_FILE` in `.env` to the path of the CA file **inside the container**, and mount the file there for the `console` and the `worker` yourself, as with the client secret file under [Sign-in and sessions](#sign-in-and-sessions) (a `volumes` entry such as `./ca.pem:/etc/nyktus/ca.pem:ro` in each of them). Both need it: the console checks the target when a channel is created, the worker delivers the alerts. Empty, the services use the system roots of the image.
+
 ### By mail
 
 Add the `NYKTUS_SMTP_*` settings of the documentation to the `environment` of the `worker`.
