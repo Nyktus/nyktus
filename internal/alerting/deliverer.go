@@ -336,8 +336,11 @@ func (d *Deliverer) send(ctx context.Context, a attempt) outcome {
 type outcome struct {
 	delivered bool
 	// permanent means that no retry can succeed.
-	permanent  bool
-	failure    Failure
+	permanent bool
+	failure   Failure
+	// cause tells apart what a failure has several reasons for. It holds one
+	// of a fixed set of values, never text of the receiver.
+	cause      string
 	statusCode *int
 	retryAfter time.Duration
 	duration   time.Duration
@@ -389,6 +392,9 @@ WHERE id = $1 AND status = 'pending' AND attempts = $7`,
 // URL.
 func (d *Deliverer) logOutcome(ctx context.Context, a attempt, o outcome) {
 	attrs := []any{slog.Any("delivery", a.Delivery), slog.Int("attempt", a.number)}
+	if o.cause != "" {
+		attrs = append(attrs, slog.String("cause", o.cause))
+	}
 	if o.statusCode != nil {
 		attrs = append(attrs, slog.Int("status_code", *o.statusCode))
 	}

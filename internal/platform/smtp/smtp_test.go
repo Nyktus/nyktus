@@ -116,8 +116,8 @@ func TestSend_AuthenticatesWithLoginWhereThatIsAllTheServerOffers(t *testing.T) 
 	t.Run("plain text", func(t *testing.T) {
 		t.Parallel()
 		s := smtptest.New(t, smtptest.Options{NoSTARTTLS: true, Auth: testCredentials, LoginOnly: true})
-		if err := send(t, client(s, TLSNone), testMessage()); !errors.Is(err, errUnencrypted) {
-			t.Fatalf("Send = %v, want errUnencrypted", err)
+		if err := send(t, client(s, TLSNone), testMessage()); !errors.Is(err, ErrUnencryptedAuth) {
+			t.Fatalf("Send = %v, want ErrUnencryptedAuth", err)
 		}
 		if slices.Contains(s.Commands(), "AUTH") {
 			t.Errorf("commands = %v, want no AUTH in plain text to another host", s.Commands())
@@ -142,12 +142,33 @@ func TestSend_WithoutUsernameDoesNotAuthenticate(t *testing.T) {
 func TestSend_PlainTextSendsThePasswordToTheLoopbackInterfaceOnly(t *testing.T) {
 	t.Parallel()
 
+	// The server offers PLAIN, which net/smtp would refuse in its own words.
 	s := smtptest.New(t, smtptest.Options{NoSTARTTLS: true, Auth: testCredentials})
-	if err := send(t, client(s, TLSNone), testMessage()); err == nil {
-		t.Fatal("Send = nil, want an error")
+	if err := send(t, client(s, TLSNone), testMessage()); !errors.Is(err, ErrUnencryptedAuth) {
+		t.Fatalf("Send = %v, want ErrUnencryptedAuth", err)
 	}
 	if slices.Contains(s.Commands(), "AUTH") {
 		t.Errorf("commands = %v, want no AUTH in plain text to another host", s.Commands())
+	}
+
+	// The loopback interface may receive it.
+	c := client(s, TLSNone)
+	c.opts.Host = "localhost"
+	if err := send(t, c, testMessage()); err != nil {
+		t.Fatalf("Send to localhost = %v", err)
+	}
+}
+
+func TestLoopback(t *testing.T) {
+	t.Parallel()
+
+	for host, want := range map[string]bool{
+		"localhost": true, "127.0.0.1": true, "::1": true,
+		"127.0.0.2": false, "mail.example.com": false, "": false, "localhost.example.com": false,
+	} {
+		if got := Loopback(host); got != want {
+			t.Errorf("Loopback(%q) = %v, want %v", host, got, want)
+		}
 	}
 }
 

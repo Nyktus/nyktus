@@ -703,6 +703,12 @@ func (r *reader) smtp(env Environment) *SMTP {
 		r.fail("%sSMTP_TLS: %q is allowed in development only; use %q or %q", prefix, smtp.TLSNone, smtp.TLSStartTLS,
 			smtp.TLSImplicit)
 	}
+	// The client refuses to send a password in plain text to any other host,
+	// so every delivery would fail.
+	if c.TLS == smtp.TLSNone && c.Username != "" && !smtp.Loopback(c.Host) {
+		r.fail("%sSMTP_USERNAME: the password is sent only over TLS, or to localhost, 127.0.0.1 or ::1; use %sSMTP_TLS=%q or %q",
+			prefix, prefix, smtp.TLSStartTLS, smtp.TLSImplicit)
+	}
 	c.Port = r.integer("SMTP_PORT", 0, 1, 65535)
 	switch {
 	case c.From == "":
