@@ -56,6 +56,7 @@ onMounted(load);
 
 <style scoped>
 .hint {
+  margin-bottom: 1rem;
   color: var(--slate);
   font-size: 0.8125rem;
 }
