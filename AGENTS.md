@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. Human contributors st
 
 ## Project
 
-Nyktus is a self-hosted deception platform: honeytokens and honeypots, grouped into scenarios, built from a deception catalog mapped to MITRE ATT&CK. It is a security product. Correctness and security take priority over speed and feature count.
+Nyktus is a self-hosted deception platform: honeytokens and honeypots, grouped into scenarios, with a catalog of example deceptions mapped to MITRE ATT&CK. It is a security product. Correctness and security take priority over speed and feature count.
 
 The project is in early development. Prefer a clean design over compatibility with earlier drafts of unreleased code. Until version 1.0.0, every schema change goes into `migrations/0001_initial.sql`.
 
@@ -71,9 +71,9 @@ Use these terms consistently in code, API and documentation:
 |---|---|
 | Honeytoken | A trigger primitive (URL, image, QR code, DNS name) that raises an event when it is requested or resolved. Write "honeytoken", not "canary token". |
 | Honeypot | A network service emulated by the sensor. |
-| Scenario | A group of honeytokens and honeypots that together tell one believable story. It holds the identifiers of the deceptions that joined it. A resource belongs to at most one scenario or stands alone. |
-| Deception | A guide in the catalog: the story and what it detects, the instructions, the slots it asks for (honeytokens by type, honeypots by service) and static example files. Applying it creates a scenario that holds its identifier and, if asked, the honeytokens and honeypots of its slots. Deceptions are not runtime objects; their guide, slots and files are read from the catalog when they are shown. |
-| Catalog | The versioned collection of deceptions, including technique mappings and guides. |
+| Scenario | A group of honeytokens and honeypots that together tell one believable story, with a name and notes. A resource belongs to at most one scenario or stands alone. |
+| Deception | An example in the catalog: the story and what it detects, a guide that says what to create and where to place it, the ATT&CK techniques that a trigger suggests and static example files. A deception is reading matter: it creates nothing, and nothing refers to it. The administrator creates the honeytokens and honeypots that its guide names, usually in a scenario. |
+| Catalog | The collection of deceptions that ships with Nyktus and is shown in the console. |
 | Event | A single recorded interaction with a honeytoken or honeypot. |
 | Incident | Correlated events: one open incident per scenario, or per resource that has no scenario. Triage happens on incidents. |
 | Alert | The single notification sent when an incident opens. |

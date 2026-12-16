@@ -26,7 +26,6 @@ export const docsPages = {
   scenarios: '/guides/scenarios',
   scenarioCreate: '/guides/scenarios#create-one',
   catalog: '/guides/catalog',
-  applyDeception: '/guides/catalog#apply-a-deception',
   alerting: '/guides/alerting',
   alertChannelCreate: '/guides/alerting#create-a-channel',
   users: '/operate/users',

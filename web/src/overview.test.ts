@@ -267,7 +267,7 @@ describe('the overview', () => {
       const t = tile(wrapper, 'Honeytokens');
       expect(t.text()).toContain('No honeytoken is set up.');
       expect(t.findAll('a.button').map((a) => [a.text(), a.attributes('href')])).toEqual([
-        ['Apply a deception', '/catalog'],
+        ['Open the catalog', '/catalog'],
         ['New honeytoken', '/honeytokens/new'],
       ]);
     });

@@ -15,39 +15,10 @@ import (
 	"unicode/utf8"
 )
 
-// Category groups deceptions by what they pretend to be.
-type Category string
-
-// Categories of deceptions.
-const (
-	// CategoryIdentity pretends to be credentials or accounts.
-	CategoryIdentity Category = "identity"
-	// CategoryNetwork pretends to be access to hosts or networks, such as VPN
-	// or SSH configurations.
-	CategoryNetwork Category = "network"
-	// CategoryData pretends to be documents, exports or backups.
-	CategoryData Category = "data"
-	// CategoryEndpoint pretends to be files of a workstation, such as
-	// shortcuts or scripts.
-	CategoryEndpoint Category = "endpoint"
-	// CategoryApplication pretends to be configuration or credentials of an
-	// application.
-	CategoryApplication Category = "application"
-	// CategoryCloud pretends to be resources of a cloud account, such as
-	// users, secrets or storage.
-	CategoryCloud Category = "cloud"
-)
-
-// Categories lists every category.
-var Categories = []Category{CategoryIdentity, CategoryNetwork, CategoryData, CategoryEndpoint, CategoryApplication, CategoryCloud}
-
 // Limits of the entries of the catalog.
 const (
 	maxTitleLength   = 100
 	maxSummaryLength = 500
-	maxLabelLength   = 60
-	maxHoneytokens   = 10
-	maxHoneypots     = 10
 	maxFiles         = 20
 	// MaxFileBytes bounds every file and every guide of an entry.
 	MaxFileBytes = 256 << 10
@@ -80,7 +51,7 @@ var markers = []string{
 // enters the host name or the URL of a honeytoken. They are visible on
 // purpose: a file that still holds one is not placed yet, and the word is no
 // host that resolves. Where a deception has several honeytokens of a kind, the
-// word names the slot as well, such as Honeytoken-Domain-Database.
+// word names the honeytoken as well, such as Honeytoken-Domain-Database.
 var placeholder = regexp.MustCompile(`Honeytoken-(Domain|URL)(-[A-Z][A-Za-z0-9]{0,31})?`)
 
 // licenseNotice finds the short form of a Creative Commons license, such as

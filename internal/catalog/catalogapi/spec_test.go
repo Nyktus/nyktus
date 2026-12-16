@@ -9,10 +9,7 @@ import (
 
 	"nyktus.org/nyktus/api"
 	"nyktus.org/nyktus/internal/catalog"
-	"nyktus.org/nyktus/internal/honeypot"
-	"nyktus.org/nyktus/internal/honeytoken"
 	"nyktus.org/nyktus/internal/platform/apispec"
-	"nyktus.org/nyktus/internal/severity"
 )
 
 // Every response matches its schema in the specification, which forbids
@@ -40,57 +37,22 @@ func TestResponses_MatchTheSpecification(t *testing.T) {
 	}
 }
 
-// Categories, kinds, formats and types live in code and in the
-// specification; both must agree.
+// The formats of the files live in code and in the specification; both must
+// agree.
 func TestSpecification_MatchesCode(t *testing.T) {
 	t.Parallel()
 	schemas, err := apispec.ParseSchemas(api.OpenAPI())
 	if err != nil {
 		t.Fatal(err)
 	}
-	detailProps := schemas["CatalogDeception"].Properties
-
-	names := func(values any) []string {
-		var out []string
-		switch vs := values.(type) {
-		case []catalog.Category:
-			for _, v := range vs {
-				out = append(out, string(v))
-			}
-		case []catalog.Format:
-			for _, v := range vs {
-				out = append(out, string(v))
-			}
-		case []honeypot.Service:
-			for _, v := range vs {
-				out = append(out, string(v))
-			}
-		case []honeytoken.Type:
-			for _, v := range vs {
-				out = append(out, string(v))
-			}
-		case []severity.Level:
-			for _, v := range vs {
-				out = append(out, string(v))
-			}
-		case []string:
-			out = vs
-		}
-		slices.Sort(out)
-		return out
+	var code []string
+	for _, f := range catalog.Formats {
+		code = append(code, string(f))
 	}
-	sorted := func(s []string) []string { s = slices.Clone(s); slices.Sort(s); return s }
-
-	for name, tt := range map[string]struct{ spec, code []string }{
-		"category":         {schemas["CatalogDeceptionSummary"].Properties["category"].EnumStrings(), names(catalog.Categories)},
-		"detail category":  {detailProps["category"].EnumStrings(), names(catalog.Categories)},
-		"file format":      {detailProps["files"].Items.Properties["format"].EnumStrings(), names(catalog.Formats)},
-		"honeytoken type":  {detailProps["honeytokens"].Items.Properties["type"].EnumStrings(), names(honeytoken.Types)},
-		"severity":         {detailProps["honeytokens"].Items.Properties["severity"].EnumStrings(), names(severity.Suggested)},
-		"honeypot service": {detailProps["honeypots"].Items.Properties["service"].EnumStrings(), names(honeypot.Services)},
-	} {
-		if !slices.Equal(sorted(tt.spec), tt.code) {
-			t.Errorf("%s: specification %v, code %v", name, tt.spec, tt.code)
-		}
+	spec := slices.Clone(schemas["CatalogDeception"].Properties["files"].Items.Properties["format"].EnumStrings())
+	slices.Sort(spec)
+	slices.Sort(code)
+	if !slices.Equal(spec, code) {
+		t.Errorf("file format: specification %v, code %v", spec, code)
 	}
 }

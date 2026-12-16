@@ -27,7 +27,7 @@ export const navigation: readonly NavItem[] = [
   { to: { name: 'incidents' }, label: 'nav.incidents', group: 'detect', permission: 'incidents:read', pages: ['incident', 'event'] },
   { to: { name: 'honeytokens' }, label: 'nav.honeytokens', group: 'inventory', permission: 'honeytokens:read', pages: ['honeytoken-new', 'honeytoken'] },
   { to: { name: 'honeypots' }, label: 'nav.honeypots', group: 'inventory', permission: 'honeypots:read', pages: ['honeypot-new', 'honeypot'] },
-  { to: { name: 'scenarios' }, label: 'nav.scenarios', group: 'inventory', permission: 'scenarios:read', pages: ['scenario-new', 'scenario', 'scenario-add-deception'] },
+  { to: { name: 'scenarios' }, label: 'nav.scenarios', group: 'inventory', permission: 'scenarios:read', pages: ['scenario-new', 'scenario'] },
   { to: { name: 'catalog' }, label: 'nav.catalog', group: 'inventory', permission: 'catalog:read', pages: ['catalog-deception'] },
   { to: { name: 'alert-channels' }, label: 'nav.alertChannels', group: 'admin', permission: 'alert_channels:read', pages: ['alert-channel-new', 'alert-channel'] },
   { to: { name: 'users' }, label: 'nav.users', group: 'admin', permission: 'users:read', pages: ['user-new', 'user'] },

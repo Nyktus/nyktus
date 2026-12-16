@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: The Nyktus Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package scenarioapi serves the scenarios of the team, applies the deceptions
-// of the catalog, which creates scenarios, and adds deceptions of the catalog
-// to scenarios that exist, or removes them. The routes must require the
-// permissions scenarios:read and scenarios:write; creating the resources that a
-// deception asks for needs those of the resources as well.
+// Package scenarioapi serves the scenarios of the team. The routes must require
+// the permissions scenarios:read and scenarios:write; deleting the resources of
+// a scenario with it needs those of the resources as well.
 package scenarioapi
 
 import (
@@ -17,29 +15,15 @@ import (
 
 	"nyktus.org/nyktus/internal/audit"
 	"nyktus.org/nyktus/internal/auth/access"
-	"nyktus.org/nyktus/internal/catalog"
-	"nyktus.org/nyktus/internal/honeypot/honeypotapi"
-	"nyktus.org/nyktus/internal/honeytoken/honeytokenapi"
 	"nyktus.org/nyktus/internal/platform/httpx"
-	"nyktus.org/nyktus/internal/platform/secretbox"
 	"nyktus.org/nyktus/internal/scenario"
-)
-
-// Error codes of applying a deception.
-const (
-	// codeDNSNotConfigured answers a deception with a DNS honeytoken while
-	// the console knows no zone of the DNS role, as for honeytokens.
-	codeDNSNotConfigured = "dns_not_configured"
-	// codeDeceptionAdded answers a deception that is part of the scenario
-	// already.
-	codeDeceptionAdded = "deception_already_added"
 )
 
 // defaultPageSize is the page size if the request names none.
 const defaultPageSize = 50
 
 // maxBodyBytes bounds the requests: notes of 2000 characters, even with every
-// character escaped in JSON, and the activities fit with room to spare.
+// character escaped in JSON, fit with room to spare.
 const maxBodyBytes = 64 << 10
 
 // paramHoneytokens and paramHoneypots choose what the deletion of a scenario
@@ -51,62 +35,30 @@ const (
 
 // Handler serves the scenarios.
 type Handler struct {
-	logger  *slog.Logger
-	db      scenario.DB
-	catalog *catalog.Catalog
-	// triggerURL is the public address of the trigger, and dnsZones are the
-	// zones of the DNS role, as for honeytokens.
-	triggerURL string
-	dnsZones   []string
-	// keys seal the secrets of the honeypots that applying a deception
-	// creates.
-	keys *secretbox.Keyring
+	logger *slog.Logger
+	db     scenario.DB
 }
 
-// NewHandler returns the handlers of the scenarios. Deceptions of c are
-// applied, if asked, with honeytokens whose URLs start with triggerURL, the
-// public address of the trigger, and whose names, of DNS honeytokens, are
-// under the first of dnsZones, the zones of the DNS role in lower case without
-// a trailing dot, or none. The secrets of the honeypots that are created are
-// sealed with keys.
-func NewHandler(logger *slog.Logger, d scenario.DB, c *catalog.Catalog, triggerURL string, dnsZones []string, keys *secretbox.Keyring) *Handler {
-	if logger == nil || d == nil || c == nil || keys == nil {
-		panic("scenarioapi: handler needs a logger, a database, a catalog and keys")
+// NewHandler returns the handlers of the scenarios.
+func NewHandler(logger *slog.Logger, d scenario.DB) *Handler {
+	if logger == nil || d == nil {
+		panic("scenarioapi: handler needs a logger and a database")
 	}
-	return &Handler{logger: logger, db: d, catalog: c, triggerURL: triggerURL, dnsZones: dnsZones, keys: keys}
+	return &Handler{logger: logger, db: d}
 }
 
 // response is the representation of a scenario. Its resources are listed
 // through their own lists, filtered by the scenario.
 type response struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Notes      string         `json:"notes"`
-	Deceptions []deceptionRef `json:"deceptions"`
-	CreatedAt  time.Time      `json:"created_at"`
-	UpdatedAt  time.Time      `json:"updated_at"`
-}
-
-// deceptionRef is a deception that joined a scenario. Its guide, files and
-// slots are read from the catalog.
-type deceptionRef struct {
-	DeceptionID string    `json:"deception_id"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Notes     string    `json:"notes"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func toResponse(s scenario.Scenario) response {
-	deceptions := make([]deceptionRef, 0, len(s.Deceptions))
-	for _, d := range s.Deceptions {
-		deceptions = append(deceptions, deceptionRef{DeceptionID: d.DeceptionID, CreatedAt: d.CreatedAt})
-	}
-	return response{
-		ID:         s.ID,
-		Name:       s.Name,
-		Notes:      s.Notes,
-		Deceptions: deceptions,
-		CreatedAt:  s.CreatedAt,
-		UpdatedAt:  s.UpdatedAt,
-	}
+	return response{ID: s.ID, Name: s.Name, Notes: s.Notes, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 }
 
 type listResponse struct {
@@ -151,8 +103,6 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 // createRequest is the request to create a scenario. The optional members
 // reject null, as in a change, so that null never silently means the default.
-// The deceptions are not among them: only a deception of the catalog adds to
-// them.
 type createRequest struct {
 	Name  string                 `json:"name"`
 	Notes httpx.Optional[string] `json:"notes"`
@@ -180,9 +130,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, toResponse(s))
 }
 
-// updateRequest lists every field that a change may contain. The deceptions are
-// not among them, and neither are the resources of the scenario, which join and
-// leave it through operations of their own.
+// updateRequest lists every field that a change may contain. The resources of
+// the scenario are not among them: they join and leave it through operations of
+// their own.
 type updateRequest struct {
 	Name  httpx.Optional[string] `json:"name"`
 	Notes httpx.Optional[string] `json:"notes"`
@@ -218,8 +168,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 // honeypots choose whether its honeytokens and honeypots are deleted with it or
 // stay alone, which is the default: a deleted honeytoken that is still placed
 // or a deleted honeypot whose sensor still runs records nothing. Deleting the
-// honeypots also requires honeypots:write: only that permission puts them into
-// a scenario.
+// honeytokens also requires honeytokens:write, and deleting the honeypots
+// honeypots:write: only these permissions put them into a scenario.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.principal(w, r)
 	if !ok {
@@ -243,6 +193,9 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 			*removal = scenario.Removal(v)
 		}
 	}
+	if removals.Honeytokens == scenario.RemovalDelete && !h.allowed(w, r, p, deleteHoneytokens) {
+		return
+	}
 	if removals.Honeypots == scenario.RemovalDelete && !h.allowed(w, r, p, deleteHoneypots) {
 		return
 	}
@@ -261,11 +214,10 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 // Permissions that a request needs beyond the one of its route: deleting the
-// honeypots of a scenario with it, and creating the resources of a deception.
+// honeytokens or the honeypots of a scenario with it.
 const (
-	deleteHoneypots  httpx.Permission = "honeypots:write"
-	createHoneytoken httpx.Permission = "honeytokens:write"
-	createHoneypot   httpx.Permission = "honeypots:write"
+	deleteHoneytokens httpx.Permission = "honeytokens:write"
+	deleteHoneypots   httpx.Permission = "honeypots:write"
 )
 
 // allowed reports whether p holds perm, which the request needs beyond the
@@ -309,7 +261,7 @@ var (
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	switch {
-	case errors.Is(err, scenario.ErrNotFound), errors.Is(err, scenario.ErrDeceptionNotAdded):
+	case errors.Is(err, scenario.ErrNotFound):
 		httpx.NotFound(w, r)
 	case errors.Is(err, scenario.ErrInvalidName):
 		invalid(w, r, "name", nameRule)
@@ -317,11 +269,6 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 		invalid(w, r, "notes", notesRule)
 	case errors.Is(err, scenario.ErrInvalidRemoval):
 		invalid(w, r, "", removalRule)
-	case errors.Is(err, scenario.ErrDeceptionAdded):
-		httpx.WriteError(w, r, http.StatusConflict, codeDeceptionAdded, "the deception is part of the scenario already")
-	case errors.Is(err, scenario.ErrDNSNotConfigured):
-		httpx.WriteError(w, r, http.StatusUnprocessableEntity, codeDNSNotConfigured,
-			"the deception has a DNS honeytoken, which needs the zones of the DNS role; set NYKTUS_DNS_ZONES for the console")
 	default:
 		httpx.ServerError(w, r, h.logger, op, err)
 	}
@@ -329,152 +276,4 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 
 func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
 	httpx.InvalidField(w, r, field, message)
-}
-
-// applyRequest is the request to apply a deception. The optional members
-// reject null, as everywhere.
-type applyRequest struct {
-	Name  string                 `json:"name"`
-	Notes httpx.Optional[string] `json:"notes"`
-	// CreateResources creates the honeytokens and honeypots that the deception
-	// asks for, in the scenario. Left out, they are not created.
-	CreateResources httpx.Optional[bool] `json:"create_resources"`
-}
-
-// applyResponse is what applying a deception created: the scenario and, if the
-// resources were asked for, those. A honeypot comes without its secret, which
-// is read through its own route.
-type applyResponse struct {
-	Scenario    response                 `json:"scenario"`
-	Honeytokens []honeytokenapi.Response `json:"honeytokens"`
-	Honeypots   []honeypotapi.Response   `json:"honeypots"`
-}
-
-// Apply handles POST /api/v1/catalog/deceptions/{id}/apply. It creates a
-// scenario with the deception and, if asked, with the honeytokens and
-// honeypots that the deception asks for.
-func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
-	if !ok {
-		return
-	}
-	var req applyRequest
-	if !httpx.DecodeJSON(w, r, &req, maxBodyBytes) {
-		return
-	}
-	if !h.mayCreate(w, r, p, req.CreateResources) {
-		return
-	}
-	d, ok := h.catalog.Lookup(r.PathValue("id"))
-	if !ok {
-		httpx.NotFound(w, r)
-		return
-	}
-	a := scenario.Application{Join: h.join(d, req.CreateResources), Name: req.Name, Notes: req.Notes.Value}
-	applied, err := scenario.Apply(r.Context(), h.db, p.Actor(), a)
-	if err != nil {
-		h.writeError(w, r, "scenario: apply deception", err)
-		return
-	}
-	h.logger.InfoContext(r.Context(), "scenario: applied deception", slog.String("deception", d.ID),
-		slog.Any("scenario", applied.Scenario), slog.Int("honeytokens", len(applied.Honeytokens)),
-		slog.Int("honeypots", len(applied.Honeypots)))
-	httpx.WriteJSON(w, http.StatusCreated, h.toApplyResponse(applied))
-}
-
-// mayCreate reports whether p may create the resources of a deception if the
-// request asks for them. Creating them needs the permissions of both
-// resources, whatever the deception asks for, so that the answer does not
-// depend on the deception and no key writes honeypots with scenarios:write
-// alone. A denial is answered before anything is loaded.
-func (h *Handler) mayCreate(w http.ResponseWriter, r *http.Request, p access.Principal, create httpx.Optional[bool]) bool {
-	if !create.Value {
-		return true
-	}
-	return h.allowed(w, r, p, createHoneytoken) && h.allowed(w, r, p, createHoneypot)
-}
-
-// join returns how the deception d joins a scenario from the optional members
-// of a request.
-func (h *Handler) join(d catalog.Deception, create httpx.Optional[bool]) scenario.Join {
-	j := scenario.Join{Deception: d, CreateResources: create.Value, Keys: h.keys}
-	// A DNS honeytoken has a name under every zone of the DNS role, so it needs
-	// one.
-	j.DNSConfigured = len(h.dnsZones) > 0
-	return j
-}
-
-func (h *Handler) toApplyResponse(applied scenario.Applied) applyResponse {
-	resp := applyResponse{
-		Scenario:    toResponse(applied.Scenario),
-		Honeytokens: make([]honeytokenapi.Response, 0, len(applied.Honeytokens)),
-		Honeypots:   make([]honeypotapi.Response, 0, len(applied.Honeypots)),
-	}
-	for _, t := range applied.Honeytokens {
-		resp.Honeytokens = append(resp.Honeytokens, honeytokenapi.NewResponse(t, h.triggerURL, h.dnsZones))
-	}
-	for _, hp := range applied.Honeypots {
-		resp.Honeypots = append(resp.Honeypots, honeypotapi.NewResponse(hp))
-	}
-	return resp
-}
-
-// addDeceptionRequest is the request to add a deception to a scenario. The
-// optional members reject null, as everywhere.
-type addDeceptionRequest struct {
-	DeceptionID     string               `json:"deception_id"`
-	CreateResources httpx.Optional[bool] `json:"create_resources"`
-}
-
-// AddDeception handles POST /api/v1/scenarios/{id}/deceptions. It adds a
-// deception of the catalog to the scenario and, if asked, creates the
-// honeytokens and honeypots that the deception asks for.
-func (h *Handler) AddDeception(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
-	if !ok {
-		return
-	}
-	var req addDeceptionRequest
-	if !httpx.DecodeJSON(w, r, &req, maxBodyBytes) {
-		return
-	}
-	if !h.mayCreate(w, r, p, req.CreateResources) {
-		return
-	}
-	d, ok := h.catalog.Lookup(req.DeceptionID)
-	if !ok {
-		invalid(w, r, "deception_id", "deception_id must be a deception of the catalog")
-		return
-	}
-	applied, err := scenario.AddDeception(r.Context(), h.db, p.Actor(), scenario.Addition{
-		ScenarioID: r.PathValue("id"),
-		Join:       h.join(d, req.CreateResources),
-	})
-	if err != nil {
-		h.writeError(w, r, "scenario: add deception", err)
-		return
-	}
-	h.logger.InfoContext(r.Context(), "scenario: added deception", slog.String("deception", d.ID),
-		slog.Any("scenario", applied.Scenario), slog.Int("honeytokens", len(applied.Honeytokens)),
-		slog.Int("honeypots", len(applied.Honeypots)))
-	httpx.WriteJSON(w, http.StatusCreated, h.toApplyResponse(applied))
-}
-
-// RemoveDeception handles DELETE /api/v1/scenarios/{id}/deceptions/{deception_id}.
-// It ends the assignment only: the honeytokens and honeypots of the deception
-// stay in the scenario, so that a slip costs neither them nor the scenario. The
-// deception need not be in the catalog any more.
-func (h *Handler) RemoveDeception(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
-	if !ok {
-		return
-	}
-	sc, err := scenario.RemoveDeception(r.Context(), h.db, p.Actor(), r.PathValue("id"), r.PathValue("deception_id"))
-	if err != nil {
-		h.writeError(w, r, "scenario: remove deception", err)
-		return
-	}
-	h.logger.InfoContext(r.Context(), "scenario: removed deception", slog.String("deception", r.PathValue("deception_id")),
-		slog.Any("scenario", sc))
-	httpx.WriteJSON(w, http.StatusOK, toResponse(sc))
 }

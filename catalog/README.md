@@ -4,10 +4,10 @@ This directory holds the catalog of Nyktus. It consists of **deceptions**, and a
 
 - the **story**: what it pretends to be and what a trigger tells,
 - the **guide**: what to create and where to place it, how to test it and what limits it has,
-- the **slots** that the guide asks for: honeytokens by type and honeypots by service,
+- the **ATT&CK techniques** that a trigger suggests,
 - **example files**, such as a configuration file or a script, which the administrator adapts and places.
 
-Nothing of a deception is rendered, generated or stored when it is applied. Its guide, slots and files are static text that the server reads from the catalog when it shows them, so a change of the catalog shows in every scenario that holds the deception. What applying a deception stores is the identifier, and, if the administrator asks for it, the honeytokens and honeypots of its slots, named after their labels.
+A deception is reading matter. Nothing of it is rendered, generated or stored, and nothing refers to it: the administrator creates the honeytokens and honeypots that its guide names, usually in a scenario, and places the files. The console shows the guide and offers the files for download.
 
 Nyktus embeds the directory when it is built and validates every deception when the server starts; a deception that does not validate keeps the server from starting. `go test ./internal/catalog/...` runs the same validation.
 
@@ -32,18 +32,11 @@ Identifiers are lowercase letters and digits, separated by single hyphens, at mo
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "ssh-config",
-  "category": "network",
   "title": "...",
   "summary": "...",
   "techniques": ["T1021.004"],
-  "honeytokens": [
-    {"label": "Jump host", "type": "dns", "techniques": ["T1021.004"], "severity": "high"}
-  ],
-  "honeypots": [
-    {"label": "Database", "service": "postgres"}
-  ],
   "files": [
     {"name": "config", "format": "config", "file": "config"}
   ],
@@ -51,21 +44,16 @@ Identifiers are lowercase letters and digits, separated by single hyphens, at mo
 }
 ```
 
-Unknown members are an error. `honeytokens`, `honeypots` and `files` may be empty, but a deception asks for at least one honeytoken or honeypot; every member is required.
+Unknown members are an error. Every member is required except `files`, which may be empty or left out for a deception without example files.
 
 | Member | Rules |
 |---|---|
-| `schema_version` | `3`. |
+| `schema_version` | `4`. |
 | `id` | The name of the directory. |
-| `category` | `identity`, `network`, `data`, `endpoint`, `application` or `cloud`. |
 | `title`, `summary` | A text in English: one line, up to 100 and 500 characters. |
-| `techniques` | 1 to 20 distinct identifiers of MITRE ATT&CK techniques that a trigger suggests, from the version that Nyktus bundles. |
-| `honeytokens` | Up to 10 slots for a honeytoken, each with a honeytoken `type` (`web_url`, `web_image` or `dns`), a `label` of up to 60 characters, which names the honeytoken when it is created, up to 20 `techniques`, which the honeytoken receives, and optionally a `severity` (`low`, `medium`, `high` or `critical`), without which the honeytoken has the default of its type. Choose `high` for a honeytoken that nobody but an intruder has a reason to use, such as credentials in a file. |
-| `honeypots` | Up to 10 slots for a honeypot, each with a `service` (`ssh`, `telnet`, `postgres`, `ldap`, `mcp`, `smtp` or `tcp`) and a `label` as for a honeytoken. |
+| `techniques` | 1 to 20 distinct identifiers of MITRE ATT&CK techniques that a trigger suggests, from the version that Nyktus bundles. The console shows them; nothing receives them. |
 | `files` | Up to 20 example files, each with the `name` under which it is downloaded, a `format` and the `file` in the directory `files` that holds its content. Names are unique, also when compared in lower case, because two names that differ only in case are the same file on Windows and macOS. |
 | `guide` | The Markdown file of the guide, in English. |
-
-The slots have no keys: the guide tells which honeytoken belongs where, and the label is what names the honeytoken that is created, so two honeytokens, and two honeypots, do not share a label.
 
 ## Example files
 
@@ -76,7 +64,7 @@ A file is static text, shipped as it stands, with the line endings that its tool
 | `Honeytoken-Domain` | The host name of a `dns` honeytoken. |
 | `Honeytoken-URL` | The URL of a `web_url` or `web_image` honeytoken. |
 
-Where a deception has several honeytokens of a kind, the placeholder names the slot as well, such as `Honeytoken-Domain-Database`, so that no two honeytokens share a word. The guide says which honeytoken belongs to which placeholder, see [Placeholders in guides](#placeholders-in-guides). The validation rejects, in files and in guides, a placeholder for a kind of honeytoken that the deception does not have, one that names a slot where the deception has one honeytoken of the kind, and one that does not where it has several.
+Where a deception has several honeytokens of a kind, the placeholder names the honeytoken as well, such as `Honeytoken-Domain-Database`, so that no two honeytokens share a word. The guide says which honeytoken belongs to which placeholder, see [Placeholders in guides](#placeholders-in-guides). The validation rejects a guide without a placeholder, because a deception without a honeytoken detects nothing, and a deception that names a kind both with and without a name.
 
 | Format | For |
 |---|---|
@@ -100,7 +88,7 @@ Scripts that create accounts, such as the ones of the directory, are no files: t
 
 ## Writing guides
 
-A guide is a how-to for an administrator who knows the basics. It does not repeat what the console shows beside it: the list of what the deception asks for, the example files and the note on placeholders. It documents what the reader cannot see: decisions that are the administrator's, defaults, limits, side effects, what to do when a test fails and what an intruder sees.
+A guide is a how-to for an administrator who knows the basics. It does not repeat what the console shows beside it: the techniques, the example files and the note on placeholders. It documents what the reader cannot see: decisions that are the administrator's, defaults, limits, side effects, what to do when a test fails and what an intruder sees.
 
 ### Outline
 
@@ -122,9 +110,9 @@ A test limits the length of a guide in lines, by group: the directory and the re
 
 ### Placeholders in guides
 
-A placeholder stands in code. Where a deception has several honeytokens of a kind, the guide lists which placeholder belongs to which honeytoken, by the label of the honeytoken in quotation marks, and the file that holds it. A test checks that every placeholder that names a slot in a file stands in the guide, that a guide holds no other placeholder than the ones of the catalog, and that each label of such a deception stands in quotation marks.
+A placeholder stands in code. Where a deception has several honeytokens of a kind, the guide lists which placeholder belongs to which honeytoken, with a suggested name of the honeytoken in quotation marks, and the file that holds it. A test checks that every named placeholder of a file stands in the guide and that a guide holds no other placeholder than the ones of the catalog.
 
-The test in a guide names a command for each kind of honeytoken: `nslookup` with the placeholder of a `dns` honeytoken and `curl` with the placeholder of a `web_url` or `web_image` honeytoken. The accounts of the directory test with a real call instead. The administrator replaces the placeholder with the value of the honeytoken, which the console shows in the table of the scenario.
+The test in a guide names a command for each kind of placeholder that the deception holds: `nslookup` with the placeholder of a `dns` honeytoken and `curl` with the placeholder of a `web_url` or `web_image` honeytoken. The accounts of the directory test with a real call instead. The administrator replaces the placeholder with the value of the honeytoken, which the console shows on the page of the honeytoken and in the table of its scenario.
 
 ### Style
 

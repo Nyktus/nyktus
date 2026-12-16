@@ -96,42 +96,4 @@ func TestSpecification_MatchesCode(t *testing.T) {
 			t.Errorf("parameter %d of the deletion = %+v, want %s with %v, keep by default", i, p, name, removals)
 		}
 	}
-
-	var apply struct {
-		Required   []string `yaml:"required"`
-		Properties map[string]struct {
-			Enum      []string `yaml:"enum"`
-			MaxLength int      `yaml:"maxLength"`
-		} `yaml:"properties"`
-	}
-	var doc struct {
-		Components struct {
-			Schemas map[string]yaml.Node `yaml:"schemas"`
-		} `yaml:"components"`
-	}
-	if err := yaml.Unmarshal(api.OpenAPI(), &doc); err != nil {
-		t.Fatal(err)
-	}
-	node := doc.Components.Schemas["ApplyDeceptionRequest"]
-	if err := node.Decode(&apply); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(apply.Required, []string{"name"}) ||
-		!slices.Equal(slices.Sorted(maps.Keys(apply.Properties)), []string{"create_resources", "name", "notes"}) ||
-		apply.Properties["name"].MaxLength != scenario.MaxNameLength || apply.Properties["notes"].MaxLength != scenario.MaxNotesLength {
-		t.Errorf("ApplyDeceptionRequest = %+v, want name, notes and create_resources", apply)
-	}
-	// The request that extends a scenario, as the code names it.
-	var schema struct {
-		Required   []string       `yaml:"required"`
-		Properties map[string]any `yaml:"properties"`
-	}
-	node = doc.Components.Schemas["AddDeceptionRequest"]
-	if err := node.Decode(&schema); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := slices.Sorted(maps.Keys(schema.Properties)), []string{"create_resources", "deception_id"}; !slices.Equal(got, want) ||
-		!slices.Equal(schema.Required, []string{"deception_id"}) {
-		t.Errorf("AddDeceptionRequest properties = %v, required %v; want %v and deception_id required", got, schema.Required, want)
-	}
 }

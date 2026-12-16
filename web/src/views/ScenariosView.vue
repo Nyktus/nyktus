@@ -10,7 +10,6 @@ import { api } from '../api/client';
 import type { Scenario } from '../api/generated';
 import TimeStamp from '../components/TimeStamp.vue';
 import { t } from '../i18n';
-import { sourceLabel } from '../scenarioSource';
 import { session } from '../session';
 import { usePagedList } from '../usePagedList';
 
@@ -34,7 +33,7 @@ onMounted(list.reload);
         </div>
       </div>
       <div v-if="canWrite" class="actions-row">
-        <RouterLink class="button button-ghost" :to="{ name: 'catalog' }">{{ t('scenarios.apply') }}</RouterLink>
+        <RouterLink class="button button-ghost" :to="{ name: 'catalog' }">{{ t('scenarios.catalog') }}</RouterLink>
         <RouterLink class="button button-primary" :to="{ name: 'scenario-new' }">{{ t('scenarios.new') }}</RouterLink>
       </div>
     </div>
@@ -48,7 +47,6 @@ onMounted(list.reload);
         <thead>
           <tr>
             <th scope="col">{{ t('field.name') }}</th>
-            <th scope="col">{{ t('scenarios.source') }}</th>
             <th scope="col">{{ t('field.created') }}</th>
           </tr>
         </thead>
@@ -57,7 +55,6 @@ onMounted(list.reload);
             <td>
               <RouterLink :to="{ name: 'scenario', params: { id: scenario.id } }">{{ scenario.name }}</RouterLink>
             </td>
-            <td>{{ sourceLabel(scenario) }}</td>
             <td><TimeStamp :value="scenario.created_at" /></td>
           </tr>
         </tbody>

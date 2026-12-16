@@ -68,8 +68,7 @@ func deps(db Pinger) Deps {
 		},
 		Scenarios: Scenarios{
 			List: http.NotFoundHandler(), Get: http.NotFoundHandler(), Create: http.NotFoundHandler(),
-			Update: http.NotFoundHandler(), Delete: http.NotFoundHandler(), Apply: http.NotFoundHandler(),
-			AddDeception: http.NotFoundHandler(), RemoveDeception: http.NotFoundHandler(),
+			Update: http.NotFoundHandler(), Delete: http.NotFoundHandler(),
 		},
 		Incidents: Incidents{List: http.NotFoundHandler(), Get: http.NotFoundHandler(), Update: http.NotFoundHandler()},
 		Events:    Events{List: http.NotFoundHandler(), Get: http.NotFoundHandler()},
@@ -257,8 +256,8 @@ func TestCreateAPIKeyRequest_ListsTheScopesKeysMayCarry(t *testing.T) {
 }
 
 // The console loads the catalog before anything else and refuses to start
-// with one that does not validate, so that it never offers a deception that it
-// cannot apply.
+// with one that does not validate, so that it never shows a deception that it
+// cannot serve in full.
 func TestNew_RefusesAnInvalidCatalog(t *testing.T) {
 	t.Parallel()
 

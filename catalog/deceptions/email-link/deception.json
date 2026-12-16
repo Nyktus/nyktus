@@ -1,23 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "email-link",
-  "category": "data",
   "title": "Saved e-mail with a link and an image",
   "summary": "An HTML e-mail as a file, with a link and an invisible image. Following the link or loading the image raises an event.",
-  "techniques": ["T1114"],
-  "honeytokens": [
-    {
-      "label": "Link",
-      "type": "web_url",
-      "techniques": ["T1114", "T1204.001"]
-    },
-    {
-      "label": "Image",
-      "type": "web_image",
-      "techniques": ["T1114"]
-    }
-  ],
-  "honeypots": [],
+  "techniques": ["T1114", "T1204.001"],
   "files": [
     {"name": "message.html", "format": "html", "file": "message.html"}
   ],

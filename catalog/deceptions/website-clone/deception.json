@@ -1,19 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "website-clone",
-  "category": "application",
   "title": "Script that detects a copy of your website",
   "summary": "A small script for your own website. Served from another host, as on a cloned page, it loads an invisible image and raises an event.",
   "techniques": ["T1566.002", "T1684.001"],
-  "honeytokens": [
-    {
-      "label": "Image",
-      "type": "web_image",
-      "techniques": ["T1566.002", "T1684.001"],
-      "severity": "medium"
-    }
-  ],
-  "honeypots": [],
   "files": [
     {"name": "site.js", "format": "config", "file": "site.js"}
   ],

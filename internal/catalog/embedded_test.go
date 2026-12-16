@@ -22,7 +22,7 @@ func load(t *testing.T) *catalog.Catalog {
 }
 
 // The server refuses to start with an invalid catalog, so every deception that
-// ships must load: its files, markers, formats and slots.
+// ships must load: its files, markers, formats and placeholders.
 func TestEmbeddedCatalog_IsValid(t *testing.T) {
 	t.Parallel()
 
@@ -31,9 +31,6 @@ func TestEmbeddedCatalog_IsValid(t *testing.T) {
 		t.Fatal("the embedded catalog has no deceptions")
 	}
 	for _, d := range c.Deceptions() {
-		if len(d.Honeytokens)+len(d.Honeypots) == 0 {
-			t.Errorf("%s: asks for neither a honeytoken nor a honeypot", d.ID)
-		}
 		for _, f := range d.Files {
 			if !f.Format.Valid() || len(f.Content) == 0 {
 				t.Errorf("%s: file %s has format %q and %d bytes", d.ID, f.Name, f.Format, len(f.Content))

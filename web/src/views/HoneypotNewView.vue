@@ -14,7 +14,6 @@ import { errorText, shownAtField } from '../api/messages';
 import HoneypotForm from '../components/HoneypotForm.vue';
 import SecretReveal from '../components/SecretReveal.vue';
 import { t } from '../i18n';
-import { readHoneypotPrefill } from '../slotPrefill';
 
 type Body = OperationTypes['createHoneypot']['body'];
 
@@ -22,8 +21,6 @@ const route = useRoute();
 const router = useRouter();
 // A link from a scenario names it, so that the new honeypot joins it.
 const scenario = computed(() => (typeof route.query.scenario === 'string' ? route.query.scenario : ''));
-// A link from a slot of a scenario also names what the slot asks for. Only values the form offers are taken over.
-const prefill = computed(() => readHoneypotPrefill(route.query));
 const busy = ref(false);
 const error = ref<string | undefined>();
 // A refusal that names a field of the form is shown there instead of above it.
@@ -93,7 +90,7 @@ onBeforeUnmount(discard);
         <RouterLink class="button button-primary" :to="{ name: 'honeypot', params: { id: createdId } }">{{ t('honeypots.title') }}</RouterLink>
       </p>
     </template>
-    <HoneypotForm v-else :key="route.fullPath" :scenario="scenario" :prefill="prefill" :busy="busy" :rejected="rejected" :submit-label="t('honeypots.create.submit')" @create="create" />
+    <HoneypotForm v-else :key="route.fullPath" :scenario="scenario" :busy="busy" :rejected="rejected" :submit-label="t('honeypots.create.submit')" @create="create" />
   </section>
 </template>
 

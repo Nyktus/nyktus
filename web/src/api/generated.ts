@@ -255,7 +255,6 @@ export interface CatalogDeceptionList {
 
 export interface CatalogDeceptionSummary {
   id: string;
-  category: 'identity' | 'network' | 'data' | 'endpoint' | 'application' | 'cloud';
   title: string;
   summary: string;
   techniques: string[];
@@ -263,21 +262,10 @@ export interface CatalogDeceptionSummary {
 
 export interface CatalogDeception {
   id: string;
-  category: 'identity' | 'network' | 'data' | 'endpoint' | 'application' | 'cloud';
   title: string;
   summary: string;
   techniques: string[];
   guide: string;
-  honeytokens: {
-    label: string;
-    type: 'web_url' | 'web_image' | 'dns';
-    techniques: string[];
-    severity: 'low' | 'medium' | 'high' | 'critical';
-  }[];
-  honeypots: {
-    label: string;
-    service: 'ssh' | 'telnet' | 'postgres' | 'ldap' | 'mcp' | 'smtp' | 'tcp';
-  }[];
   files: {
     name: string;
     format: 'text' | 'markdown' | 'html' | 'config';
@@ -390,29 +378,8 @@ export interface Scenario {
   id: string;
   name: string;
   notes: string;
-  deceptions: {
-    deception_id: string;
-    created_at: string;
-  }[];
   created_at: string;
   updated_at: string;
-}
-
-export interface ApplyDeceptionRequest {
-  name: string;
-  notes?: string;
-  create_resources?: boolean;
-}
-
-export interface AddDeceptionRequest {
-  deception_id: string;
-  create_resources?: boolean;
-}
-
-export interface AppliedDeception {
-  scenario: Scenario;
-  honeytokens: Honeytoken[];
-  honeypots: Honeypot[];
 }
 
 export interface ScenarioPage {
@@ -572,8 +539,6 @@ export interface OperationInfo {
 
 export const operations = {
   activateUser: { method: 'POST', path: '/api/v1/activation', access: 'public', navigation: false, binary: false },
-  addScenarioDeception: { method: 'POST', path: '/api/v1/scenarios/{id}/deceptions', access: 'scenarios:write', navigation: false, binary: false },
-  applyCatalogDeception: { method: 'POST', path: '/api/v1/catalog/deceptions/{id}/apply', access: 'scenarios:write', navigation: false, binary: false },
   assignHoneypotScenario: { method: 'PUT', path: '/api/v1/honeypots/{id}/scenario', access: 'honeypots:write', navigation: false, binary: false },
   assignHoneytokenScenario: { method: 'PUT', path: '/api/v1/honeytokens/{id}/scenario', access: 'honeytokens:write', navigation: false, binary: false },
   beginOIDCReauthentication: { method: 'GET', path: '/api/v1/oidc/reauthenticate', access: 'authenticated', navigation: true, binary: false },
@@ -626,7 +591,6 @@ export const operations = {
   listIncidents: { method: 'GET', path: '/api/v1/incidents', access: 'incidents:read', navigation: false, binary: false },
   listScenarios: { method: 'GET', path: '/api/v1/scenarios', access: 'scenarios:read', navigation: false, binary: false },
   listUsers: { method: 'GET', path: '/api/v1/users', access: 'users:read', navigation: false, binary: false },
-  removeScenarioDeception: { method: 'DELETE', path: '/api/v1/scenarios/{id}/deceptions/{deception_id}', access: 'scenarios:write', navigation: false, binary: false },
   removeTOTP: { method: 'DELETE', path: '/api/v1/session/totp', access: 'authenticated', navigation: false, binary: false },
   replaceHoneypotSecret: { method: 'POST', path: '/api/v1/honeypots/{id}/secret', access: 'honeypots:write', navigation: false, binary: false },
   replaceRecoveryCodes: { method: 'POST', path: '/api/v1/session/totp/recovery-codes', access: 'authenticated', navigation: false, binary: false },
@@ -653,18 +617,6 @@ export interface OperationTypes {
     query: Record<string, never>;
     body: ActivationRequest;
     responses: { 200: User };
-  };
-  addScenarioDeception: {
-    path: { id: string };
-    query: Record<string, never>;
-    body: AddDeceptionRequest;
-    responses: { 201: AppliedDeception };
-  };
-  applyCatalogDeception: {
-    path: { id: string };
-    query: Record<string, never>;
-    body: ApplyDeceptionRequest;
-    responses: { 201: AppliedDeception };
   };
   assignHoneypotScenario: {
     path: { id: string };
@@ -977,12 +929,6 @@ export interface OperationTypes {
     query: { limit?: number; cursor?: string };
     body: undefined;
     responses: { 200: UserPage };
-  };
-  removeScenarioDeception: {
-    path: { id: string; deception_id: string };
-    query: Record<string, never>;
-    body: undefined;
-    responses: { 200: Scenario };
   };
   removeTOTP: {
     path: Record<string, never>;

@@ -1,25 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "database-credentials",
-  "category": "application",
   "title": "Database credentials in configuration files",
   "summary": "An application keeps the connection to its database in an INI file, an environment file and the client files of the database, and the one to its directory in a profile. Connecting with the values resolves the name of a DNS honeytoken.",
-  "techniques": ["T1552.001", "T1087.002"],
-  "honeytokens": [
-    {
-      "label": "Database host",
-      "type": "dns",
-      "techniques": ["T1552.001", "T1078"],
-      "severity": "high"
-    },
-    {
-      "label": "Directory server",
-      "type": "dns",
-      "techniques": ["T1087.002", "T1552.001"],
-      "severity": "high"
-    }
-  ],
-  "honeypots": [],
+  "techniques": ["T1552.001", "T1087.002", "T1078"],
   "files": [
     {"name": "config.ini", "format": "config", "file": "config.ini"},
     {"name": "production.env", "format": "config", "file": "production.env"},

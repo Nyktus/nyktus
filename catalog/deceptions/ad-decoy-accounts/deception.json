@@ -1,19 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "ad-decoy-accounts",
-  "category": "identity",
   "title": "Decoy accounts in the directory",
   "summary": "Scripts that add a service account with an SPN, an account without Kerberos preauthentication and an administrator account that nobody uses. A log forwarder on each domain controller reports the Windows events that requests for these accounts raise to the URL of a honeytoken.",
   "techniques": ["T1558.003", "T1558.004", "T1110.001", "T1110.003", "T1110.004"],
-  "honeytokens": [
-    {
-      "label": "Log ingest of a domain controller",
-      "type": "web_url",
-      "techniques": ["T1558.003", "T1558.004", "T1110.001", "T1110.003", "T1110.004"],
-      "severity": "critical"
-    }
-  ],
-  "honeypots": [],
   "files": [],
   "guide": "guide.md"
 }

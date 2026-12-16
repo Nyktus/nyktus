@@ -8,25 +8,14 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	"nyktus.org/nyktus/internal/honeypot"
-	"nyktus.org/nyktus/internal/honeytoken"
 )
 
 const validDeception = `{
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "sample",
-  "category": "network",
   "title": "Sample",
   "summary": "A sample.",
   "techniques": ["T1021.004"],
-  "honeytokens": [
-    {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
-    {"label": "Link", "type": "web_url", "techniques": [], "severity": "high"}
-  ],
-  "honeypots": [
-    {"label": "Database", "service": "postgres"}
-  ],
   "files": [
     {"name": "config.ini", "format": "config", "file": "config.ini"},
     {"name": "Read me.txt", "format": "text", "file": "Read me.txt"}
@@ -108,14 +97,8 @@ func TestLoad_ReadsAValidCatalog(t *testing.T) {
 	}
 
 	d, _ = c.Lookup("sample")
-	if got := d.Honeytokens[0].Severity; got != honeytoken.TypeDNS.DefaultSeverity() {
-		t.Errorf("severity without a choice = %q, want the default of its type", got)
-	}
-	if got := d.Honeytokens[1].Severity; got != "high" {
-		t.Errorf("severity of the second honeytoken = %q, want high", got)
-	}
-	if len(d.Honeypots) != 1 || d.Honeypots[0].Service != honeypot.ServicePostgres || d.Honeypots[0].Label != "Database" {
-		t.Errorf("Honeypots = %+v, want the postgres slot", d.Honeypots)
+	if d.Title != "Sample" || d.Summary != "A sample." || len(d.Techniques) != 1 || d.Techniques[0] != "T1021.004" {
+		t.Errorf("Lookup(sample) = %+v", d)
 	}
 	f, ok := d.File("config.ini")
 	if !ok || f.Format != FormatConfig || !strings.Contains(string(f.Content), "svc-backup") {
@@ -159,13 +142,13 @@ func TestLoad_AllowsThePlaceholdersInFilesAndMarkersInGuides(t *testing.T) {
 		t.Errorf("Load() error = %v, want the placeholders and the markers in the guide accepted", err)
 	}
 
-	// Where a kind has several honeytokens, every placeholder names its slot.
+	// Where a kind has several honeytokens, every placeholder names its
+	// honeytoken.
 	several := validFiles()
-	edit(t, sampleJSON, `"type": "web_url"`, `"type": "dns"`)(several)
-	several[configFile] = mapFile("a=Honeytoken-Domain-Gateway\nb=Honeytoken-Domain-Link\n")
-	several[guidePath] = mapFile("Place `config.ini` with Honeytoken-Domain-Gateway.\n")
+	several[configFile] = mapFile("a=Honeytoken-Domain-Gateway\nb=Honeytoken-Domain-Link\nc=Honeytoken-URL\n")
+	several[guidePath] = mapFile("Place `config.ini` with Honeytoken-Domain-Gateway and Honeytoken-Domain-Link.\n")
 	if _, err := Load(several); err != nil {
-		t.Errorf("Load() error = %v, want the placeholders with the names of their slots accepted", err)
+		t.Errorf("Load() error = %v, want the placeholders with the names of their honeytokens accepted", err)
 	}
 }
 
@@ -177,32 +160,15 @@ func TestLoad_RejectsInvalidDeceptions(t *testing.T) {
 		mutate func(fstest.MapFS)
 		want   string
 	}{
-		{"unknown member", edit(t, sampleJSON, `"category": "network",`, `"category": "network", "persona": [],`), "unknown field"},
+		{"unknown member", edit(t, sampleJSON, `"title": "Sample",`, `"title": "Sample", "persona": [],`), "unknown field"},
 		{"data after the definition", edit(t, sampleJSON, `"guide": "guide.md"
 }`, `"guide": "guide.md"
 } {}`), "unexpected data"},
-		{"older schema", edit(t, sampleJSON, `"schema_version": 3`, `"schema_version": 2`), "schema version 2"},
+		{"older schema", edit(t, sampleJSON, `"schema_version": 4`, `"schema_version": 3`), "schema version 3"},
 		{"identifier differs from the directory", edit(t, sampleJSON, `"id": "sample"`, `"id": "other"`), "differs from the name"},
-		{"unknown category", edit(t, sampleJSON, `"network"`, `"cellar"`), "unknown category"},
 		{"title empty", edit(t, sampleJSON, `"title": "Sample"`, `"title": ""`), "title"},
-		{"unknown technique", edit(t, sampleJSON, `"techniques": ["T1021.004"],
-  "honeytokens`, `"techniques": ["T0000"],
-  "honeytokens`), "techniques"},
-		{"no slot", func(fsys fstest.MapFS) {
-			edit(t, sampleJSON, `"honeypots": [
-    {"label": "Database", "service": "postgres"}
-  ],`, `"honeypots": [],`)(fsys)
-			edit(t, sampleJSON, `"honeytokens": [
-    {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
-    {"label": "Link", "type": "web_url", "techniques": [], "severity": "high"}
-  ],`, `"honeytokens": [],`)(fsys)
-		}, "detects nothing"},
-		{"unknown honeytoken type", edit(t, sampleJSON, `"type": "dns"`, `"type": "qr"`), "unknown type"},
-		{"honeytoken severity info", edit(t, sampleJSON, `"severity": "high"`, `"severity": "info"`), "severity"},
-		{"honeytoken label too long", edit(t, sampleJSON, `"label": "Link"`, `"label": "`+strings.Repeat("x", 61)+`"`), "label"},
-		{"honeytoken label that is no name", edit(t, sampleJSON, `"label": "Link"`, `"label": "Li\u0007nk"`), "label"},
-		{"unknown honeypot service", edit(t, sampleJSON, `"service": "postgres"`, `"service": "ftp"`), "unknown service"},
-		{"honeypot label empty", edit(t, sampleJSON, `"label": "Database"`, `"label": ""`), "label"},
+		{"unknown technique", edit(t, sampleJSON, `["T1021.004"]`, `["T0000"]`), "techniques"},
+		{"no technique", edit(t, sampleJSON, `["T1021.004"]`, `[]`), "techniques"},
 		{"file with a path as its name", edit(t, sampleJSON, `"name": "config.ini"`, `"name": "../config.ini"`), "name that every system accepts"},
 		{"file named like a device of Windows", edit(t, sampleJSON, `"name": "config.ini"`, `"name": "Aux.txt"`), "name that every system accepts"},
 		{"file named after a device of Windows without an extension", edit(t, sampleJSON, `"name": "config.ini"`, `"name": "NUL"`), "name that every system accepts"},
@@ -233,27 +199,11 @@ func TestLoad_RejectsInvalidDeceptions(t *testing.T) {
 		{"file named after a marker", edit(t, sampleJSON, `"name": "Read me.txt"`, `"name": "canary.txt"`), "canary"},
 		{"placeholder that is not a placeholder", edit(t, configFile, "svc-backup", "Honeytoken-Host"), `"honeytoken"`},
 		{"placeholder of the lower case", edit(t, configFile, "svc-backup", "honeytoken-domain"), `"honeytoken"`},
-		{"placeholder of a DNS honeytoken without one", edit(t, sampleJSON, `"type": "dns"`, `"type": "web_image"`), "does not have"},
-		{"placeholder that names a slot of the only honeytoken of its kind", edit(t, configFile, "svc-backup", "Honeytoken-Domain-Gateway"), "names a slot"},
-		{"placeholder without a slot of one of several honeytokens", func(fsys fstest.MapFS) {
-			edit(t, sampleJSON, `"type": "web_url"`, `"type": "dns"`)(fsys)
-			edit(t, configFile, "svc-backup", "Honeytoken-Domain")(fsys)
-			set(guidePath, "Place `config.ini`.\n")(fsys)
-		}, "does not say which of the 2"},
-		{"placeholder in a guide that does not fit", set(guidePath, "Replace Honeytoken-Domain-Gateway.\n"), "guide: "},
-		{"placeholder of a URL without one", func(fsys fstest.MapFS) {
-			set(configFile, "host=Honeytoken-URL\n")(fsys)
-			set(guidePath, "Place `config.ini`.\n")(fsys)
-			edit(t, sampleJSON, `"type": "web_url"`, `"type": "dns"`)(fsys)
-		}, "does not have"},
 		{"guide missing", file(guidePath, ""), "guide: the file guide.md is missing"},
-		{"two honeytokens with the label of one", edit(t, sampleJSON, `"label": "Link"`, `"label": "Gateway"`), "one name"},
-		{"two honeypots with the label of one", edit(t, sampleJSON, `"honeypots": [
-    {"label": "Database", "service": "postgres"}
-  ],`, `"honeypots": [
-    {"label": "Database", "service": "postgres"},
-    {"label": "Database", "service": "ssh"}
-  ],`), "one name"},
+		{"guide without a placeholder", set(guidePath, "Place `config.ini`.\n"), "detects nothing"},
+		{"placeholder beside a named one in a file", edit(t, configFile, "svc-backup", "Honeytoken-Domain-Gateway"), "name every honeytoken"},
+		{"placeholder beside a named one in the guide", set(guidePath, "Use Honeytoken-Domain and Honeytoken-Domain-Gateway.\n"), "name every honeytoken"},
+		{"named placeholders of two kinds beside a bare one", edit(t, configFile, "svc-backup", "Honeytoken-URL-Link Honeytoken-URL"), "name every honeytoken"},
 		{"guide that is not Markdown", edit(t, sampleJSON, `"guide": "guide.md"`, `"guide": "guide.txt"`), "not the name of a file"},
 		{"guide empty", set(guidePath, ""), "want 1 to"},
 		{"guide with a NUL", file(guidePath, "a\x00b"), "U+0000"},
@@ -309,23 +259,6 @@ func TestLoad_RejectsAnInvalidCatalog(t *testing.T) {
 				t.Fatalf("Load() error = %v, want it to contain %q", err, tt.want)
 			}
 		})
-	}
-}
-
-// A deception that only asks for honeypots, and one that only has files for
-// honeytokens that the story asks for elsewhere, are valid.
-func TestLoad_AcceptsADeceptionWithHoneypotsOnly(t *testing.T) {
-	t.Parallel()
-
-	fsys := validFiles()
-	edit(t, sampleJSON, `"honeytokens": [
-    {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
-    {"label": "Link", "type": "web_url", "techniques": [], "severity": "high"}
-  ],`, `"honeytokens": [],`)(fsys)
-	fsys[configFile] = mapFile("host=db.internal\n")
-	fsys[guidePath] = mapFile("Place `config.ini`.\n")
-	if _, err := Load(fsys); err != nil {
-		t.Fatalf("Load() error = %v", err)
 	}
 }
 

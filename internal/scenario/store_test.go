@@ -14,9 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	embedded "nyktus.org/nyktus/catalog"
 	"nyktus.org/nyktus/internal/audit"
-	"nyktus.org/nyktus/internal/catalog"
 	"nyktus.org/nyktus/internal/honeypot"
 	"nyktus.org/nyktus/internal/honeytoken"
 	"nyktus.org/nyktus/internal/platform/schematest"
@@ -128,9 +126,8 @@ func TestStore_CreateAndGet(t *testing.T) {
 
 	spec := scenario.Spec{Name: "Finance file share", Notes: "\\\\fs01\\finance\nowner: IT"}
 	sc := create(t, d, spec)
-	if sc.ID == "" || sc.Name != spec.Name || sc.Notes != spec.Notes ||
-		len(sc.Deceptions) != 0 || !sc.CreatedAt.Equal(sc.UpdatedAt) {
-		t.Errorf("Create() = %+v, want the fields of %+v, no deception and equal times", sc, spec)
+	if sc.ID == "" || sc.Name != spec.Name || sc.Notes != spec.Notes || !sc.CreatedAt.Equal(sc.UpdatedAt) {
+		t.Errorf("Create() = %+v, want the fields of %+v and equal times", sc, spec)
 	}
 	got, err := s.Get(t.Context(), sc.ID)
 	if err != nil || got.ID != sc.ID || got.Name != sc.Name || got.Notes != sc.Notes {
@@ -731,29 +728,5 @@ func TestSchema_ChecksScenarios(t *testing.T) {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "scenarios_updated_at_check" {
 		t.Errorf("update before creation: error = %v, want a violation of scenarios_updated_at_check", err)
-	}
-}
-
-// The schema accepts every identifier that the code accepts: every deception
-// of the embedded catalog.
-func TestSchema_AcceptsTheIdentifiersOfTheCatalog(t *testing.T) {
-	t.Parallel()
-	d := newTestDB(t)
-
-	c, err := catalog.Load(embedded.FS())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Every deception of the embedded catalog is a valid identifier of a
-	// scenario of its own, and all of them join one scenario: the number of
-	// deceptions is bounded by the catalog, not by a limit of the schema.
-	var scenarioID string
-	if err := d.owner.QueryRow(t.Context(), `INSERT INTO scenarios (name) VALUES ('a') RETURNING id`).Scan(&scenarioID); err != nil {
-		t.Fatal(err)
-	}
-	for _, dec := range c.Deceptions() {
-		if _, err := d.owner.Exec(t.Context(), `INSERT INTO scenario_deceptions (scenario_id, deception_id) VALUES ($1, $2)`, scenarioID, dec.ID); err != nil {
-			t.Errorf("deception %s: %v", dec.ID, err)
-		}
 	}
 }

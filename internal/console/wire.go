@@ -89,7 +89,7 @@ func New(ctx context.Context, o Options) (http.Handler, error) {
 		panic("console: no catalog")
 	}
 	// An invalid catalog stops the console before it accepts a request, so
-	// that it never offers a deception that it cannot apply.
+	// that it never shows a deception that it cannot serve in full.
 	deceptions, err := catalog.Load(o.Catalog)
 	if err != nil {
 		return nil, err
@@ -116,7 +116,7 @@ func New(ctx context.Context, o Options) (http.Handler, error) {
 	cat := catalogapi.NewHandler(deceptions)
 	t := honeytokenapi.NewHandler(o.Logger, o.DB, o.TriggerURL, o.DNSZones)
 	hp := honeypotapi.NewHandler(o.Logger, o.DB, o.TriggerURL, o.Keys)
-	sc := scenarioapi.NewHandler(o.Logger, o.DB, deceptions, o.TriggerURL, o.DNSZones, o.Keys)
+	sc := scenarioapi.NewHandler(o.Logger, o.DB)
 	i := incidentapi.NewHandler(o.Logger, o.DB)
 	c := alertingapi.NewHandler(o.Logger, o.DB, o.Keys, sessions, o.Outbound)
 	var pages http.Handler
@@ -195,10 +195,6 @@ func New(ctx context.Context, o Options) (http.Handler, error) {
 			Create: http.HandlerFunc(sc.Create),
 			Update: http.HandlerFunc(sc.Update),
 			Delete: http.HandlerFunc(sc.Delete),
-			Apply:  http.HandlerFunc(sc.Apply),
-
-			AddDeception:    http.HandlerFunc(sc.AddDeception),
-			RemoveDeception: http.HandlerFunc(sc.RemoveDeception),
 		},
 		Incidents: Incidents{
 			List:   http.HandlerFunc(i.ListIncidents),

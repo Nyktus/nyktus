@@ -4,7 +4,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { navigation } from './navigation';
 import { boot } from './testing/boot';
-import { auditEntry, metricsText, plain, apiKey, userId, userRecord, alertChannel, alertDelivery, catalogDeception, catalogSummary, event, eventId, fakeServer, honeypot, honeypotId, honeytoken, incident, incidentId, joined, json, scenario, scenarioId, sessionBody } from './testing/fakeServer';
+import { auditEntry, metricsText, plain, apiKey, userId, userRecord, alertChannel, alertDelivery, catalogDeception, catalogSummary, event, eventId, fakeServer, honeypot, honeypotId, honeytoken, incident, incidentId, json, scenario, scenarioId, sessionBody } from './testing/fakeServer';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -22,8 +22,7 @@ function server() {
     'GET /api/v1/honeypots': () => json(200, { honeypots: [honeypot()] }),
     [`GET /api/v1/honeypots/${honeypotId}`]: () => json(200, honeypot()),
     'GET /api/v1/scenarios': () => json(200, { scenarios: [scenario()] }),
-    [`GET /api/v1/scenarios/${scenarioId}`]: () => json(200, scenario({ deceptions: [joined('browser-bookmarks')] })),
-    [`GET /api/v1/scenarios/${scenarioId}/guide`]: () => json(200, { guides: [{ deception_id: 'browser-bookmarks', language: 'en', content: '# Guide' }] }),
+    [`GET /api/v1/scenarios/${scenarioId}`]: () => json(200, scenario()),
     'GET /api/v1/catalog/deceptions': () => json(200, { deceptions: [catalogSummary()] }),
     'GET /api/v1/catalog/deceptions/browser-bookmarks': () => json(200, catalogDeception()),
     'GET /api/v1/alert-channels': () => json(200, { alert_channels: [alertChannel()] }),

@@ -1,23 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "id": "pdf-document",
-  "category": "data",
   "title": "PDF document with a link and a lookup",
   "summary": "A PDF of your own with a link over the whole first page and an action when it opens. Clicking raises an event, and opening may resolve the name of a DNS honeytoken.",
   "techniques": ["T1005", "T1039"],
-  "honeytokens": [
-    {
-      "label": "Link",
-      "type": "web_url",
-      "techniques": ["T1005", "T1039"]
-    },
-    {
-      "label": "Host",
-      "type": "dns",
-      "techniques": ["T1005", "T1039"]
-    }
-  ],
-  "honeypots": [],
   "files": [],
   "guide": "guide.md"
 }

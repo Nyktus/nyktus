@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Nyktus Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package catalogapi serves the deceptions of the catalog: their guides, the
-// slots they ask for and their example files. The routes must require the
+// Package catalogapi serves the deceptions of the catalog: their guides and
+// their example files. The routes must require the
 // permission catalog:read. The catalog is the same in every installation and
 // holds no inventory, so every role reads it.
 package catalogapi
@@ -13,10 +13,7 @@ import (
 	"strconv"
 
 	"nyktus.org/nyktus/internal/catalog"
-	"nyktus.org/nyktus/internal/honeypot"
-	"nyktus.org/nyktus/internal/honeytoken"
 	"nyktus.org/nyktus/internal/platform/httpx"
-	"nyktus.org/nyktus/internal/severity"
 )
 
 // Handler serves the deceptions of the catalog.
@@ -34,65 +31,33 @@ func NewHandler(c *catalog.Catalog) *Handler {
 
 // summary is a deception as the list shows it.
 type summary struct {
-	ID         string           `json:"id"`
-	Category   catalog.Category `json:"category"`
-	Title      string           `json:"title"`
-	Summary    string           `json:"summary"`
-	Techniques []string         `json:"techniques"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Summary    string   `json:"summary"`
+	Techniques []string `json:"techniques"`
 }
 
-// detail is a deception with its guide, the slots it asks for and its files.
+// detail is a deception with its guide and its files.
 type detail struct {
 	summary
-	Guide       string               `json:"guide"`
-	Honeytokens []honeytokenResponse `json:"honeytokens"`
-	Honeypots   []honeypotResponse   `json:"honeypots"`
-	Files       []fileResponse       `json:"files"`
+	Guide string         `json:"guide"`
+	Files []fileResponse `json:"files"`
 }
 
-type (
-	honeytokenResponse struct {
-		Label      string          `json:"label"`
-		Type       honeytoken.Type `json:"type"`
-		Techniques []string        `json:"techniques"`
-		Severity   severity.Level  `json:"severity"`
-	}
-	honeypotResponse struct {
-		Label   string           `json:"label"`
-		Service honeypot.Service `json:"service"`
-	}
-	// fileResponse is an example file; its content is downloaded through its
-	// own route.
-	fileResponse struct {
-		Name   string         `json:"name"`
-		Format catalog.Format `json:"format"`
-		Size   int            `json:"size"`
-	}
-)
+// fileResponse is an example file; its content is downloaded through its own
+// route.
+type fileResponse struct {
+	Name   string         `json:"name"`
+	Format catalog.Format `json:"format"`
+	Size   int            `json:"size"`
+}
 
 func toSummary(d catalog.Deception) summary {
-	return summary{
-		ID: d.ID, Category: d.Category, Title: d.Title, Summary: d.Summary,
-		Techniques: nonNil(d.Techniques),
-	}
+	return summary{ID: d.ID, Title: d.Title, Summary: d.Summary, Techniques: nonNil(d.Techniques)}
 }
 
 func toDetail(d catalog.Deception) detail {
-	resp := detail{
-		summary:     toSummary(d),
-		Guide:       d.Guide,
-		Honeytokens: make([]honeytokenResponse, 0, len(d.Honeytokens)),
-		Honeypots:   make([]honeypotResponse, 0, len(d.Honeypots)),
-		Files:       make([]fileResponse, 0, len(d.Files)),
-	}
-	for _, h := range d.Honeytokens {
-		resp.Honeytokens = append(resp.Honeytokens, honeytokenResponse{
-			Label: h.Label, Type: h.Type, Techniques: nonNil(h.Techniques), Severity: h.Severity,
-		})
-	}
-	for _, h := range d.Honeypots {
-		resp.Honeypots = append(resp.Honeypots, honeypotResponse{Label: h.Label, Service: h.Service})
-	}
+	resp := detail{summary: toSummary(d), Guide: d.Guide, Files: make([]fileResponse, 0, len(d.Files))}
 	for _, f := range d.Files {
 		resp.Files = append(resp.Files, fileResponse{Name: f.Name, Format: f.Format, Size: len(f.Content)})
 	}

@@ -12,54 +12,29 @@ import (
 	"slices"
 	"strings"
 
-	"nyktus.org/nyktus/internal/honeypot"
 	"nyktus.org/nyktus/internal/honeytoken"
-	"nyktus.org/nyktus/internal/severity"
 )
 
 // SchemaVersion is the version of the format of a deception that this build
 // reads.
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 // Deception is a guide for an administrator: the story that it tells and what
-// it detects, the instructions to carry it out, the honeytokens and honeypots
-// that it asks for and example files. Nothing of it is rendered, created or
-// stored when it is applied, except what the administrator chooses to create.
+// it detects, the instructions to carry it out and example files. It is
+// reading matter: nothing of it is rendered, created or stored, and the
+// honeytokens and honeypots that its guide names are created as any other.
 type Deception struct {
 	// ID identifies the deception, such as "ssh-config". It is the name of
 	// its directory.
-	ID       string
-	Category Category
-	Title    string
-	Summary  string
+	ID      string
+	Title   string
+	Summary string
 	// Techniques are the ATT&CK techniques that a trigger of the deception
-	// suggests.
+	// suggests. They are shown, never assigned to anything.
 	Techniques []string
-	// Honeytokens and Honeypots are the slots of the story: what the guide
-	// asks the administrator to create.
-	Honeytokens []HoneytokenSlot
-	Honeypots   []HoneypotSlot
-	Files       []File
+	Files      []File
 	// Guide is the instruction in Markdown.
 	Guide string
-}
-
-// HoneytokenSlot is a honeytoken that the guide asks for. Its label names the
-// honeytoken when it is created.
-type HoneytokenSlot struct {
-	Label      string
-	Type       honeytoken.Type
-	Techniques []string
-	// Severity is the severity of the honeytoken: the one that the deception
-	// chooses, or the default of its type.
-	Severity severity.Level
-}
-
-// HoneypotSlot is a honeypot that the guide asks for. Its label names the
-// honeypot when it is created.
-type HoneypotSlot struct {
-	Label   string
-	Service honeypot.Service
 }
 
 // File is an example file of a deception, static text that the administrator
@@ -89,35 +64,20 @@ const (
 
 // deceptionDefinition is the JSON of a deception.
 type deceptionDefinition struct {
-	SchemaVersion int             `json:"schema_version"`
-	ID            string          `json:"id"`
-	Category      Category        `json:"category"`
-	Title         string          `json:"title"`
-	Summary       string          `json:"summary"`
-	Techniques    []string        `json:"techniques"`
-	Honeytokens   []honeytokenDef `json:"honeytokens"`
-	Honeypots     []honeypotDef   `json:"honeypots"`
-	Files         []fileDef       `json:"files"`
-	Guide         string          `json:"guide"`
+	SchemaVersion int       `json:"schema_version"`
+	ID            string    `json:"id"`
+	Title         string    `json:"title"`
+	Summary       string    `json:"summary"`
+	Techniques    []string  `json:"techniques"`
+	Files         []fileDef `json:"files"`
+	Guide         string    `json:"guide"`
 }
 
-type (
-	honeytokenDef struct {
-		Label      string          `json:"label"`
-		Type       honeytoken.Type `json:"type"`
-		Techniques []string        `json:"techniques"`
-		Severity   severity.Level  `json:"severity"`
-	}
-	honeypotDef struct {
-		Label   string           `json:"label"`
-		Service honeypot.Service `json:"service"`
-	}
-	fileDef struct {
-		Name   string `json:"name"`
-		Format Format `json:"format"`
-		File   string `json:"file"`
-	}
-)
+type fileDef struct {
+	Name   string `json:"name"`
+	Format Format `json:"format"`
+	File   string `json:"file"`
+}
 
 // ErrInvalidDeception means that a deception of the catalog is invalid.
 var ErrInvalidDeception = errors.New("invalid deception")
@@ -153,20 +113,7 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 		return fail("%v", err)
 	}
 
-	d := Deception{
-		ID: def.ID, Category: def.Category, Title: def.Title, Summary: def.Summary,
-		Techniques: def.Techniques,
-	}
-	for _, h := range def.Honeytokens {
-		level := h.Severity
-		if level == "" {
-			level = h.Type.DefaultSeverity()
-		}
-		d.Honeytokens = append(d.Honeytokens, HoneytokenSlot{Label: h.Label, Type: h.Type, Techniques: h.Techniques, Severity: level})
-	}
-	for _, h := range def.Honeypots {
-		d.Honeypots = append(d.Honeypots, HoneypotSlot(h))
-	}
+	d := Deception{ID: def.ID, Title: def.Title, Summary: def.Summary, Techniques: def.Techniques}
 
 	used := map[string]bool{deceptionDefinitionFile: true}
 	src, ok := top[def.Guide]
@@ -176,9 +123,6 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 	used[def.Guide] = true
 	if err := validContent(src); err != nil {
 		return fail("guide: %v", err)
-	}
-	if reason := placeholdersFit(string(src), d.Honeytokens); reason != "" {
-		return fail("guide: %s", reason)
 	}
 	d.Guide = string(src)
 	for _, name := range slices.Sorted(maps.Keys(top)) {
@@ -215,9 +159,6 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 		if marker := findMarker(f.Name+"\n"+string(content), d.ID); marker != "" {
 			return fail("file %s contains %q, which reveals what it is", f.Name, marker)
 		}
-		if reason := placeholdersFit(string(content), d.Honeytokens); reason != "" {
-			return fail("file %s: %s", f.Name, reason)
-		}
 		d.Files = append(d.Files, File{Name: f.Name, Format: f.Format, Content: content})
 	}
 	for _, name := range slices.Sorted(maps.Keys(examples)) {
@@ -225,37 +166,39 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 			return fail("the file %s/%s is not referenced", filesDir, name)
 		}
 	}
+	if reason := placeholdersFit(d); reason != "" {
+		return fail("%s", reason)
+	}
 	return d, nil
 }
 
-// placeholdersFit returns what is wrong if a text names a placeholder that does
-// not fit the honeytokens of the deception, or "": one for a kind of honeytoken
-// that the deception does not have, one that names a slot where the deception
-// has one honeytoken of the kind, or one that does not where it has several.
-// Slots have no keys, so which slot a name means is not checked: the guide says
-// it.
-func placeholdersFit(text string, slots []HoneytokenSlot) string {
-	var dns, urls int
-	for _, s := range slots {
-		if s.Type == honeytoken.TypeDNS {
-			dns++
-		} else {
-			urls++
+// placeholdersFit returns what is wrong with the placeholders of the guide and
+// the files of d, or "". The guide names at least one: a deception detects
+// only through a honeytoken, and its test runs a command with the placeholder.
+// Of each kind, a deception names either the one placeholder without a suffix
+// or only placeholders with one, such as Honeytoken-Domain-Database, so that
+// no two honeytokens share a word.
+func placeholdersFit(d Deception) string {
+	if !placeholder.MatchString(d.Guide) {
+		return "the guide names no placeholder of a honeytoken, so the deception detects nothing"
+	}
+	texts := []string{d.Guide}
+	for _, f := range d.Files {
+		texts = append(texts, string(f.Content))
+	}
+	bare, named := map[string]bool{}, map[string]string{}
+	for _, text := range texts {
+		for _, m := range placeholder.FindAllStringSubmatch(text, -1) {
+			if m[2] == "" {
+				bare[m[1]] = true
+			} else {
+				named[m[1]] = m[0]
+			}
 		}
 	}
-	for _, m := range placeholder.FindAllStringSubmatch(text, -1) {
-		word, kind, suffix := m[0], m[1], m[2]
-		count := dns
-		if kind == "URL" {
-			count = urls
-		}
-		switch {
-		case count == 0:
-			return word + " stands for a kind of honeytoken that the deception does not have"
-		case count == 1 && suffix != "":
-			return word + " names a slot, but the deception has one honeytoken of that kind"
-		case count > 1 && suffix == "":
-			return fmt.Sprintf("%s does not say which of the %d honeytokens of that kind it stands for", word, count)
+	for _, kind := range []string{"Domain", "URL"} {
+		if bare[kind] && named[kind] != "" {
+			return fmt.Sprintf("Honeytoken-%s stands beside %s: name every honeytoken of a kind, or none", kind, named[kind])
 		}
 	}
 	return ""
@@ -296,9 +239,6 @@ func readDir(fsys fs.FS, dir string, skipFiles bool, ok func(name string) bool) 
 }
 
 func (def deceptionDefinition) validate() error {
-	if !slices.Contains(Categories, def.Category) {
-		return fmt.Errorf("unknown category %q", def.Category)
-	}
 	if err := validText(def.Title, maxTitleLength); err != nil {
 		return fmt.Errorf("title: %w", err)
 	}
@@ -307,46 +247,6 @@ func (def deceptionDefinition) validate() error {
 	}
 	if len(def.Techniques) == 0 || honeytoken.ValidateTechniques(def.Techniques) != nil {
 		return errors.New("techniques: want at least one distinct technique of the bundled ATT&CK version")
-	}
-	if len(def.Honeytokens) > maxHoneytokens || len(def.Honeypots) > maxHoneypots {
-		return fmt.Errorf("want up to %d honeytokens and %d honeypots", maxHoneytokens, maxHoneypots)
-	}
-	if len(def.Honeytokens)+len(def.Honeypots) == 0 {
-		return errors.New("want a honeytoken or a honeypot: a deception without one detects nothing")
-	}
-	for i, h := range def.Honeytokens {
-		if !h.Type.Valid() {
-			return fmt.Errorf("honeytoken %d: unknown type %q", i+1, h.Type)
-		}
-		if err := validText(h.Label, maxLabelLength); err != nil {
-			return fmt.Errorf("honeytoken %d: label: %w", i+1, err)
-		}
-		// Creating the honeytoken names it after its label.
-		if honeytoken.ValidateName(h.Label) != nil {
-			return fmt.Errorf("honeytoken %d: label: not a valid name of a honeytoken", i+1)
-		}
-		if honeytoken.ValidateTechniques(h.Techniques) != nil {
-			return fmt.Errorf("honeytoken %d: want up to %d distinct techniques of the bundled ATT&CK version", i+1, honeytoken.MaxTechniques)
-		}
-		// Without a severity, the honeytoken has the default of its type;
-		// info is only an analyst's judgment of an incident.
-		if h.Severity != "" && !h.Severity.IsSuggested() {
-			return fmt.Errorf("honeytoken %d: the severity %q is not one of %v", i+1, h.Severity, severity.Suggested)
-		}
-	}
-	for i, h := range def.Honeypots {
-		if !h.Service.Valid() {
-			return fmt.Errorf("honeypot %d: unknown service %q", i+1, h.Service)
-		}
-		if err := validText(h.Label, maxLabelLength); err != nil {
-			return fmt.Errorf("honeypot %d: label: %w", i+1, err)
-		}
-		if honeypot.ValidateName(h.Label) != nil {
-			return fmt.Errorf("honeypot %d: label: not a valid name of a honeypot", i+1)
-		}
-	}
-	if dup := duplicateLabel(def); dup != "" {
-		return fmt.Errorf("two slots have the label %q, which would give the resources one name", dup)
 	}
 	if len(def.Files) > maxFiles {
 		return fmt.Errorf("want at most %d files", maxFiles)
@@ -360,25 +260,4 @@ func (def deceptionDefinition) validate() error {
 		return fmt.Errorf("guide: %q is not the name of a file", def.Guide)
 	}
 	return nil
-}
-
-// duplicateLabel returns a label that two honeytokens or two honeypots of the
-// definition share, or "". A honeytoken and a honeypot may share one: they are
-// different kinds of resources.
-func duplicateLabel(def deceptionDefinition) string {
-	seen := map[string]bool{}
-	for _, h := range def.Honeytokens {
-		if seen[h.Label] {
-			return h.Label
-		}
-		seen[h.Label] = true
-	}
-	seen = map[string]bool{}
-	for _, h := range def.Honeypots {
-		if seen[h.Label] {
-			return h.Label
-		}
-		seen[h.Label] = true
-	}
-	return ""
 }

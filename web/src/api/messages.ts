@@ -90,8 +90,6 @@ export function errorText(error: ApiError): string {
       return t('error.test_pending');
     case 'delivery_not_dead':
       return t('error.delivery_not_dead');
-    case 'deception_already_added':
-      return t('error.deception_already_added');
     case 'target_not_allowed':
       return t('error.target_not_allowed');
     case 'header_not_allowed':
