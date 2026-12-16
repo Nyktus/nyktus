@@ -224,3 +224,5 @@ The image of the sensor, `ghcr.io/nyktus/nyktus-sensor`, has the same version an
 ## Logs
 
 The containers log to standard output and standard error as JSON, and Docker keeps five files of 10 MB each per container. The console prints the setup URL, which holds a token, until the first administrator exists; the logs of the container therefore need the care of a secret until then.
+
+The `trigger` and the `dns` log one line at level `info` for every request. Where they stand on the internet, a flood fills the five files within minutes and pushes out what you want to read later. Set `NYKTUS_LOG_LEVEL=warn` in `.env` for them. `compose.yaml` hands that one setting to every service alike, so `warn` also silences the `info` lines of the console and the worker; to lower it only for the two, add `NYKTUS_LOG_LEVEL: warn` to the `environment` of `trigger` and `dns` in `compose.yaml` and leave `.env` alone.
