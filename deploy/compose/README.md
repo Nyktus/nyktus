@@ -66,7 +66,7 @@ There is no ACME client in this file, to keep the installation small. Use one of
   curl --cacert certs/console/fullchain.pem --resolve nyktus.example.com:443:127.0.0.1 https://nyktus.example.com/livez
   ```
 
-TLS 1.2 and 1.3 only, with the ECDHE suites of the "intermediate" profile of the [Mozilla server-side TLS guidelines](https://wiki.mozilla.org/Security/Server_Side_TLS), HTTP/2, no session tickets. Browsers are told to use HTTPS for a year (`Strict-Transport-Security` without `includeSubDomains` and `preload`: the first would bind every other host under the domain, the second is hard to undo).
+TLS 1.2 and 1.3 only, with the ECDHE suites of the "intermediate" profile of the [Mozilla server-side TLS guidelines](https://wiki.mozilla.org/Security/Server_Side_TLS), HTTP/2, no session tickets. The proxy of the console, and only it, tells browsers to use HTTPS for a year (`Strict-Transport-Security` without `includeSubDomains` and `preload`: the first would bind every other host under the domain, the second is hard to undo).
 
 ## The console
 
