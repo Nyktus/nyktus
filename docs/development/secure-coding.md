@@ -92,15 +92,6 @@ The `trigger` and `dns` roles can run as an edge, without a database, such as in
 - **Logs** hold counts once a minute: entries queued, fetched and dropped by reason, refused fetches and failed TLS handshakes.
 - **The client of the collector** reaches the addresses of `NYKTUS_COLLECTOR_EDGES`, which the operator configures and which are usually internal, so without the SSRF guard. It speaks only TLS 1.3, also in development, verifies the certificate against those of the system or only against those of `NYKTUS_COLLECTOR_CA_FILE`, reads no proxy from the environment, follows no redirect, which would send the secret elsewhere, and bounds the time and the size of every answer. Two edges with one name or one address are refused, because the place on an edge is kept by its name.
 
-### Health endpoints
-
-Operators can poll the health of a honeytoken or honeypot. This deliberately reveals state, so it is fenced:
-
-- Health checks use a dedicated health secret that is never derived from, embedded with or rotated together with the trigger value. A trigger value must never resolve on a health endpoint.
-- Unknown health secrets return `404` (or `NXDOMAIN`) with no timing or size difference that reveals anything else.
-- Response bodies are static and minimal, sent with `Cache-Control: no-store`.
-- A health check must never record an event, open an incident or raise an alert. This invariant has a dedicated test.
-
 ## HTTP handlers
 
 Every handler must satisfy the following:
@@ -280,7 +271,7 @@ Mail goes through one client, `internal/platform/smtp`; the linter rejects `net/
 - Outbound webhooks are not signed. A receiver authenticates them by a secret in the URL or a header of the channel, which HTTPS protects on the way. A signature would protect only the receiver against forged alerts, which the secret prevents as well, and most receivers check a token, not a signature; a signature scheme such as Standard Webhooks can be added if receivers ask for it.
 - The server validates its configuration at startup and refuses to run with missing or weak secrets outside development.
 - The secret of a honeypot is stored twice: as the hash by which the trigger finds the honeypot, and sealed, so that the console can show it again to those who may change honeypots. The sealed value is bound to the hash, because the identifier of the row exists only after the insert, so a value moved to another row does not open. Reading it checks that it opens to a value whose hash is the stored one, and a value that does not is never sent. The trigger and DNS roles have no access to the column, the console starts only if it holds every key in use and then seals the secrets again with the first key, so that an old key can be retired after a rotation, and the secret reaches neither a log nor an audit entry.
-- Secrets never appear in logs, error messages, URLs (except trigger and health secrets, which are designed for it) or client-side state.
+- Secrets never appear in logs, error messages, URLs (except trigger secrets, which are designed for it) or client-side state.
 
 ## Catalog
 
@@ -374,7 +365,6 @@ Before requesting review, check every item that applies to your change:
 - [ ] Every new route declares its authentication and permission. Permission is checked before the resource is loaded. The route and its `401`/`403` responses are documented in the OpenAPI specification.
 - [ ] Secrets are masked after creation and absent from logs and errors; only the secret of a honeypot is shown again, to those who may change honeypots, with an audit entry.
 - [ ] Trigger responses, over HTTP and DNS, are identical for every outcome. Trigger code resolves the few values of one request only and never enumerates the inventory.
-- [ ] Health checks cannot create events, incidents or alerts.
 - [ ] Outbound requests to user-supplied URLs use the SSRF-guarded client.
 - [ ] SQL is parameterized. Constraint errors are mapped by SQLSTATE.
 - [ ] Security-relevant writes are audited without copying sensitive values.
