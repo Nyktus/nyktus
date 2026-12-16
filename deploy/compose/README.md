@@ -74,6 +74,14 @@ TLS 1.2 and 1.3 only, with the ECDHE suites of the "intermediate" profile of the
 
 The proxy limits the sign-in routes to 10 requests a minute per client address (burst 5), and everything else to 30 requests a second. It sets `X-Forwarded-For` to the address of the connection and removes the other forwarding headers that a client sent, so a client cannot choose its address in the audit log. If another load balancer sits in front, it must append its client to the header instead, and you must list it in `NYKTUS_TRUSTED_PROXIES` of `compose.yaml`. The console sets its security headers itself (content security policy and the rest), the proxy only adds HSTS. The access log holds the path of a request, never its query string.
 
+## Sign-in and sessions
+
+Without further settings, every account signs in with a password. To sign in through an OpenID Connect provider, remove the `#` in front of the settings of the section "Sign-in and sessions" in `.env` and fill them in: `NYKTUS_OIDC_ISSUER`, `NYKTUS_OIDC_CLIENT_ID`, a client secret and at least one of `NYKTUS_OIDC_ADMIN_GROUPS`, `NYKTUS_OIDC_USER_GROUPS` and `NYKTUS_OIDC_VIEWER_GROUPS`. `NYKTUS_OIDC_SCOPES` and `NYKTUS_OIDC_GROUPS_CLAIM` are optional. With the provider on, only administrators sign in with a password, unless `NYKTUS_LOCAL_LOGIN` says `all` or `off`. `NYKTUS_SESSION_IDLE_TIMEOUT` and `NYKTUS_SESSION_MAX_AGE` set how long a session may stay idle and how long it lasts at most.
+
+`compose.yaml` hands these settings to the `console` and passes them empty when `.env` does not set them. The console reads an empty value like one that is not set, so an installation without them behaves as before. Check what arrives with `docker compose config`.
+
+The client secret stands in `.env` like the database passwords: `NYKTUS_OIDC_CLIENT_SECRET`, and `docker inspect` shows it to anyone who may run it. `NYKTUS_OIDC_CLIENT_SECRET_FILE` is passed on as well, but it is a path inside the container, and this file mounts nothing there. Use it only together with a mount of your own for the `console` service, and set only one of the two.
+
 ## The trigger
 
 The trigger is the role that the internet reaches. Choose one:
@@ -170,7 +178,11 @@ The collector logs `pulling failed` while it cannot reach an edge, and the metri
 docker compose exec db psql --username postgres --dbname nyktus --command "DELETE FROM edge_cursors WHERE edge = 'dns'"
 ```
 
-## Alert channels by mail
+## Alert channels
+
+Alert channels refuse targets in internal networks. `NYKTUS_ALERTING_ALLOWED_NETWORKS` in `.env` lists the networks, in CIDR notation and separated by commas, that channels may reach, such as the network of a SOAR platform; loopback, link-local and metadata addresses stay refused. `compose.yaml` hands the list to the `console`, which checks the target when a channel is created, and to the `worker`, which delivers the alerts.
+
+### By mail
 
 Add the `NYKTUS_SMTP_*` settings of the documentation to the `environment` of the `worker`.
 

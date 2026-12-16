@@ -87,7 +87,9 @@ services:
       db:
         condition: service_healthy
 
-  # The API and the web console. Only the proxy reaches it.
+  # The API and the web console. Only the proxy reaches it. The settings of the
+  # sign-in, the sessions and the alert networks are empty unless .env sets them,
+  # and the console reads an empty value like one that is not set.
   console:
     <<: *nyktus
     mem_limit: 512m
@@ -101,6 +103,19 @@ services:
       NYKTUS_TRIGGER_URL: ${NYKTUS_TRIGGER_URL:?set NYKTUS_TRIGGER_URL in .env}
       NYKTUS_DNS_ZONES: ${NYKTUS_DNS_ZONES:-}
       NYKTUS_TRUSTED_PROXIES: *trusted-proxies
+      NYKTUS_OIDC_ISSUER: ${NYKTUS_OIDC_ISSUER:-}
+      NYKTUS_OIDC_CLIENT_ID: ${NYKTUS_OIDC_CLIENT_ID:-}
+      NYKTUS_OIDC_CLIENT_SECRET: ${NYKTUS_OIDC_CLIENT_SECRET:-}
+      NYKTUS_OIDC_CLIENT_SECRET_FILE: ${NYKTUS_OIDC_CLIENT_SECRET_FILE:-}
+      NYKTUS_OIDC_SCOPES: ${NYKTUS_OIDC_SCOPES:-}
+      NYKTUS_OIDC_GROUPS_CLAIM: ${NYKTUS_OIDC_GROUPS_CLAIM:-}
+      NYKTUS_OIDC_ADMIN_GROUPS: ${NYKTUS_OIDC_ADMIN_GROUPS:-}
+      NYKTUS_OIDC_USER_GROUPS: ${NYKTUS_OIDC_USER_GROUPS:-}
+      NYKTUS_OIDC_VIEWER_GROUPS: ${NYKTUS_OIDC_VIEWER_GROUPS:-}
+      NYKTUS_LOCAL_LOGIN: ${NYKTUS_LOCAL_LOGIN:-}
+      NYKTUS_SESSION_IDLE_TIMEOUT: ${NYKTUS_SESSION_IDLE_TIMEOUT:-}
+      NYKTUS_SESSION_MAX_AGE: ${NYKTUS_SESSION_MAX_AGE:-}
+      NYKTUS_ALERTING_ALLOWED_NETWORKS: ${NYKTUS_ALERTING_ALLOWED_NETWORKS:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -118,6 +133,7 @@ services:
       NYKTUS_ENCRYPTION_KEYS: ${NYKTUS_ENCRYPTION_KEYS:?set NYKTUS_ENCRYPTION_KEYS in .env}
       NYKTUS_CONSOLE_URL: ${NYKTUS_CONSOLE_URL:?set NYKTUS_CONSOLE_URL in .env}
       NYKTUS_WORKER_DATABASE_URL: postgres://nyktus_worker_login:${NYKTUS_WORKER_DB_PASSWORD:?}@db/nyktus?sslmode=disable
+      NYKTUS_ALERTING_ALLOWED_NETWORKS: ${NYKTUS_ALERTING_ALLOWED_NETWORKS:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

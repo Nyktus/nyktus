@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -126,3 +127,73 @@ func TestEnvExamples_NameOnlySettingsThatTheirComposeFilePasses(t *testing.T) {
 
 // passed matches the setting of a container that is filled from one of Compose.
 var passed = regexp.MustCompile(`(?m)^\s+(NYKTUS_[A-Z0-9_]+): \$\{(NYKTUS_[A-Z0-9_]+)`)
+
+// service returns the text of one service of a compose file: from its name at
+// the first level to the next service or the next top-level key.
+func service(t *testing.T, text, name string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(text, "\n  "+name+":\n")
+	if !ok {
+		t.Fatalf("no service %q", name)
+	}
+	if end := regexp.MustCompile(`\n(  \S|\S)`).FindStringIndex(rest); end != nil {
+		rest = rest[:end[0]]
+	}
+	return rest
+}
+
+// The settings of the sign-in, the sessions and the alert networks reach the
+// service that reads them, with an empty default that the server reads like a
+// setting that is not set.
+func TestComposeFile_PassesSignInSessionAndAlertSettings(t *testing.T) {
+	t.Parallel()
+
+	text := string(readFile(t, "compose/compose.yaml"))
+	console := []string{
+		"NYKTUS_OIDC_ISSUER", "NYKTUS_OIDC_CLIENT_ID", "NYKTUS_OIDC_CLIENT_SECRET",
+		"NYKTUS_OIDC_CLIENT_SECRET_FILE", "NYKTUS_OIDC_SCOPES", "NYKTUS_OIDC_GROUPS_CLAIM",
+		"NYKTUS_OIDC_ADMIN_GROUPS", "NYKTUS_OIDC_USER_GROUPS", "NYKTUS_OIDC_VIEWER_GROUPS",
+		"NYKTUS_LOCAL_LOGIN", "NYKTUS_SESSION_IDLE_TIMEOUT", "NYKTUS_SESSION_MAX_AGE",
+		"NYKTUS_ALERTING_ALLOWED_NETWORKS",
+	}
+	tests := map[string][]string{
+		"console": console,
+		// The worker delivers the alerts, and checks the targets of channels
+		// with the same list as the console does when a channel is created.
+		"worker": {"NYKTUS_ALERTING_ALLOWED_NETWORKS"},
+	}
+	for name, settings := range tests {
+		block := service(t, text, name)
+		for _, setting := range settings {
+			if !strings.Contains(block, "\n      "+setting+": ${"+setting+":-}\n") {
+				t.Errorf("service %s does not pass %s with an empty default", name, setting)
+			}
+		}
+	}
+	// Only these services read them.
+	for _, name := range []string{"migrate", "trigger", "dns", "proxy", "trigger-proxy", "db"} {
+		block := service(t, text, name)
+		for _, setting := range console {
+			if strings.Contains(block, setting) {
+				t.Errorf("service %s passes %s, which it does not read", name, setting)
+			}
+		}
+	}
+}
+
+// Every setting that .env.example names reaches a container through compose.yaml
+// or through the file of the collector.
+func TestEnvExample_NamesOnlySettingsThatAComposeFilePasses(t *testing.T) {
+	t.Parallel()
+
+	var texts []string
+	for _, name := range []string{"compose/compose.yaml", "compose/collector.compose.yaml"} {
+		texts = append(texts, string(readFile(t, name)))
+	}
+	for _, match := range setting.FindAllStringSubmatch(string(readFile(t, "compose/.env.example")), -1) {
+		name := match[1]
+		if !slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(text, "${"+name) }) {
+			t.Errorf(".env.example names %s, which no compose file reads", name)
+		}
+	}
+}
