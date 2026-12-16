@@ -182,6 +182,8 @@ docker compose exec db psql --username postgres --dbname nyktus --command "DELET
 
 Alert channels refuse targets in internal networks. `NYKTUS_ALERTING_ALLOWED_NETWORKS` in `.env` lists the networks, in CIDR notation and separated by commas, that channels may reach, such as the network of a SOAR platform; loopback, link-local and metadata addresses stay refused. `compose.yaml` hands the list to the `console`, which checks the target when a channel is created, and to the `worker`, which delivers the alerts.
 
+A target with a certificate of your own CA needs that CA in the services as well, or the delivery fails at the certificate. Set `SSL_CERT_FILE` in `.env` to the path of the CA file **inside the container**, and mount the file there for the `console` and the `worker` yourself, as with the client secret file under [Sign-in and sessions](#sign-in-and-sessions) (a `volumes` entry such as `./ca.pem:/etc/nyktus/ca.pem:ro` in each of them). Both need it: the console checks the target when a channel is created, the worker delivers the alerts. Empty, the services use the system roots of the image.
+
 ### By mail
 
 Add the `NYKTUS_SMTP_*` settings of the documentation to the `environment` of the `worker`.
@@ -222,3 +224,5 @@ The image of the sensor, `ghcr.io/nyktus/nyktus-sensor`, has the same version an
 ## Logs
 
 The containers log to standard output and standard error as JSON, and Docker keeps five files of 10 MB each per container. The console prints the setup URL, which holds a token, until the first administrator exists; the logs of the container therefore need the care of a secret until then.
+
+The `trigger` and the `dns` log one line at level `info` for every request. Where they stand on the internet, a flood fills the five files within minutes and pushes out what you want to read later. Set `NYKTUS_LOG_LEVEL=warn` in `.env` for them. `compose.yaml` hands that one setting to every service alike, so `warn` also silences the `info` lines of the console and the worker; to lower it only for the two, add `NYKTUS_LOG_LEVEL: warn` to the `environment` of `trigger` and `dns` in `compose.yaml` and leave `.env` alone.

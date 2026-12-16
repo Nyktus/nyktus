@@ -164,6 +164,10 @@ func (w *Worker) attempt(ctx context.Context, claimed chan<- struct{}) outcome {
 	case ctx.Err() != nil && !o.claimed:
 		// The search ended with the worker, which is no failure.
 		o.err = nil
+	case !o.claimed:
+		// The worker repeats the search with a growing wait, so a database that
+		// is away for a moment recovers without help. That is no error.
+		w.logger.WarnContext(ctx, "worker: job failed", slog.Bool("claimed", o.claimed), slog.Any("error", o.err))
 	default:
 		w.logger.ErrorContext(ctx, "worker: job failed", slog.Bool("claimed", o.claimed), slog.Any("error", o.err))
 	}

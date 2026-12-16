@@ -154,13 +154,16 @@ func TestComposeFile_PassesSignInSessionAndAlertSettings(t *testing.T) {
 		"NYKTUS_OIDC_CLIENT_SECRET_FILE", "NYKTUS_OIDC_SCOPES", "NYKTUS_OIDC_GROUPS_CLAIM",
 		"NYKTUS_OIDC_ADMIN_GROUPS", "NYKTUS_OIDC_USER_GROUPS", "NYKTUS_OIDC_VIEWER_GROUPS",
 		"NYKTUS_LOCAL_LOGIN", "NYKTUS_SESSION_IDLE_TIMEOUT", "NYKTUS_SESSION_MAX_AGE",
-		"NYKTUS_ALERTING_ALLOWED_NETWORKS",
+		"NYKTUS_ALERTING_ALLOWED_NETWORKS", "SSL_CERT_FILE",
 	}
 	tests := map[string][]string{
 		"console": console,
 		// The worker delivers the alerts, and checks the targets of channels
 		// with the same list as the console does when a channel is created.
-		"worker": {"NYKTUS_ALERTING_ALLOWED_NETWORKS"},
+		//
+		// Both also verify the certificate of a target with a CA of the
+		// operator, so both get the file of that CA.
+		"worker": {"NYKTUS_ALERTING_ALLOWED_NETWORKS", "SSL_CERT_FILE"},
 	}
 	for name, settings := range tests {
 		block := service(t, text, name)
