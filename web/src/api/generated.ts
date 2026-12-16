@@ -249,6 +249,15 @@ export interface AlertDeliveryList {
   deliveries: AlertDelivery[];
 }
 
+export interface AttackTechniqueList {
+  version: string;
+  techniques: {
+    id: string;
+    name: string;
+    tactics: string[];
+  }[];
+}
+
 export interface CatalogDeceptionList {
   deceptions: CatalogDeceptionSummary[];
 }
@@ -582,6 +591,7 @@ export const operations = {
   getUser: { method: 'GET', path: '/api/v1/users/{id}', access: 'users:read', navigation: false, binary: false },
   listAPIKeys: { method: 'GET', path: '/api/v1/api-keys', access: 'api_keys:read', navigation: false, binary: false },
   listAlertChannels: { method: 'GET', path: '/api/v1/alert-channels', access: 'alert_channels:read', navigation: false, binary: false },
+  listAttackTechniques: { method: 'GET', path: '/api/v1/attack/techniques', access: 'catalog:read', navigation: false, binary: false },
   listAuditEntries: { method: 'GET', path: '/api/v1/audit-entries', access: 'audit:read', navigation: false, binary: false },
   listCatalogDeceptions: { method: 'GET', path: '/api/v1/catalog/deceptions', access: 'catalog:read', navigation: false, binary: false },
   listEvents: { method: 'GET', path: '/api/v1/events', access: 'events:read', navigation: false, binary: false },
@@ -875,6 +885,12 @@ export interface OperationTypes {
     query: Record<string, never>;
     body: undefined;
     responses: { 200: AlertChannelList };
+  };
+  listAttackTechniques: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    responses: { 200: AttackTechniqueList };
   };
   listAuditEntries: {
     path: Record<string, never>;

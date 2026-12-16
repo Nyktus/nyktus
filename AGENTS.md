@@ -78,7 +78,7 @@ Use these terms consistently in code, API and documentation:
 | Incident | Correlated events: one open incident per scenario, or per resource that has no scenario. Triage happens on incidents. |
 | Alert | The single notification sent when an incident opens. |
 
-ATT&CK techniques describe attacker behavior and are attached to honeytokens, honeypots, events and incidents.
+ATT&CK techniques describe attacker behavior and are attached to honeytokens, honeypots, events and incidents. Nyktus offers a selection of them, which `tools/attackgen/selection.txt` lists: the techniques that a deception or a honeypot can see. The console chooses them by name.
 
 ## Non-negotiable invariants
 

@@ -47,13 +47,26 @@ export function sessionBody(role: 'admin' | 'user' | 'viewer' = 'admin', name = 
   };
 }
 
+/** A few techniques of ATT&CK, as the server lists them: ordered by identifier, with the tactics in the order of the matrix. */
+export const attackTechniques = [
+  { id: 'T1021.004', name: 'Remote Services: SSH', tactics: ['Lateral Movement'] },
+  { id: 'T1078', name: 'Valid Accounts', tactics: ['Initial Access', 'Persistence'] },
+  { id: 'T1110', name: 'Brute Force', tactics: ['Credential Access'] },
+  { id: 'T1110.001', name: 'Brute Force: Password Guessing', tactics: ['Credential Access'] },
+  { id: 'T1213', name: 'Data from Information Repositories', tactics: ['Collection'] },
+  { id: 'T1595', name: 'Active Scanning', tactics: ['Reconnaissance'] },
+];
+
 /**
  * A server for tests: it answers by method and path, such as 'GET /api/v1/session',
  * records every request and answers an unknown route with a 404, like the console.
  */
 export function fakeServer(routes: Record<string, Handler>) {
   const requests: Recorded[] = [];
-  const handlers = new Map<string, Handler>(Object.entries(routes));
+  // The techniques of ATT&CK are the same for everyone, and every page that shows or chooses one asks for them.
+  const handlers = new Map<string, Handler>(
+    Object.entries({ 'GET /api/v1/attack/techniques': () => json(200, { version: '20.0', techniques: attackTechniques }), ...routes }),
+  );
   return {
     requests,
     /** Replaces or adds the answer to a route. */

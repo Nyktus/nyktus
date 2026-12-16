@@ -9,10 +9,11 @@ import { computed, ref, watch } from 'vue';
 import type { ApiError } from '../api/errors';
 import type { Honeytoken, OperationTypes } from '../api/generated';
 import { fieldText } from '../api/messages';
+import { sameTechniques } from '../attackTechniques';
 import { t } from '../i18n';
 import ScenarioSelect from './ScenarioSelect.vue';
+import TechniquePicker from './TechniquePicker.vue';
 import { honeytokenTypes, severities } from '../resourceChoices';
-import { parseTechniques } from '../techniques';
 
 type Create = OperationTypes['createHoneytoken']['body'];
 type Update = OperationTypes['updateHoneytoken']['body'];
@@ -37,7 +38,7 @@ const name = ref(props.existing?.name ?? '');
 const notes = ref(props.existing?.notes ?? '');
 const enabled = ref(props.existing?.enabled ?? true);
 const redirect = ref(props.existing?.redirect_url ?? '');
-const techniques = ref(props.existing?.techniques.join(', ') ?? '');
+const techniques = ref<string[]>([...(props.existing?.techniques ?? [])]);
 // An empty choice at creation means the default of the type.
 const severity = ref<Honeytoken['severity'] | ''>(props.existing?.severity ?? '');
 const scenarioId = ref('');
@@ -57,10 +58,7 @@ function forget(field: string): void {
 }
 const refusedAt = (field: string) => (refused.value?.field === field ? fieldText(refused.value) : undefined);
 
-const parsed = computed(() => parseTechniques(techniques.value));
-const problem = computed(() =>
-  parsed.value.invalid.length > 0 ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') }) : refusedAt('techniques'),
-);
+const problem = computed(() => refusedAt('techniques'));
 const redirectProblem = computed(() => refusedAt('redirect_url'));
 const showRedirect = computed(() => type.value === 'web_url');
 
@@ -76,7 +74,7 @@ function send(): void {
   const target = redirect.value.trim();
   const existing = props.existing;
   if (existing === undefined) {
-    const body: Create = { type: type.value, name: trimmed, notes: notes.value, enabled: enabled.value, techniques: parsed.value.ids };
+    const body: Create = { type: type.value, name: trimmed, notes: notes.value, enabled: enabled.value, techniques: techniques.value };
     if (showRedirect.value && target !== '') {
       body.redirect_url = target;
     }
@@ -103,8 +101,8 @@ function send(): void {
   if (existing.type === 'web_url' && target !== (existing.redirect_url ?? '')) {
     body.redirect_url = target === '' ? null : target;
   }
-  if (parsed.value.ids.join(',') !== existing.techniques.join(',')) {
-    body.techniques = parsed.value.ids;
+  if (!sameTechniques(techniques.value, existing.techniques)) {
+    body.techniques = techniques.value;
   }
   if (severity.value !== '' && severity.value !== existing.severity) {
     body.severity = severity.value;
@@ -168,21 +166,7 @@ function send(): void {
       </select>
     </div>
 
-    <div class="field">
-      <label for="techniques">{{ t('field.techniques') }}</label>
-      <input
-        id="techniques"
-        v-model="techniques"
-        type="text"
-        class="mono"
-        autocomplete="off"
-        spellcheck="false"
-        aria-describedby="techniques-hint"
-        :aria-invalid="problem !== undefined"
-      />
-      <span id="techniques-hint" class="hint">{{ t('honeytokens.techniquesHint') }}</span>
-      <span v-if="problem" class="hint problem" role="alert">{{ problem }}</span>
-    </div>
+    <TechniquePicker v-model="techniques" :hint="t('honeytokens.techniquesHint')" :problem="problem" />
 
     <ScenarioSelect v-if="existing === undefined" v-model="scenarioId" :preselected="scenario" />
 

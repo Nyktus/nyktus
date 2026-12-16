@@ -15,11 +15,12 @@ func TestRejection_NamesTheField(t *testing.T) {
 	f := newFixture(t)
 
 	for body, field := range map[string]string{
-		`{"service": "ftp", "name": "a"}`:                          "service",
-		`{"service": "ssh", "name": " a"}`:                         "name",
-		`{"service": "ssh", "name": "a", "notes": "\u0000"}`:       "notes",
-		`{"service": "ssh", "name": "a", "techniques": ["T9999"]}`: "techniques",
-		`{"service": "ssh", "name": "a", "severity": "urgent"}`:    "severity",
+		`{"service": "ftp", "name": "a"}`:                              "service",
+		`{"service": "ssh", "name": " a"}`:                             "name",
+		`{"service": "ssh", "name": "a", "notes": "\u0000"}`:           "notes",
+		`{"service": "ssh", "name": "a", "techniques": ["T9999"]}`:     "techniques",
+		`{"service": "ssh", "name": "a", "techniques": ["T1003.001"]}`: "techniques",
+		`{"service": "ssh", "name": "a", "severity": "urgent"}`:        "severity",
 	} {
 		rec := f.serve(t, f.h.Create, http.MethodPost, "/api/v1/honeypots", "", body)
 		if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Code != "invalid_request" || got.Field != field {

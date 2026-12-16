@@ -11,6 +11,7 @@ import { ApiError } from '../api/errors';
 import type { Honeypot, OperationTypes } from '../api/generated';
 import { errorText, shownAtField } from '../api/messages';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import TechniqueNames from '../components/TechniqueNames.vue';
 import HoneypotForm from '../components/HoneypotForm.vue';
 import HoneypotStatusBadge from '../components/HoneypotStatusBadge.vue';
 import ScenarioAssignment from '../components/ScenarioAssignment.vue';
@@ -175,7 +176,7 @@ onBeforeUnmount(discard);
           <dt>{{ t('honeypots.sensorVersion') }}</dt>
           <dd class="mono">{{ honeypot.sensor_version ?? t('common.none') }}</dd>
           <dt>{{ t('field.techniques') }}</dt>
-          <dd class="mono">{{ honeypot.techniques.length === 0 ? t('common.none') : honeypot.techniques.join(', ') }}</dd>
+          <dd><TechniqueNames :ids="honeypot.techniques" /></dd>
           <dt>{{ t('field.scenario') }}</dt>
           <dd>
             <ScenarioAssignment

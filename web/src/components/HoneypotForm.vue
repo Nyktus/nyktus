@@ -9,10 +9,11 @@ import { computed, ref, watch } from 'vue';
 import type { ApiError } from '../api/errors';
 import type { Honeypot, OperationTypes } from '../api/generated';
 import { fieldText } from '../api/messages';
+import { sameTechniques } from '../attackTechniques';
 import { t } from '../i18n';
 import ScenarioSelect from './ScenarioSelect.vue';
+import TechniquePicker from './TechniquePicker.vue';
 import { honeypotServices, severities } from '../resourceChoices';
-import { parseTechniques } from '../techniques';
 
 type Create = OperationTypes['createHoneypot']['body'];
 type Update = OperationTypes['updateHoneypot']['body'];
@@ -36,12 +37,11 @@ const service = ref<Honeypot['service']>(props.existing?.service ?? 'ssh');
 const name = ref(props.existing?.name ?? '');
 const notes = ref(props.existing?.notes ?? '');
 const enabled = ref(props.existing?.enabled ?? true);
-const techniques = ref(props.existing?.techniques.join(', ') ?? '');
+const techniques = ref<string[]>([...(props.existing?.techniques ?? [])]);
 // An empty choice at creation means the default of the server.
 const severity = ref<Honeypot['severity'] | ''>(props.existing?.severity ?? '');
 const scenarioId = ref('');
 
-const parsed = computed(() => parseTechniques(techniques.value));
 // What the server refused stays at its field until the user changes that field.
 const refused = ref(props.rejected);
 watch(
@@ -53,13 +53,7 @@ watch(techniques, () => {
     refused.value = undefined;
   }
 });
-const problem = computed(() =>
-  parsed.value.invalid.length > 0
-    ? t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') })
-    : refused.value?.field === 'techniques'
-      ? fieldText(refused.value)
-      : undefined,
-);
+const problem = computed(() => (refused.value?.field === 'techniques' ? fieldText(refused.value) : undefined));
 
 const nameMissing = ref(false);
 
@@ -72,7 +66,7 @@ function send(): void {
   }
   const existing = props.existing;
   if (existing === undefined) {
-    const body: Create = { service: service.value, name: trimmed, notes: notes.value, enabled: enabled.value, techniques: parsed.value.ids };
+    const body: Create = { service: service.value, name: trimmed, notes: notes.value, enabled: enabled.value, techniques: techniques.value };
     if (severity.value !== '') {
       body.severity = severity.value;
     }
@@ -93,8 +87,8 @@ function send(): void {
   if (enabled.value !== existing.enabled) {
     body.enabled = enabled.value;
   }
-  if (parsed.value.ids.join(',') !== existing.techniques.join(',')) {
-    body.techniques = parsed.value.ids;
+  if (!sameTechniques(techniques.value, existing.techniques)) {
+    body.techniques = techniques.value;
   }
   if (severity.value !== '' && severity.value !== existing.severity) {
     body.severity = severity.value;
@@ -139,21 +133,7 @@ function send(): void {
       </select>
     </div>
 
-    <div class="field">
-      <label for="techniques">{{ t('field.techniques') }}</label>
-      <input
-        id="techniques"
-        v-model="techniques"
-        type="text"
-        class="mono"
-        autocomplete="off"
-        spellcheck="false"
-        aria-describedby="techniques-hint"
-        :aria-invalid="problem !== undefined"
-      />
-      <span id="techniques-hint" class="hint">{{ t('honeytokens.techniquesHint') }}</span>
-      <span v-if="problem" class="hint problem" role="alert">{{ problem }}</span>
-    </div>
+    <TechniquePicker v-model="techniques" :hint="t('honeypots.techniquesHint')" :problem="problem" />
 
     <ScenarioSelect v-if="existing === undefined" v-model="scenarioId" :preselected="scenario" />
 

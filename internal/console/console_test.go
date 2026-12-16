@@ -66,6 +66,7 @@ func deps(db Pinger) Deps {
 			Update: http.NotFoundHandler(), Delete: http.NotFoundHandler(), ReplaceSecret: http.NotFoundHandler(), ReadSecret: http.NotFoundHandler(),
 			AssignScenario: http.NotFoundHandler(), DetachScenario: http.NotFoundHandler(),
 		},
+		Techniques: http.NotFoundHandler(),
 		Scenarios: Scenarios{
 			List: http.NotFoundHandler(), Get: http.NotFoundHandler(), Create: http.NotFoundHandler(),
 			Update: http.NotFoundHandler(), Delete: http.NotFoundHandler(),

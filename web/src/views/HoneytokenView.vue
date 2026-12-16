@@ -11,6 +11,7 @@ import { ApiError } from '../api/errors';
 import type { Honeytoken, OperationTypes } from '../api/generated';
 import { errorText, shownAtField } from '../api/messages';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import TechniqueNames from '../components/TechniqueNames.vue';
 import CopyButton from '../components/CopyButton.vue';
 import HoneytokenForm from '../components/HoneytokenForm.vue';
 import QrCode from '../components/QrCode.vue';
@@ -179,7 +180,7 @@ onMounted(load);
             <dd>{{ honeytoken.redirect_url ?? t('common.none') }}</dd>
           </template>
           <dt>{{ t('field.techniques') }}</dt>
-          <dd class="mono">{{ honeytoken.techniques.length === 0 ? t('common.none') : honeytoken.techniques.join(', ') }}</dd>
+          <dd><TechniqueNames :ids="honeytoken.techniques" /></dd>
           <dt>{{ t('field.scenario') }}</dt>
           <dd>
             <ScenarioAssignment

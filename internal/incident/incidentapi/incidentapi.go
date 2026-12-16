@@ -418,7 +418,7 @@ var (
 	statusRule     = "status must be open, acknowledged or closed"
 	severityRule   = "severity_override must be info, low, medium, high, critical or null"
 	notesRule      = fmt.Sprintf("notes must have at most %d characters; line breaks and tabs are the only control or format characters allowed", incident.MaxNotesLength)
-	techniquesRule = fmt.Sprintf("techniques_override must list at most %d distinct ATT&CK technique identifiers, such as T1078 or T1003.001, or be null", honeytoken.MaxTechniques)
+	techniquesRule = fmt.Sprintf("techniques_override must list at most %d distinct ATT&CK technique identifiers of GET /api/v1/attack/techniques, such as T1078 or T1110.001, or be null", honeytoken.MaxTechniques)
 )
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, err error) {

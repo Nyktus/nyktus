@@ -11,6 +11,7 @@ import { ApiError } from '../api/errors';
 import type { Event } from '../api/generated';
 import { errorText } from '../api/messages';
 import ResourceRef from '../components/ResourceRef.vue';
+import TechniqueNames from '../components/TechniqueNames.vue';
 import SeverityBadge from '../components/SeverityBadge.vue';
 import TimeStamp from '../components/TimeStamp.vue';
 import UntrustedText from '../components/UntrustedText.vue';
@@ -80,7 +81,7 @@ onMounted(load);
           <dt v-if="event.honeytoken_type !== null">{{ t('field.type') }}</dt>
           <dd v-if="event.honeytoken_type !== null">{{ t(`honeytokenType.${event.honeytoken_type}`) }}</dd>
           <dt>{{ t('field.techniques') }}</dt>
-          <dd class="mono">{{ event.techniques.length === 0 ? t('common.none') : event.techniques.join(', ') }}</dd>
+          <dd><TechniqueNames :ids="event.techniques" /></dd>
           <dt>{{ t('field.recorded') }}</dt>
           <dd><TimeStamp :value="event.recorded_at" /></dd>
           <template v-if="event.occurred_at !== event.recorded_at">

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nyktus.org/nyktus/internal/alerting/alertingapi"
+	"nyktus.org/nyktus/internal/attack/attackapi"
 	"nyktus.org/nyktus/internal/audit/auditapi"
 	"nyktus.org/nyktus/internal/auth/account"
 	"nyktus.org/nyktus/internal/auth/apikey/apikeyapi"
@@ -167,6 +168,7 @@ func New(ctx context.Context, o Options) (http.Handler, error) {
 			Get:  http.HandlerFunc(cat.Get),
 			File: http.HandlerFunc(cat.File),
 		},
+		Techniques: http.HandlerFunc(attackapi.NewHandler().List),
 		Honeytokens: Honeytokens{
 			List:   http.HandlerFunc(t.List),
 			Get:    http.HandlerFunc(t.Get),
