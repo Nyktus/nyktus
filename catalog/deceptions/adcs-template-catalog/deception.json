@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "adcs-template-catalog",
   "category": "identity",
-  "title": {
-    "en": "Catalog of certificate templates",
-    "de": "Katalog der Zertifikatvorlagen"
-  },
-  "summary": {
-    "en": "An internal page that lists the certificate templates of a certification authority and links to the enrollment, plus the same link as a bookmark. Following it raises an event.",
-    "de": "Eine interne Seite, die die Zertifikatvorlagen einer Zertifizierungsstelle auflistet und auf die Anforderung verweist, dazu derselbe Link als Lesezeichen. Wer ihm folgt, löst ein Ereignis aus."
-  },
+  "title": "Catalog of certificate templates",
+  "summary": "An internal page that lists the certificate templates of a certification authority and links to the enrollment, plus the same link as a bookmark. Following it raises an event.",
   "techniques": ["T1649"],
   "engage_activities": ["EAC0005", "EAC0022"],
   "honeytokens": [
     {
-      "label": {"en": "Enrollment page", "de": "Anforderungsseite"},
+      "label": "Enrollment page",
       "type": "web_url",
       "techniques": ["T1649"],
       "severity": "high"
@@ -25,5 +19,5 @@
     {"name": "Certificate-templates.html", "format": "html", "file": "Certificate-templates.html"},
     {"name": "Certificate-enrollment.html", "format": "html", "file": "Certificate-enrollment.html"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

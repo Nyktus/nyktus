@@ -411,13 +411,11 @@ export interface Scenario {
 export interface ApplyDeceptionRequest {
   name: string;
   notes?: string;
-  language?: 'en' | 'de';
   create_resources?: boolean;
 }
 
 export interface AddDeceptionRequest {
   deception_id: string;
-  language?: 'en' | 'de';
   create_resources?: boolean;
 }
 
@@ -851,7 +849,7 @@ export interface OperationTypes {
   };
   getCatalogDeception: {
     path: { id: string };
-    query: { lang?: 'en' | 'de' };
+    query: Record<string, never>;
     body: undefined;
     responses: { 200: CatalogDeception };
   };
@@ -947,7 +945,7 @@ export interface OperationTypes {
   };
   listCatalogDeceptions: {
     path: Record<string, never>;
-    query: { lang?: 'en' | 'de' };
+    query: Record<string, never>;
     body: undefined;
     responses: { 200: CatalogDeceptionList };
   };

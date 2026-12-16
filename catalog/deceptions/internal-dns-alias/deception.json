@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "internal-dns-alias",
   "category": "network",
-  "title": {
-    "en": "Internal name that points to a honeytoken",
-    "de": "Interner Name, der auf ein Honeytoken zeigt"
-  },
-  "summary": {
-    "en": "A name in the internal DNS zone, such as vault or backup01, that points to the name of a DNS honeytoken. Looking up the name raises an event.",
-    "de": "Ein Name in der internen DNS-Zone, etwa vault oder backup01, der auf den Namen eines DNS-Honeytokens zeigt. Wer den Namen nachschlägt, löst ein Ereignis aus."
-  },
+  "title": "Internal name that points to a honeytoken",
+  "summary": "A name in the internal DNS zone, such as vault or backup01, that points to the name of a DNS honeytoken. Looking up the name raises an event.",
   "techniques": ["T1018"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Target of the alias", "de": "Ziel des Alias"},
+      "label": "Target of the alias",
       "type": "dns",
       "techniques": ["T1018"],
       "severity": "high"
@@ -22,5 +16,5 @@
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

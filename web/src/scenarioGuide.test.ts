@@ -94,16 +94,6 @@ describe('what a deception asks for, in a scenario', () => {
     const { wrapper } = await boot(server(), '/catalog/database-credentials');
     expect(wrapper.findAll('a.button').filter((a) => (a.attributes('href') ?? '').includes('/new?'))).toHaveLength(0);
   });
-
-  test('speaks German with the German texts of the console', async () => {
-    const { wrapper, i18n } = await boot(server(), path);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.get('.story h4').text()).toBe('Das verlangt die Deception');
-    expect(wrapper.findAll('.story a.button')[0]?.text()).toBe('Anlegen');
-    expect(wrapper.findAll('.story a.button')[0]?.attributes('aria-label')).toBe('„Database host“ anlegen');
-    expect(wrapper.get('.story').text()).toContain('Den Wert finden Sie unten in der Tabelle „Honeytokens dieses Szenarios“.');
-  });
 });
 
 describe('the honeytokens and honeypots of a scenario', () => {

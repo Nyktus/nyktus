@@ -459,12 +459,12 @@ describe('a user who is signed in', () => {
     expect(router.currentRoute.value.fullPath).toBe('/');
   });
 
-  test('chooses the language on the account page, which the page then speaks', async () => {
+  // The choice of the language appears once the console has a second one.
+  test('offers no choice of the language while English is the only one', async () => {
     const { wrapper } = await boot(server(), '/account');
+    expect(wrapper.get('h1').text()).toBe('Your account');
     expect(wrapper.find('header select').exists(), 'the frame has no language choice').toBe(false);
-    await wrapper.get('#language').setValue('de');
-    expect(wrapper.get('h1').text()).toBe('Ihr Konto');
-    expect(document.documentElement.lang).toBe('de');
-    expect(wrapper.get('.account button').text()).toBe('Abmelden');
+    expect(wrapper.find('#language').exists(), 'the account page has no language choice').toBe(false);
+    expect(document.documentElement.lang).toBe('en');
   });
 });

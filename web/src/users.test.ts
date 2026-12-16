@@ -613,13 +613,3 @@ describe('an account', () => {
     });
   });
 });
-
-describe('the pages in German', () => {
-  test('speak German and keep the values as they are', async () => {
-    const { wrapper, i18n } = await boot(server(), path);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Konto \u00E4ndern');
-    expect(wrapper.text()).toContain('jane@example.com');
-  });
-});

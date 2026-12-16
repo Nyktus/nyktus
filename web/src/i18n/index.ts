@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { ref } from 'vue';
-import { de } from './de';
 import { en, type MessageKey } from './en';
 import { initialLocale, rememberLocale, type Locale } from './preference';
 
@@ -10,7 +9,7 @@ export type { MessageKey } from './en';
 export { locales, type Locale } from './preference';
 
 /** The names of the languages, each in its own language. */
-export const languageNames: Record<Locale, string> = { en: 'English', de: 'Deutsch' };
+export const languageNames: Record<Locale, string> = { en: 'English' };
 
 type Placeholders<S extends string> = S extends `${string}{${infer P}}${infer Rest}` ? P | Placeholders<Rest> : never;
 
@@ -24,7 +23,7 @@ type Params<K extends MessageKey> = [Placeholders<(typeof en)[K]>] extends [neve
   ? []
   : [params: Record<Placeholders<(typeof en)[K]>, string | number>];
 
-const catalogs: Record<Locale, Record<MessageKey, string>> = { en, de };
+const catalogs: Record<Locale, Record<MessageKey, string>> = { en };
 
 export const locale = ref<Locale>(initialLocale(globalThis.navigator?.languages ?? []));
 

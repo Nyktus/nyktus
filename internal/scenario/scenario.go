@@ -56,7 +56,6 @@ var (
 	ErrInvalidNotes            = errors.New("invalid scenario notes")
 	ErrInvalidEngageActivities = errors.New("invalid Engage activities")
 	ErrInvalidRemoval          = errors.New("invalid removal of the resources of a scenario")
-	ErrInvalidLanguage         = errors.New("invalid language")
 )
 
 // Scenario is a stored scenario.

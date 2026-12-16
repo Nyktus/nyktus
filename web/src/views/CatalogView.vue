@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from '../components/HelpLink.vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '../api/client';
 import { ApiError } from '../api/errors';
 import type { CatalogDeceptionSummary } from '../api/generated';
 import { errorText } from '../api/messages';
-import { locale, t } from '../i18n';
+import { t } from '../i18n';
 
 type Category = CatalogDeceptionSummary['category'];
 
@@ -20,30 +20,16 @@ const category = ref<'' | Category>('');
 
 const shown = computed(() => (deceptions.value ?? []).filter((entry) => category.value === '' || entry.category === category.value));
 
-// The catalog is the same in every installation and is not paged. The answer to the last question is the one that counts.
-let asked = 0;
-
+// The catalog is the same in every installation and is not paged.
 async function load(): Promise<void> {
-  const mine = ++asked;
-  error.value = undefined;
   try {
-    const body = (await api.call('listCatalogDeceptions', { query: { lang: locale.value } })).body.deceptions;
-    if (mine === asked) {
-      deceptions.value = body;
-    }
+    deceptions.value = (await api.call('listCatalogDeceptions', {})).body.deceptions;
   } catch (failure) {
-    if (mine === asked) {
-      error.value = errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
-    }
+    error.value = errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
   }
 }
 
 onMounted(load);
-// A list in another language than the console shows is dropped, so that it never shows texts of the language before.
-watch(locale, () => {
-  deceptions.value = undefined;
-  void load();
-});
 </script>
 
 <template>

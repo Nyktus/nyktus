@@ -13,16 +13,14 @@ import (
 	"nyktus.org/nyktus/internal/catalog"
 )
 
-// The outline that every guide follows, in the order of its sections, in each
-// language. A section "Removing" stands between "Testing" and "Limits" where a
-// deception leaves traces in the system that the administrator has to clean
-// up. Both languages have the same sections in the same order, so that a
-// reader, and a tool that reads a guide by section, finds the same thing in
-// each.
-var (
-	outline  = map[string][]string{"en": {"Story", "Setup", "Testing", "Limits"}, "de": {"Geschichte", "Umsetzung", "Testen", "Grenzen"}}
-	removing = map[string]string{"en": "Removing", "de": "Entfernen"}
-)
+// The outline that every guide follows, in the order of its sections. A
+// section "Removing" stands between "Testing" and "Limits" where a deception
+// leaves traces in the system that the administrator has to clean up. Every
+// guide has the same sections, so that a reader, and a tool that reads a guide
+// by section, finds the same thing in each.
+var outline = []string{"Story", "Setup", "Testing", "Limits"}
+
+const removing = "Removing"
 
 // maxGuideLines is the length of a guide in lines, by group. The groups are
 // recipes with many commands (the directory) and everything else.
@@ -79,8 +77,8 @@ func lineCount(md string) int {
 }
 
 // outlineProblem returns what is wrong with the headings of a guide, or "".
-func outlineProblem(md, lang string, allowSteps bool) string {
-	want := slices.Clone(outline[lang])
+func outlineProblem(md string, allowSteps bool) string {
+	want := slices.Clone(outline)
 	hs := headings(md)
 	var h2 []string
 	seen := map[string]bool{}
@@ -103,8 +101,8 @@ func outlineProblem(md, lang string, allowSteps bool) string {
 		}
 	}
 	// "Removing" is optional, between "Testing" and "Limits".
-	if slices.Contains(h2, removing[lang]) {
-		want = slices.Insert(want, 3, removing[lang])
+	if slices.Contains(h2, removing) {
+		want = slices.Insert(want, 3, removing)
 	}
 	if !slices.Equal(h2, want) {
 		return fmt.Sprintf("the sections are %q, want %q", h2, want)
@@ -112,26 +110,12 @@ func outlineProblem(md, lang string, allowSteps bool) string {
 	return ""
 }
 
-func headingLevels(md string) []int {
-	var levels []int
-	for _, h := range headings(md) {
-		levels = append(levels, h.level)
-	}
-	return levels
-}
-
 func TestEmbeddedCatalog_GuidesFollowTheOutline(t *testing.T) {
 	t.Parallel()
 
 	for _, d := range load(t).Deceptions() {
-		steps := guideGroup(d) != "other"
-		for _, lang := range catalog.Languages {
-			if p := outlineProblem(d.Guide[lang], lang, steps); p != "" {
-				t.Errorf("%s: guide %s: %s", d.ID, lang, p)
-			}
-		}
-		if !slices.Equal(headingLevels(d.Guide["en"]), headingLevels(d.Guide["de"])) {
-			t.Errorf("%s: the guides have different headings: en %v, de %v", d.ID, headingLevels(d.Guide["en"]), headingLevels(d.Guide["de"]))
+		if p := outlineProblem(d.Guide, guideGroup(d) != "other"); p != "" {
+			t.Errorf("%s: %s", d.ID, p)
 		}
 	}
 }
@@ -159,12 +143,9 @@ func TestOutlineProblem_RejectsWhatBreaksTheOutline(t *testing.T) {
 		{"a heading in a code block", ok + "\n```\n# comment\n```\n", false, false},
 	}
 	for _, tt := range tests {
-		if got := outlineProblem(tt.md, "en", tt.steps); (got != "") != tt.bad {
+		if got := outlineProblem(tt.md, tt.steps); (got != "") != tt.bad {
 			t.Errorf("%s: outlineProblem = %q, want a problem: %v", tt.name, got, tt.bad)
 		}
-	}
-	if outlineProblem(ok, "de", false) == "" {
-		t.Error("an English outline passes as German")
 	}
 }
 
@@ -173,10 +154,8 @@ func TestEmbeddedCatalog_GuidesStayShort(t *testing.T) {
 
 	for _, d := range load(t).Deceptions() {
 		limit := maxGuideLines[guideGroup(d)]
-		for _, lang := range catalog.Languages {
-			if n := lineCount(d.Guide[lang]); n > limit {
-				t.Errorf("%s: guide %s has %d lines, want at most %d for %s", d.ID, lang, n, limit, guideGroup(d))
-			}
+		if n := lineCount(d.Guide); n > limit {
+			t.Errorf("%s: the guide has %d lines, want at most %d for %s", d.ID, n, limit, guideGroup(d))
 		}
 	}
 }
@@ -186,7 +165,7 @@ func TestEmbeddedCatalog_GuidesStayShort(t *testing.T) {
 var placeholderWord = regexp.MustCompile(`Honeytoken-[A-Za-z0-9-]*`)
 
 // standardWord finds a placeholder of the catalog in prose, where it does not
-// belong. A German compound such as "Honeytoken-Name" is no placeholder.
+// belong. A compound such as "Honeytoken-Name" is no placeholder.
 var standardWord = regexp.MustCompile(`Honeytoken-(?:Domain|URL)\b`)
 
 // placeholderSlot is a placeholder that names a slot, such as
@@ -201,7 +180,7 @@ var standardPlaceholder = regexp.MustCompile(`^Honeytoken-(?:Domain|URL)(?:-[A-Z
 // that the files of the deception hold, and the label of each of its
 // honeytokens where it has several of a kind, stand in the guide: it is what
 // says which honeytoken belongs to which placeholder.
-func placeholderProblem(guide, lang string, d catalog.Deception) string {
+func placeholderProblem(guide string, d catalog.Deception) string {
 	if w := standardWord.FindString(prose(guide)); w != "" {
 		return fmt.Sprintf("the placeholder %s stands outside code", w)
 	}
@@ -228,13 +207,9 @@ func placeholderProblem(guide, lang string, d catalog.Deception) string {
 		}
 	}
 	if dns > 1 || urls > 1 {
-		open, closing := `"`, `"`
-		if lang == "de" {
-			open, closing = "„", "“"
-		}
 		for _, h := range d.Honeytokens {
-			if !strings.Contains(guide, open+h.Label[lang]+closing) {
-				return fmt.Sprintf("the guide does not name the honeytoken %s%s%s in quotation marks", open, h.Label[lang], closing)
+			if !strings.Contains(guide, `"`+h.Label+`"`) {
+				return fmt.Sprintf("the guide does not name the honeytoken %q in quotation marks", h.Label)
 			}
 		}
 	}
@@ -245,10 +220,8 @@ func TestEmbeddedCatalog_GuidesTellWhichPlaceholderBelongsToWhichHoneytoken(t *t
 	t.Parallel()
 
 	for _, d := range load(t).Deceptions() {
-		for _, lang := range catalog.Languages {
-			if p := placeholderProblem(d.Guide[lang], lang, d); p != "" {
-				t.Errorf("%s: guide %s: %s", d.ID, lang, p)
-			}
+		if p := placeholderProblem(d.Guide, d); p != "" {
+			t.Errorf("%s: %s", d.ID, p)
 		}
 	}
 }
@@ -256,10 +229,9 @@ func TestEmbeddedCatalog_GuidesTellWhichPlaceholderBelongsToWhichHoneytoken(t *t
 func TestPlaceholderProblem_RejectsWhatBreaksThePromise(t *testing.T) {
 	t.Parallel()
 
-	label := func(en string) catalog.Text { return catalog.Text{"en": en, "de": en} }
-	one := catalog.Deception{Honeytokens: []catalog.HoneytokenSlot{{Label: label("Server"), Type: "dns"}}}
+	one := catalog.Deception{Honeytokens: []catalog.HoneytokenSlot{{Label: "Server", Type: "dns"}}}
 	two := catalog.Deception{
-		Honeytokens: []catalog.HoneytokenSlot{{Label: label("Server"), Type: "dns"}, {Label: label("Gateway"), Type: "dns"}},
+		Honeytokens: []catalog.HoneytokenSlot{{Label: "Server", Type: "dns"}, {Label: "Gateway", Type: "dns"}},
 		Files:       []catalog.File{{Name: "a", Content: []byte("host Honeytoken-Domain-Gateway")}},
 	}
 	tests := []struct {
@@ -270,7 +242,7 @@ func TestPlaceholderProblem_RejectsWhatBreaksThePromise(t *testing.T) {
 	}{
 		{"a placeholder in code", "Replace `Honeytoken-Domain`.", one, false},
 		{"a placeholder in prose", "Replace Honeytoken-Domain.", one, true},
-		{"a German compound is no placeholder", "Der Honeytoken-Name und das Honeytoken-Typ.", one, false},
+		{"a compound is no placeholder", "The Honeytoken-Name and the Honeytoken-Type.", one, false},
 		{"a misspelled placeholder", "Replace `Honeytoken-domain`.", one, true},
 		{"an unknown kind", "Replace `Honeytoken-Host`.", one, true},
 		{"labels and placeholders named", "`Honeytoken-Domain-Gateway`: \"Gateway\", \"Server\"", two, false},
@@ -279,136 +251,8 @@ func TestPlaceholderProblem_RejectsWhatBreaksThePromise(t *testing.T) {
 		{"a label that is no quotation", "`Honeytoken-Domain-Gateway`: Gateway, Server", two, true},
 	}
 	for _, tt := range tests {
-		if got := placeholderProblem(tt.guide, "en", tt.d); (got != "") != tt.bad {
+		if got := placeholderProblem(tt.guide, tt.d); (got != "") != tt.bad {
 			t.Errorf("%s: placeholderProblem = %q, want a problem: %v", tt.name, got, tt.bad)
-		}
-	}
-}
-
-// codeProblem returns what differs in the code of two guides, or "". Commands,
-// file names and values are the same in both languages; only the prose is
-// translated, so a command cannot send the administrator of one language to
-// something else than the other.
-func codeProblem(en, de string) string {
-	if a, b := fenced.FindAllString(en, -1), fenced.FindAllString(de, -1); !slices.Equal(a, b) {
-		return "the code blocks differ"
-	}
-	a, b := inlineCode.FindAllString(withoutBlocks(en), -1), inlineCode.FindAllString(withoutBlocks(de), -1)
-	slices.Sort(a)
-	slices.Sort(b)
-	if !slices.Equal(a, b) {
-		return fmt.Sprintf("the code differs\nen: %q\nde: %q", a, b)
-	}
-	return ""
-}
-
-// withoutBlocks returns a text without its code blocks, but with its inline code.
-func withoutBlocks(md string) string { return fenced.ReplaceAllString(md, "") }
-
-func TestEmbeddedCatalog_GuidesNameTheSameCodeInBothLanguages(t *testing.T) {
-	t.Parallel()
-
-	for _, d := range load(t).Deceptions() {
-		if p := codeProblem(d.Guide["en"], d.Guide["de"]); p != "" {
-			t.Errorf("%s: %s", d.ID, p)
-		}
-	}
-}
-
-func TestCodeProblem_RejectsCodeThatDiffers(t *testing.T) {
-	t.Parallel()
-
-	const en = "Run `ls`.\n\n```sh\nls\n```\n"
-	if p := codeProblem(en, "Führen Sie `ls` aus.\n\n```sh\nls\n```\n"); p != "" {
-		t.Errorf("codeProblem(same code) = %q", p)
-	}
-	if codeProblem(en, "Führen Sie `dir` aus.\n\n```sh\nls\n```\n") == "" {
-		t.Error("a differing code span passes")
-	}
-	if codeProblem(en, "Führen Sie `ls` aus.\n\n```sh\ndir\n```\n") == "" {
-		t.Error("a differing code block passes")
-	}
-}
-
-// germanSpellings are the spellings that a German guide does not use, with the
-// word that it uses. The console says "Ereignis", so a guide does not say
-// "Event"; the choice of the others is in the README of the catalog.
-var germanSpellings = []struct {
-	pattern *regexp.Regexp
-	use     string
-}{
-	{regexp.MustCompile(`\bEvents?\b`), "Ereignis"},
-	{regexp.MustCompile(`Host-Name`), "Hostname"},
-	{regexp.MustCompile(`\bScenarios?\b`), "Szenario"},
-	{regexp.MustCompile(`Eindringling`), "Angreifer"},
-	{regexp.MustCompile(`(?i)canary`), "Honeytoken"},
-	{regexp.MustCompile(`"[^"\n]+"`), "„…“ instead of straight quotation marks"},
-	{regexp.MustCompile(`\b(?:[Dd]er|[Dd]en|[Ee]inen|[Dd]iesen|[Jj]eden) Honeytoken(?:[^-A-Za-z]|$)`), "das Honeytoken, which is neuter"},
-	{regexp.MustCompile(`\d +(?:[KMGT]i?B|[Bb]ytes?)\b`), "a no-break space between a number and its unit"},
-}
-
-// germanProblem returns the first spelling of a German guide that it does not
-// use, or "".
-func germanProblem(md string) string {
-	text := prose(md)
-	for _, s := range germanSpellings {
-		if m := s.pattern.FindString(text); m != "" {
-			return fmt.Sprintf("%q: use %s", m, s.use)
-		}
-	}
-	return ""
-}
-
-func TestEmbeddedCatalog_GermanGuidesUseTheTermsOfTheConsole(t *testing.T) {
-	t.Parallel()
-
-	for _, d := range load(t).Deceptions() {
-		if p := germanProblem(d.Guide["de"]); p != "" {
-			t.Errorf("%s: %s", d.ID, p)
-		}
-	}
-}
-
-// The titles, summaries and labels are shown in the lists of the console and
-// follow the same terms as the guides.
-func TestEmbeddedCatalog_GermanTextsUseTheTermsOfTheConsole(t *testing.T) {
-	t.Parallel()
-
-	for _, d := range load(t).Deceptions() {
-		texts := map[string]string{"title": d.Title["de"], "summary": d.Summary["de"]}
-		for i, h := range d.Honeytokens {
-			texts[fmt.Sprintf("honeytokens[%d].label", i)] = h.Label["de"]
-		}
-		for i, h := range d.Honeypots {
-			texts[fmt.Sprintf("honeypots[%d].label", i)] = h.Label["de"]
-		}
-		for field, text := range texts {
-			if p := germanProblem(text); p != "" {
-				t.Errorf("%s %s: %s", d.ID, field, p)
-			}
-		}
-	}
-}
-
-func TestGermanProblem_RejectsOtherSpellings(t *testing.T) {
-	t.Parallel()
-
-	for _, bad := range []string{
-		"Das Event löst aus.", "Zwei Events.", "Der Host-Name", "Ein Scenario", "Ein Eindringling", "Ein Canary", "Das „Ereignis“ und \"Event\"",
-		"bis zu 4 KiB", "bei 4096 Byte", "ein 1 TB Laufwerk", // an ordinary space
-		"Der Honeytoken löst aus.", "Legen Sie einen Honeytoken an", "mit den Honeytoken",
-	} {
-		if germanProblem(bad) == "" {
-			t.Errorf("germanProblem(%q) passes", bad)
-		}
-	}
-	for _, good := range []string{
-		"Das Ereignis löst aus.", "Der Hostname", "Ein Angreifer", "EventBridge", "bis zu 4 KiB",
-		"`Event` und `Host-Name` stehen in Code", "```\nEvent\n```",
-		"Das Honeytoken löst aus.", "dem Honeytoken", "der Honeytoken-Name", "die Namen der Honeytokens",
-	} {
-		if p := germanProblem(good); p != "" {
-			t.Errorf("germanProblem(%q) = %q", good, p)
 		}
 	}
 }
@@ -448,7 +292,7 @@ func testCommandProblem(text string, d catalog.Deception) string {
 			command, name = lookupCommand, "nslookup"
 		}
 		if !command.MatchString(text) {
-			return fmt.Sprintf("the test does not run %s with a placeholder for the honeytoken %q", name, h.Label["en"])
+			return fmt.Sprintf("the test does not run %s with a placeholder for the honeytoken %q", name, h.Label)
 		}
 	}
 	return ""
@@ -461,10 +305,8 @@ func TestEmbeddedCatalog_GuidesTestEachKindOfHoneytokenWithACommand(t *testing.T
 		if guideGroup(d) != "other" {
 			continue
 		}
-		for _, lang := range catalog.Languages {
-			if p := testCommandProblem(section(d.Guide[lang], outline[lang][2]), d); p != "" {
-				t.Errorf("%s: guide %s: %s", d.ID, lang, p)
-			}
+		if p := testCommandProblem(section(d.Guide, outline[2]), d); p != "" {
+			t.Errorf("%s: %s", d.ID, p)
 		}
 	}
 }
@@ -472,7 +314,7 @@ func TestEmbeddedCatalog_GuidesTestEachKindOfHoneytokenWithACommand(t *testing.T
 func TestTestCommandProblem_RejectsATestWithoutACommand(t *testing.T) {
 	t.Parallel()
 
-	d := catalog.Deception{Honeytokens: []catalog.HoneytokenSlot{{Label: catalog.Text{"en": "A"}, Type: "dns"}, {Label: catalog.Text{"en": "B"}, Type: "web_image"}}}
+	d := catalog.Deception{Honeytokens: []catalog.HoneytokenSlot{{Label: "A", Type: "dns"}, {Label: "B", Type: "web_image"}}}
 	if p := testCommandProblem("Run `nslookup Honeytoken-Domain-A` and `curl https://Honeytoken-URL-B/`.", d); p != "" {
 		t.Errorf("testCommandProblem(both commands) = %q", p)
 	}
@@ -517,10 +359,8 @@ func TestEmbeddedCatalog_GuidesUseOnlyWhatTheConsoleShows(t *testing.T) {
 	t.Parallel()
 
 	for _, d := range load(t).Deceptions() {
-		for _, lang := range catalog.Languages {
-			if p := consoleProblem(d.Guide[lang]); p != "" {
-				t.Errorf("%s: guide %s: %s", d.ID, lang, p)
-			}
+		if p := consoleProblem(d.Guide); p != "" {
+			t.Errorf("%s: %s", d.ID, p)
 		}
 	}
 }

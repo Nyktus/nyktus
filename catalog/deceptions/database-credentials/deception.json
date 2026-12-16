@@ -2,25 +2,19 @@
   "schema_version": 3,
   "id": "database-credentials",
   "category": "application",
-  "title": {
-    "en": "Database credentials in configuration files",
-    "de": "Datenbank-Zugangsdaten in Konfigurationsdateien"
-  },
-  "summary": {
-    "en": "An application keeps the connection to its database in an INI file, an environment file and the client files of the database, and the one to its directory in a profile. Connecting with the values resolves the name of a DNS honeytoken.",
-    "de": "Eine Anwendung hält die Verbindung zu ihrer Datenbank in einer INI-Datei, einer Umgebungsdatei und den Client-Dateien der Datenbank, die zu ihrem Verzeichnis in einem Profil. Wer sich mit den Werten verbindet, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "Database credentials in configuration files",
+  "summary": "An application keeps the connection to its database in an INI file, an environment file and the client files of the database, and the one to its directory in a profile. Connecting with the values resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.001", "T1087.002"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Database host", "de": "Datenbank-Host"},
+      "label": "Database host",
       "type": "dns",
       "techniques": ["T1552.001", "T1078"],
       "severity": "high"
     },
     {
-      "label": {"en": "Directory server", "de": "Verzeichnisserver"},
+      "label": "Directory server",
       "type": "dns",
       "techniques": ["T1087.002", "T1552.001"],
       "severity": "high"
@@ -34,5 +28,5 @@
     {"name": "pgpass", "format": "config", "file": "pgpass"},
     {"name": "my.cnf", "format": "config", "file": "my.cnf"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

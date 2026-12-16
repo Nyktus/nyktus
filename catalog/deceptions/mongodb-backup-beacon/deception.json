@@ -2,19 +2,13 @@
   "schema_version": 3,
   "id": "mongodb-backup-beacon",
   "category": "data",
-  "title": {
-    "en": "MongoDB document with a connection string",
-    "de": "MongoDB-Dokument mit Verbindungszeichenfolge"
-  },
-  "summary": {
-    "en": "A mongosh script that stores a document with a connection string in your database. Every backup carries it; whoever uses the string resolves the name of a DNS honeytoken.",
-    "de": "Ein mongosh-Skript, das ein Dokument mit einer Verbindungszeichenfolge in Ihrer Datenbank ablegt. Jede Sicherung trägt es; wer die Zeichenfolge nutzt, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "MongoDB document with a connection string",
+  "summary": "A mongosh script that stores a document with a connection string in your database. Every backup carries it; whoever uses the string resolves the name of a DNS honeytoken.",
   "techniques": ["T1213", "T1552.001"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Database host", "de": "Datenbank-Host"},
+      "label": "Database host",
       "type": "dns",
       "techniques": ["T1213", "T1552.001"],
       "severity": "critical"
@@ -24,5 +18,5 @@
   "files": [
     {"name": "endpoints.js", "format": "config", "file": "endpoints.js"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

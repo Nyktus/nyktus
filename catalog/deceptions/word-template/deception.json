@@ -2,24 +2,18 @@
   "schema_version": 3,
   "id": "word-template",
   "category": "data",
-  "title": {
-    "en": "Word document with a template on a remote host",
-    "de": "Word-Dokument mit einer Vorlage auf einem entfernten Host"
-  },
-  "summary": {
-    "en": "A document of your own that names a template on a remote host. Word resolves the host when someone opens the document, also on the computer of an intruder who copied it.",
-    "de": "Ein eigenes Dokument, das eine Vorlage auf einem entfernten Host nennt. Word löst den Host auf, wenn jemand das Dokument öffnet, auch auf dem Rechner eines Angreifers, der es kopiert hat."
-  },
+  "title": "Word document with a template on a remote host",
+  "summary": "A document of your own that names a template on a remote host. Word resolves the host when someone opens the document, also on the computer of an intruder who copied it.",
   "techniques": ["T1005", "T1039"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Host", "de": "Host"},
+      "label": "Host",
       "type": "dns",
       "techniques": ["T1005", "T1039"]
     }
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

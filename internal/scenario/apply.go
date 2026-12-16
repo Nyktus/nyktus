@@ -27,9 +27,6 @@ var ErrDNSNotConfigured = errors.New("no zone of the DNS role")
 // created for it or exists already.
 type Join struct {
 	Deception catalog.Deception
-	// Language is the language of the names of the resources that are
-	// created, one of catalog.Languages.
-	Language string
 	// CreateResources says that the honeytokens and honeypots that the
 	// deception asks for are created and join the scenario. Without it, the
 	// deception only joins and the administrator creates them as the guide
@@ -45,9 +42,6 @@ type Join struct {
 }
 
 func (j Join) validate() error {
-	if !slices.Contains(catalog.Languages, j.Language) {
-		return ErrInvalidLanguage
-	}
 	if j.CreateResources && !j.DNSConfigured && slices.ContainsFunc(j.Deception.Honeytokens, func(h catalog.HoneytokenSlot) bool {
 		return h.Type == honeytoken.TypeDNS
 	}) {
@@ -100,8 +94,8 @@ type Applied struct {
 // transaction, so that a failure leaves nothing behind. Nothing of the
 // deception is stored but its identifier.
 //
-// Apply returns ErrInvalidLanguage and ErrDNSNotConfigured for what the
-// application asks of the console.
+// Apply returns ErrDNSNotConfigured for what the application asks of the
+// console.
 func Apply(ctx context.Context, d DB, actor audit.Actor, a Application) (Applied, error) {
 	if err := a.validate(); err != nil {
 		return Applied{}, err
@@ -208,7 +202,7 @@ func (j Join) join(ctx context.Context, tx pgx.Tx, actor audit.Actor, id string,
 		// creation with the field scenario_id.
 		for _, slot := range dec.Honeytokens {
 			h, err := honeytoken.Create(ctx, tx, actor, honeytoken.Spec{
-				Type: slot.Type, Name: slot.Label[j.Language], Enabled: true,
+				Type: slot.Type, Name: slot.Label, Enabled: true,
 				Techniques: slot.Techniques, Severity: &slot.Severity, ScenarioID: id,
 			})
 			if err != nil {
@@ -218,7 +212,7 @@ func (j Join) join(ctx context.Context, tx pgx.Tx, actor audit.Actor, id string,
 		}
 		for _, slot := range dec.Honeypots {
 			c, err := honeypot.Create(ctx, tx, j.Keys, actor, honeypot.Spec{
-				Service: slot.Service, Name: slot.Label[j.Language], Enabled: true, ScenarioID: id,
+				Service: slot.Service, Name: slot.Label, Enabled: true, ScenarioID: id,
 			})
 			if err != nil {
 				return Applied{}, fmt.Errorf("create honeypot: %w", err)

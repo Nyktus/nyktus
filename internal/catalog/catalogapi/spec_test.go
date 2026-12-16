@@ -5,10 +5,7 @@ package catalogapi
 
 import (
 	"slices"
-	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
 
 	"nyktus.org/nyktus/api"
 	"nyktus.org/nyktus/internal/catalog"
@@ -17,29 +14,6 @@ import (
 	"nyktus.org/nyktus/internal/platform/apispec"
 	"nyktus.org/nyktus/internal/severity"
 )
-
-type specDocument struct {
-	Paths map[string]struct {
-		Get struct {
-			Parameters []struct {
-				Name        string `yaml:"name"`
-				Description string `yaml:"description"`
-				Schema      struct {
-					Enum []string `yaml:"enum"`
-				} `yaml:"schema"`
-			} `yaml:"parameters"`
-		} `yaml:"get"`
-	} `yaml:"paths"`
-}
-
-func loadSpec(t *testing.T) specDocument {
-	t.Helper()
-	var spec specDocument
-	if err := yaml.Unmarshal(api.OpenAPI(), &spec); err != nil {
-		t.Fatalf("parse specification: %v", err)
-	}
-	return spec
-}
 
 // Every response matches its schema in the specification, which forbids
 // undocumented members, so that a field added to the code fails until it is
@@ -57,7 +31,7 @@ func TestResponses_MatchTheSpecification(t *testing.T) {
 		body   []byte
 	}{
 		{"CatalogDeceptionList", serve(t, h.List, "/api/v1/catalog/deceptions").Body.Bytes()},
-		{"CatalogDeception", serve(t, h.Get, "/api/v1/catalog/deceptions/ssh?lang=de", "id", "ssh").Body.Bytes()},
+		{"CatalogDeception", serve(t, h.Get, "/api/v1/catalog/deceptions/ssh", "id", "ssh").Body.Bytes()},
 		{"CatalogDeception", serve(t, h.Get, "/api/v1/catalog/deceptions/notes", "id", "notes").Body.Bytes()},
 		{"CatalogEngageList", serve(t, h.Engage, "/api/v1/catalog/engage").Body.Bytes()},
 	} {
@@ -67,11 +41,10 @@ func TestResponses_MatchTheSpecification(t *testing.T) {
 	}
 }
 
-// Categories, kinds, formats, types and languages live in code and in the
+// Categories, kinds, formats and types live in code and in the
 // specification; both must agree.
 func TestSpecification_MatchesCode(t *testing.T) {
 	t.Parallel()
-	spec := loadSpec(t)
 	schemas, err := apispec.ParseSchemas(api.OpenAPI())
 	if err != nil {
 		t.Fatal(err)
@@ -119,17 +92,6 @@ func TestSpecification_MatchesCode(t *testing.T) {
 	} {
 		if !slices.Equal(sorted(tt.spec), tt.code) {
 			t.Errorf("%s: specification %v, code %v", name, tt.spec, tt.code)
-		}
-	}
-
-	for _, path := range []string{"/api/v1/catalog/deceptions", "/api/v1/catalog/deceptions/{id}"} {
-		params := spec.Paths[path].Get.Parameters
-		// Other specification tests read every default of a query parameter
-		// as a number, so the default language is part of the description.
-		if len(params) != 1 || params[0].Name != paramLang || defaultLang != "en" ||
-			!strings.Contains(params[0].Description, "Without it, they are English") ||
-			!slices.Equal(sorted(params[0].Schema.Enum), names(catalog.Languages)) {
-			t.Errorf("%s: parameters %+v, want only %s with %v, English by default", path, params, paramLang, catalog.Languages)
 		}
 	}
 }

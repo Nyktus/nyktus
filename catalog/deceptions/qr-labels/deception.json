@@ -2,34 +2,28 @@
   "schema_version": 3,
   "id": "qr-labels",
   "category": "data",
-  "title": {
-    "en": "QR code labels in the server room",
-    "de": "QR-Code-Etiketten im Serverraum"
-  },
-  "summary": {
-    "en": "Three printed QR codes for a rack, a device and a patch panel. Whoever scans one raises an event, which shows that somebody stands in the room with a phone.",
-    "de": "Drei gedruckte QR-Codes für ein Rack, ein Gerät und ein Patchfeld. Wer einen scannt, löst ein Ereignis aus; das zeigt, dass jemand mit einem Telefon im Raum steht."
-  },
+  "title": "QR code labels in the server room",
+  "summary": "Three printed QR codes for a rack, a device and a patch panel. Whoever scans one raises an event, which shows that somebody stands in the room with a phone.",
   "techniques": ["T1592.001"],
   "engage_activities": ["EAC0005", "EAC0022"],
   "honeytokens": [
     {
-      "label": {"en": "Rack label", "de": "Rack-Etikett"},
+      "label": "Rack label",
       "type": "web_url",
       "techniques": ["T1592.001"]
     },
     {
-      "label": {"en": "Device label", "de": "Geräte-Etikett"},
+      "label": "Device label",
       "type": "web_url",
       "techniques": ["T1592.001"]
     },
     {
-      "label": {"en": "Patch panel label", "de": "Patchfeld-Etikett"},
+      "label": "Patch panel label",
       "type": "web_url",
       "techniques": ["T1592.001"]
     }
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

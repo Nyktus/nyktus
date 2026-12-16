@@ -30,22 +30,22 @@ const testDeception = `{
   "schema_version": 3,
   "id": "%ID%",
   "category": "network",
-  "title": {"en": "Title %ID%", "de": "Titel %ID%"},
-  "summary": {"en": "Summary.", "de": "Zusammenfassung."},
+  "title": "Title %ID%",
+  "summary": "Summary.",
   "techniques": ["T1021.004"],
   "engage_activities": [%ACTIVITIES%],
   "honeytokens": [%HONEYTOKENS%],
   "honeypots": [%HONEYPOTS%],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }`
 
 const (
-	dnsToken   = `{"label": {"en": "Gateway", "de": "Zugang"}, "type": "dns", "techniques": ["T1021.004"], "severity": "high"}`
-	imageToken = `{"label": {"en": "Image", "de": "Bild"}, "type": "web_image", "techniques": []}`
-	urlToken   = `{"label": {"en": "Link", "de": "Verweis"}, "type": "web_url", "techniques": ["T1566"]}`
-	sshPot     = `{"label": {"en": "Jump host", "de": "Sprungserver"}, "service": "ssh"}`
-	pgPot      = `{"label": {"en": "Database", "de": "Datenbank"}, "service": "postgres"}`
+	dnsToken   = `{"label": "Gateway", "type": "dns", "techniques": ["T1021.004"], "severity": "high"}`
+	imageToken = `{"label": "Image", "type": "web_image", "techniques": []}`
+	urlToken   = `{"label": "Link", "type": "web_url", "techniques": ["T1566"]}`
+	sshPot     = `{"label": "Jump host", "service": "ssh"}`
+	pgPot      = `{"label": "Database", "service": "postgres"}`
 )
 
 func testCatalog(t *testing.T) *catalog.Catalog {
@@ -59,8 +59,7 @@ func testCatalog(t *testing.T) *catalog.Catalog {
 	} {
 		fsys["deceptions/"+id+"/deception.json"] = file(strings.NewReplacer(
 			"%ID%", id, "%ACTIVITIES%", def.activities, "%HONEYTOKENS%", def.tokens, "%HONEYPOTS%", def.pots).Replace(testDeception))
-		fsys["deceptions/"+id+"/guide.en.md"] = file("Guide.\n")
-		fsys["deceptions/"+id+"/guide.de.md"] = file("Anleitung.\n")
+		fsys["deceptions/"+id+"/guide.md"] = file("Guide.\n")
 	}
 	c, err := catalog.Load(fsys)
 	if err != nil {
@@ -83,7 +82,7 @@ func deception(t *testing.T, c *catalog.Catalog, id string) catalog.Deception {
 func join(t *testing.T, c *catalog.Catalog, id string, create bool) scenario.Join {
 	t.Helper()
 	return scenario.Join{
-		Deception: deception(t, c, id), Language: "de", CreateResources: create, DNSConfigured: true, Keys: secretboxtest.Keyring(t),
+		Deception: deception(t, c, id), CreateResources: create, DNSConfigured: true, Keys: secretboxtest.Keyring(t),
 	}
 }
 
@@ -146,7 +145,7 @@ func TestApply_StoresOnlyTheIdentifierOfTheDeception(t *testing.T) {
 }
 
 // With the resources, the honeytokens and honeypots of the deception are
-// created in the scenario, named after the labels of the language, with the
+// created in the scenario, named after their labels, with the
 // severity and the techniques of the slot, and each is recorded with the field
 // scenario_id. The secret of a honeypot is readable afterwards.
 func TestApply_CreatesTheResourcesWhenAsked(t *testing.T) {
@@ -167,15 +166,15 @@ func TestApply_CreatesTheResourcesWhenAsked(t *testing.T) {
 	}
 	h := applied.Honeytokens[0]
 	slot := dec.Honeytokens[0]
-	if h.ScenarioID == nil || *h.ScenarioID != sc.ID || h.Name != "Zugang" || h.Type != honeytoken.TypeDNS ||
+	if h.ScenarioID == nil || *h.ScenarioID != sc.ID || h.Name != "Gateway" || h.Type != honeytoken.TypeDNS ||
 		h.Severity != slot.Severity || !slices.Equal(h.Techniques, slot.Techniques) || !h.Enabled {
 		t.Errorf("honeytoken = %+v, want the slot %+v in the scenario", h, slot)
 	}
-	if applied.Honeytokens[1].Name != "Bild" || applied.Honeytokens[1].Severity != honeytoken.TypeWebImage.DefaultSeverity() {
+	if applied.Honeytokens[1].Name != "Image" || applied.Honeytokens[1].Severity != honeytoken.TypeWebImage.DefaultSeverity() {
 		t.Errorf("second honeytoken = %+v", applied.Honeytokens[1])
 	}
 	p := applied.Honeypots[0]
-	if p.ScenarioID == nil || *p.ScenarioID != sc.ID || p.Name != "Sprungserver" || p.Service != honeypot.ServiceSSH || !p.Enabled {
+	if p.ScenarioID == nil || *p.ScenarioID != sc.ID || p.Name != "Jump host" || p.Service != honeypot.ServiceSSH || !p.Enabled {
 		t.Errorf("honeypot = %+v, want the slot in the scenario", p)
 	}
 
@@ -201,9 +200,8 @@ func TestApply_CreatesTheResourcesWhenAsked(t *testing.T) {
 	}
 }
 
-// Every deception of the embedded catalog can be applied with its resources in
-// both languages: its labels are valid names, and its slots are what the
-// stores create.
+// Every deception of the embedded catalog can be applied with its resources:
+// its labels are valid names, and its slots are what the stores create.
 func TestApply_EveryDeceptionOfTheCatalogWithItsResources(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
@@ -215,24 +213,22 @@ func TestApply_EveryDeceptionOfTheCatalogWithItsResources(t *testing.T) {
 	keys := secretboxtest.Keyring(t)
 
 	for _, dec := range c.Deceptions() {
-		for _, lang := range catalog.Languages {
-			a := scenario.Application{
-				Join: scenario.Join{Deception: dec, Language: lang, CreateResources: true, DNSConfigured: true, Keys: keys},
-				Name: dec.ID,
-			}
-			applied, err := scenario.Apply(t.Context(), d.console, actor, a)
-			if err != nil {
-				t.Errorf("%s in %s: Apply() error = %v", dec.ID, lang, err)
-				continue
-			}
-			if len(applied.Honeytokens) != len(dec.Honeytokens) || len(applied.Honeypots) != len(dec.Honeypots) {
-				t.Errorf("%s in %s: created %d and %d resources, want %d and %d", dec.ID, lang,
-					len(applied.Honeytokens), len(applied.Honeypots), len(dec.Honeytokens), len(dec.Honeypots))
-			}
-			for i, h := range applied.Honeytokens {
-				if h.Name != dec.Honeytokens[i].Label[lang] {
-					t.Errorf("%s in %s: honeytoken %d is named %q, want %q", dec.ID, lang, i, h.Name, dec.Honeytokens[i].Label[lang])
-				}
+		a := scenario.Application{
+			Join: scenario.Join{Deception: dec, CreateResources: true, DNSConfigured: true, Keys: keys},
+			Name: dec.ID,
+		}
+		applied, err := scenario.Apply(t.Context(), d.console, actor, a)
+		if err != nil {
+			t.Errorf("%s: Apply() error = %v", dec.ID, err)
+			continue
+		}
+		if len(applied.Honeytokens) != len(dec.Honeytokens) || len(applied.Honeypots) != len(dec.Honeypots) {
+			t.Errorf("%s: created %d and %d resources, want %d and %d", dec.ID,
+				len(applied.Honeytokens), len(applied.Honeypots), len(dec.Honeytokens), len(dec.Honeypots))
+		}
+		for i, h := range applied.Honeytokens {
+			if h.Name != dec.Honeytokens[i].Label {
+				t.Errorf("%s: honeytoken %d is named %q, want %q", dec.ID, i, h.Name, dec.Honeytokens[i].Label)
 			}
 		}
 	}
@@ -309,7 +305,6 @@ func TestApply_ValidatesBeforeWriting(t *testing.T) {
 		{"empty name", func(a *scenario.Application) { a.Name = "" }, scenario.ErrInvalidName},
 		{"name with a line break", func(a *scenario.Application) { a.Name = "a\nb" }, scenario.ErrInvalidName},
 		{"notes with an escape", func(a *scenario.Application) { a.Notes = "a\x1bb" }, scenario.ErrInvalidNotes},
-		{"unknown language", func(a *scenario.Application) { a.Language = "fr" }, scenario.ErrInvalidLanguage},
 		{"DNS honeytoken without a zone", func(a *scenario.Application) { a.DNSConfigured = false }, scenario.ErrDNSNotConfigured},
 	}
 	for _, tt := range tests {
@@ -473,11 +468,6 @@ func TestAddDeception_IsAtomicAndNeedsAScenario(t *testing.T) {
 		actor := createUser(t, d)
 		sc := create(t, d, scenario.Spec{Name: "s"})
 		a := addition(t, c, sc.ID, "ssh", true)
-		a.Language = "fr"
-		if _, err := scenario.AddDeception(t.Context(), d.console, actor, a); !errors.Is(err, scenario.ErrInvalidLanguage) {
-			t.Errorf("AddDeception() error = %v, want ErrInvalidLanguage", err)
-		}
-		a = addition(t, c, sc.ID, "ssh", true)
 		a.DNSConfigured = false
 		if _, err := scenario.AddDeception(t.Context(), d.console, actor, a); !errors.Is(err, scenario.ErrDNSNotConfigured) {
 			t.Errorf("AddDeception() error = %v, want ErrDNSNotConfigured", err)

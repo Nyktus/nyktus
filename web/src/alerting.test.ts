@@ -1094,13 +1094,3 @@ describe('the deliveries of an incident', () => {
     });
   });
 });
-
-describe('the pages in German', () => {
-  test('speak German and keep the values as they are', async () => {
-    const { wrapper, i18n } = await boot(server(), path);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Ziel ersetzen');
-    expect(wrapper.text()).toContain('https://soar.example.com');
-  });
-});

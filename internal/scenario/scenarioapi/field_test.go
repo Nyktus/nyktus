@@ -25,12 +25,8 @@ func TestRejection_NamesTheField(t *testing.T) {
 		}
 	}
 
-	rec := f.serve(t, f.h.Apply, http.MethodPost, "/", "remote-access", `{"name": "a", "language": "fr"}`)
-	if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Field != "language" {
-		t.Errorf("apply in French: %d %s, want 400 with the field language", rec.Code, rec.Body)
-	}
 	sc := f.create(t, `{"name": "s"}`)
-	rec = f.serve(t, f.h.AddDeception, http.MethodPost, "/", sc.ID, `{"deception_id": "no-such-deception"}`)
+	rec := f.serve(t, f.h.AddDeception, http.MethodPost, "/", sc.ID, `{"deception_id": "no-such-deception"}`)
 	if got := errorOf(t, rec); rec.Code != http.StatusBadRequest || got.Field != "deception_id" {
 		t.Errorf("add an unknown deception: %d %s, want 400 with the field deception_id", rec.Code, rec.Body)
 	}

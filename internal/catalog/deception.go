@@ -30,8 +30,8 @@ type Deception struct {
 	// its directory.
 	ID       string
 	Category Category
-	Title    Text
-	Summary  Text
+	Title    string
+	Summary  string
 	// Techniques are the ATT&CK techniques that a trigger of the deception
 	// suggests.
 	Techniques []string
@@ -44,14 +44,14 @@ type Deception struct {
 	Honeytokens []HoneytokenSlot
 	Honeypots   []HoneypotSlot
 	Files       []File
-	// Guide is the instruction in Markdown, by language.
-	Guide map[string]string
+	// Guide is the instruction in Markdown.
+	Guide string
 }
 
 // HoneytokenSlot is a honeytoken that the guide asks for. Its label names the
 // honeytoken when it is created.
 type HoneytokenSlot struct {
-	Label      Text
+	Label      string
 	Type       honeytoken.Type
 	Techniques []string
 	// Severity is the severity of the honeytoken: the one that the deception
@@ -62,7 +62,7 @@ type HoneytokenSlot struct {
 // HoneypotSlot is a honeypot that the guide asks for. Its label names the
 // honeypot when it is created.
 type HoneypotSlot struct {
-	Label   Text
+	Label   string
 	Service honeypot.Service
 }
 
@@ -93,28 +93,28 @@ const (
 
 // deceptionDefinition is the JSON of a deception.
 type deceptionDefinition struct {
-	SchemaVersion    int               `json:"schema_version"`
-	ID               string            `json:"id"`
-	Category         Category          `json:"category"`
-	Title            Text              `json:"title"`
-	Summary          Text              `json:"summary"`
-	Techniques       []string          `json:"techniques"`
-	EngageActivities []string          `json:"engage_activities"`
-	Honeytokens      []honeytokenDef   `json:"honeytokens"`
-	Honeypots        []honeypotDef     `json:"honeypots"`
-	Files            []fileDef         `json:"files"`
-	Guide            map[string]string `json:"guide"`
+	SchemaVersion    int             `json:"schema_version"`
+	ID               string          `json:"id"`
+	Category         Category        `json:"category"`
+	Title            string          `json:"title"`
+	Summary          string          `json:"summary"`
+	Techniques       []string        `json:"techniques"`
+	EngageActivities []string        `json:"engage_activities"`
+	Honeytokens      []honeytokenDef `json:"honeytokens"`
+	Honeypots        []honeypotDef   `json:"honeypots"`
+	Files            []fileDef       `json:"files"`
+	Guide            string          `json:"guide"`
 }
 
 type (
 	honeytokenDef struct {
-		Label      Text            `json:"label"`
+		Label      string          `json:"label"`
 		Type       honeytoken.Type `json:"type"`
 		Techniques []string        `json:"techniques"`
 		Severity   severity.Level  `json:"severity"`
 	}
 	honeypotDef struct {
-		Label   Text             `json:"label"`
+		Label   string           `json:"label"`
 		Service honeypot.Service `json:"service"`
 	}
 	fileDef struct {
@@ -161,7 +161,6 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 	d := Deception{
 		ID: def.ID, Category: def.Category, Title: def.Title, Summary: def.Summary,
 		Techniques: def.Techniques, EngageActivities: def.EngageActivities,
-		Guide: map[string]string{},
 	}
 	for _, h := range def.Honeytokens {
 		level := h.Severity
@@ -175,21 +174,18 @@ func loadDeception(fsys fs.FS, dir string) (Deception, error) {
 	}
 
 	used := map[string]bool{deceptionDefinitionFile: true}
-	for _, lang := range Languages {
-		name := def.Guide[lang]
-		src, ok := top[name]
-		if !ok {
-			return fail("guide %s: the file %s is missing", lang, name)
-		}
-		used[name] = true
-		if err := validContent(src); err != nil {
-			return fail("guide %s: %v", lang, err)
-		}
-		if reason := placeholdersFit(string(src), d.Honeytokens); reason != "" {
-			return fail("guide %s: %s", lang, reason)
-		}
-		d.Guide[lang] = string(src)
+	src, ok := top[def.Guide]
+	if !ok {
+		return fail("guide: the file %s is missing", def.Guide)
 	}
+	used[def.Guide] = true
+	if err := validContent(src); err != nil {
+		return fail("guide: %v", err)
+	}
+	if reason := placeholdersFit(string(src), d.Honeytokens); reason != "" {
+		return fail("guide: %s", reason)
+	}
+	d.Guide = string(src)
 	for _, name := range slices.Sorted(maps.Keys(top)) {
 		if !used[name] {
 			return fail("the file %s is not referenced", name)
@@ -334,10 +330,8 @@ func (def deceptionDefinition) validate() error {
 			return fmt.Errorf("honeytoken %d: label: %w", i+1, err)
 		}
 		// Creating the honeytoken names it after its label.
-		for _, lang := range Languages {
-			if honeytoken.ValidateName(h.Label[lang]) != nil {
-				return fmt.Errorf("honeytoken %d: label: %s is not a valid name of a honeytoken", i+1, lang)
-			}
+		if honeytoken.ValidateName(h.Label) != nil {
+			return fmt.Errorf("honeytoken %d: label: not a valid name of a honeytoken", i+1)
 		}
 		if honeytoken.ValidateTechniques(h.Techniques) != nil {
 			return fmt.Errorf("honeytoken %d: want up to %d distinct techniques of the bundled ATT&CK version", i+1, honeytoken.MaxTechniques)
@@ -355,16 +349,12 @@ func (def deceptionDefinition) validate() error {
 		if err := validText(h.Label, maxLabelLength); err != nil {
 			return fmt.Errorf("honeypot %d: label: %w", i+1, err)
 		}
-		for _, lang := range Languages {
-			if honeypot.ValidateName(h.Label[lang]) != nil {
-				return fmt.Errorf("honeypot %d: label: %s is not a valid name of a honeypot", i+1, lang)
-			}
+		if honeypot.ValidateName(h.Label) != nil {
+			return fmt.Errorf("honeypot %d: label: not a valid name of a honeypot", i+1)
 		}
 	}
-	for _, lang := range Languages {
-		if dup := duplicateLabel(def, lang); dup != "" {
-			return fmt.Errorf("two slots have the label %q in %s, which would give the resources one name", dup, lang)
-		}
+	if dup := duplicateLabel(def); dup != "" {
+		return fmt.Errorf("two slots have the label %q, which would give the resources one name", dup)
 	}
 	if len(def.Files) > maxFiles {
 		return fmt.Errorf("want at most %d files", maxFiles)
@@ -374,37 +364,29 @@ func (def deceptionDefinition) validate() error {
 			return fmt.Errorf("file %q: want a name that every system accepts, a file in %s and a known format", f.Name, filesDir)
 		}
 	}
-	for lang, name := range def.Guide {
-		if !slices.Contains(Languages, lang) || !guideFile.MatchString(name) {
-			return fmt.Errorf("guide: %q is not a language or %q not the name of a file", lang, name)
-		}
-	}
-	if len(def.Guide) != len(Languages) {
-		return fmt.Errorf("guide: want a file for each of %v", Languages)
-	}
-	if def.Guide["en"] == def.Guide["de"] {
-		return errors.New("guide: both languages name the same file")
+	if !guideFile.MatchString(def.Guide) {
+		return fmt.Errorf("guide: %q is not the name of a file", def.Guide)
 	}
 	return nil
 }
 
-// duplicateLabel returns a label in the language that two honeytokens or two
-// honeypots of the definition share, or "". A honeytoken and a honeypot may
-// share one: they are different kinds of resources.
-func duplicateLabel(def deceptionDefinition, lang string) string {
+// duplicateLabel returns a label that two honeytokens or two honeypots of the
+// definition share, or "". A honeytoken and a honeypot may share one: they are
+// different kinds of resources.
+func duplicateLabel(def deceptionDefinition) string {
 	seen := map[string]bool{}
 	for _, h := range def.Honeytokens {
-		if seen[h.Label[lang]] {
-			return h.Label[lang]
+		if seen[h.Label] {
+			return h.Label
 		}
-		seen[h.Label[lang]] = true
+		seen[h.Label] = true
 	}
 	seen = map[string]bool{}
 	for _, h := range def.Honeypots {
-		if seen[h.Label[lang]] {
-			return h.Label[lang]
+		if seen[h.Label] {
+			return h.Label
 		}
-		seen[h.Label[lang]] = true
+		seen[h.Label] = true
 	}
 	return ""
 }

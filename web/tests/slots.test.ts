@@ -9,8 +9,8 @@ import { honeypotSlotQuery, honeytokenSlotQuery, readHoneypotPrefill, readHoneyt
 const deceptions = join(import.meta.dirname, '..', '..', 'catalog', 'deceptions');
 
 interface Slots {
-  honeytokens: { label: Record<string, string>; type: 'web_url' | 'web_image' | 'dns'; techniques?: string[]; severity?: 'low' | 'medium' | 'high' | 'critical' }[];
-  honeypots: { label: Record<string, string>; service: 'ssh' | 'telnet' | 'postgres' | 'ldap' }[];
+  honeytokens: { label: string; type: 'web_url' | 'web_image' | 'dns'; techniques?: string[]; severity?: 'low' | 'medium' | 'high' | 'critical' }[];
+  honeypots: { label: string; service: 'ssh' | 'telnet' | 'postgres' | 'ldap' }[];
 }
 
 function entries(): [string, Slots][] {
@@ -25,21 +25,19 @@ test('the form takes over the label, the type and the techniques of every slot o
   const all = entries();
   expect(all.length).toBeGreaterThan(0);
   for (const [id, slots] of all) {
-    for (const lang of ['en', 'de']) {
-      for (const slot of slots.honeytokens) {
-        const label = slot.label[lang] ?? '';
-        const query = honeytokenSlotQuery('s', { label, type: slot.type, techniques: slot.techniques ?? [], severity: slot.severity ?? 'medium' });
-        const found = readHoneytokenPrefill(query);
-        expect(found.name, `${id} ${lang} ${label}`).toBe(label);
-        expect(found.type, id).toBe(slot.type);
-        expect(found.techniques ?? [], id).toEqual(slot.techniques ?? []);
-      }
-      for (const slot of slots.honeypots) {
-        const label = slot.label[lang] ?? '';
-        const found = readHoneypotPrefill(honeypotSlotQuery('s', { label, service: slot.service }));
-        expect(found.name, `${id} ${lang} ${label}`).toBe(label);
-        expect(found.service, id).toBe(slot.service);
-      }
+    for (const slot of slots.honeytokens) {
+      const label = slot.label;
+      const query = honeytokenSlotQuery('s', { label, type: slot.type, techniques: slot.techniques ?? [], severity: slot.severity ?? 'medium' });
+      const found = readHoneytokenPrefill(query);
+      expect(found.name, `${id} ${label}`).toBe(label);
+      expect(found.type, id).toBe(slot.type);
+      expect(found.techniques ?? [], id).toEqual(slot.techniques ?? []);
+    }
+    for (const slot of slots.honeypots) {
+      const label = slot.label;
+      const found = readHoneypotPrefill(honeypotSlotQuery('s', { label, service: slot.service }));
+      expect(found.name, `${id} ${label}`).toBe(label);
+      expect(found.service, id).toBe(slot.service);
     }
   }
 });

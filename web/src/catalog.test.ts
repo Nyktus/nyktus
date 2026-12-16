@@ -39,11 +39,11 @@ function server(role: Role = 'admin', extra: Record<string, () => Response> = {}
 }
 
 describe('the catalog', () => {
-  test('lists the deceptions in the language of the console', async () => {
+  test('lists the deceptions', async () => {
     const s = server();
     const { wrapper } = await boot(s, '/catalog');
     expect(wrapper.findAll('.card h2').map((h) => h.text())).toEqual(['Browser bookmarks', 'SSH jump host']);
-    expect(s.requests.at(-1)?.url).toBe('/api/v1/catalog/deceptions?lang=en');
+    expect(s.requests.at(-1)?.url).toBe('/api/v1/catalog/deceptions');
     expect(wrapper.get('.card a').attributes('href')).toBe('/catalog/browser-bookmarks');
   });
 
@@ -55,14 +55,6 @@ describe('the catalog', () => {
     expect(s.requests.some((r) => r.url.includes('artifacts'))).toBe(false);
   });
 
-  test('asks again when the language changes', async () => {
-    const s = server();
-    const { i18n } = await boot(s, '/catalog');
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(s.requests.at(-1)?.url).toBe('/api/v1/catalog/deceptions?lang=de');
-  });
-
   test('narrows the list by category', async () => {
     const { wrapper } = await boot(server(), '/catalog');
     await wrapper.get('#filter-category').setValue('network');
@@ -71,13 +63,9 @@ describe('the catalog', () => {
     expect(wrapper.text()).toContain('No deceptions found.');
   });
 
-  test('offers the cloud category in the filter, in both languages', async () => {
-    const { wrapper, i18n } = await boot(server(), '/catalog');
-    const option = () => wrapper.get('#filter-category option[value=cloud]').text();
-    expect(option()).toBe('Cloud');
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(option()).toBe('Cloud');
+  test('offers the cloud category in the filter', async () => {
+    const { wrapper } = await boot(server(), '/catalog');
+    expect(wrapper.get('#filter-category option[value=cloud]').text()).toBe('Cloud');
   });
 
   test('says when it could not be loaded', async () => {
@@ -144,33 +132,6 @@ describe('a deception', () => {
     const { wrapper } = await boot(server('viewer'), path);
     expect(wrapper.get('h1').text()).toBe('Browser bookmarks');
     expect(wrapper.find('form').exists()).toBe(false);
-  });
-
-  test('says so to a viewer when it could not be read again, and keeps showing what it has', async () => {
-    const s = server('viewer');
-    const { wrapper, i18n } = await boot(s, path);
-    s.on(`GET ${one}`, () => failure(503, 'unavailable'));
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.get('[role=alert]').text()).toBe('Der Server ist ausgelastet. Versuchen Sie es gleich noch einmal.');
-    expect(wrapper.get('h1').text()).toBe('Browser bookmarks');
-  });
-
-  test('shows what was asked for last when the answers come in the other order', async () => {
-    const answers: ((response: Response) => void)[] = [];
-    const s = server('viewer');
-    const { wrapper, i18n } = await boot(s, path);
-    s.on(`GET ${one}`, () => new Promise<Response>((resolve) => answers.push(resolve)) as never);
-    i18n.setLocale('de');
-    await flushPromises();
-    i18n.setLocale('en');
-    await flushPromises();
-    expect(answers).toHaveLength(2);
-    answers[1]?.(json(200, catalogDeception({ title: 'Browser bookmarks (en)' })));
-    await flushPromises();
-    answers[0]?.(json(200, catalogDeception({ title: 'Lesezeichen (de)' })));
-    await flushPromises();
-    expect(wrapper.get('h1').text()).toBe('Browser bookmarks (en)');
   });
 
   describe('downloaded file', () => {
@@ -255,22 +216,19 @@ describe('a deception', () => {
       expect(s.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
     });
 
-    test('sends the name, the notes and the language of the console, and shows the new scenario', async () => {
+    test('sends the name and the notes, and shows the new scenario', async () => {
       const s = server('admin', {
         [apply]: created,
         [`GET /api/v1/scenarios/${scenarioId}`]: () => json(200, scenario({ deceptions: [joined('browser-bookmarks')] })),
         [`GET ${one}`]: () => json(200, catalogDeception()),
       });
-      const { wrapper, router, i18n } = await boot(s, path);
-      i18n.setLocale('de');
-      await flushPromises();
+      const { wrapper, router } = await boot(s, path);
       await type(wrapper, '#name', '  Bookmarks of IT  ');
       await type(wrapper, '#notes', 'On the file share.');
       await submit(wrapper);
       expect(s.requests.find((r) => r.method === 'POST')?.body).toEqual({
         name: 'Bookmarks of IT',
         notes: 'On the file share.',
-        language: 'de',
         create_resources: false,
       });
       await arrive(router, 'scenario');
@@ -314,9 +272,9 @@ describe('the deceptions of a scenario', () => {
     await flushPromises();
   }
 
-  test('show the guide from the catalog as text with its structure, behind a fold, in the language of the console', async () => {
+  test('show the guide from the catalog as text with its structure, behind a fold', async () => {
     const s = sc({ [`GET ${one}`]: () => json(200, catalogDeception({ guide: '## Bookmarks\n\n### Place it\n\n1. Do this.\n2. Do that.\n\n```\nopen file\n```' })) });
-    const { wrapper, i18n } = await boot(s, `/scenarios/${scenarioId}`);
+    const { wrapper } = await boot(s, `/scenarios/${scenarioId}`);
     const guide = wrapper.get('.story details .markdown');
     // The guide stands under the title of its story, a level 3, so its first heading is a level 4.
     expect(guide.get('h4').text()).toBe('Bookmarks');
@@ -327,11 +285,7 @@ describe('the deceptions of a scenario', () => {
     expect(wrapper.get('.story details').attributes('open')).toBeUndefined();
     expect(wrapper.text()).toContain('Added');
     expect(wrapper.get('.story h3 a').text()).toBe('Browser bookmarks');
-    expect(s.requests.some((r) => r.url === `${one}?lang=en`)).toBe(true);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(s.requests.at(-1)?.url).toBe(`${one}?lang=de`);
-    expect(s.requests.some((r) => r.url === '/api/v1/catalog/deceptions?lang=de')).toBe(true);
+    expect(s.requests.some((r) => r.url === one)).toBe(true);
   });
 
   test('read the slots and the guide of every deception at once, and the list of titles once', async () => {
@@ -342,9 +296,9 @@ describe('the deceptions of a scenario', () => {
     const { wrapper } = await boot(s, `/scenarios/${scenarioId}`);
     expect(wrapper.findAll('.story h3').map((h) => h.text())).toEqual(['Browser bookmarks', 'SSH jump host']);
     expect(s.requests.filter((r) => r.url.startsWith('/api/v1/catalog/deceptions')).map((r) => r.url)).toEqual([
-      '/api/v1/catalog/deceptions?lang=en',
-      `${one}?lang=en`,
-      '/api/v1/catalog/deceptions/ssh-jump-host?lang=en',
+      '/api/v1/catalog/deceptions',
+      one,
+      '/api/v1/catalog/deceptions/ssh-jump-host',
     ]);
     expect(wrapper.findAll('.story .markdown')).toHaveLength(2);
     expect(wrapper.findAll('.story')[1]?.text()).toContain('Second guide.');
@@ -359,45 +313,6 @@ describe('the deceptions of a scenario', () => {
     answers[0]?.(json(200, { deceptions: [catalogSummary()] }));
     await flushPromises();
     expect(wrapper.get('.story h3').text()).toBe('Browser bookmarks');
-  });
-
-  test('drop what was read in the language before, until it is read in the new one', async () => {
-    const s = sc();
-    const { wrapper, i18n } = await boot(s, `/scenarios/${scenarioId}`);
-    expect(wrapper.get('.markdown').text()).toContain('Place the file');
-    s.on(`GET ${one}`, () => new Promise<Response>(() => undefined) as never);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.find('.markdown').exists()).toBe(false);
-    expect(wrapper.find('.story table').exists()).toBe(false);
-    expect(wrapper.get('.story').text()).toContain('Wird geladen');
-  });
-
-  test('read a guide again in the new language when the language changes while it is being read', async () => {
-    const answers: Record<string, (response: Response) => void> = {};
-    const s = sc({ [`GET ${one}`]: () => new Promise<Response>(() => undefined) as never });
-    const { wrapper, i18n } = await boot(s, `/scenarios/${scenarioId}`);
-    s.on(`GET ${one}`, (request) => new Promise<Response>((resolve) => (answers[request.url] = resolve)) as never);
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(Object.keys(answers)).toEqual([`${one}?lang=de`]);
-    answers[`${one}?lang=de`]?.(json(200, catalogDeception({ guide: 'Anleitung.' })));
-    await flushPromises();
-    expect(wrapper.get('.markdown').text()).toContain('Anleitung.');
-  });
-
-  test('show the answer for the language that is set, when the answers come in the other order', async () => {
-    const answers: Record<string, (response: Response) => void> = {};
-    const s = sc();
-    s.on(`GET ${one}`, (request) => new Promise<Response>((resolve) => (answers[request.url] = resolve)) as never);
-    const { wrapper, i18n } = await boot(s, `/scenarios/${scenarioId}`);
-    i18n.setLocale('de');
-    await flushPromises();
-    answers[`${one}?lang=de`]?.(json(200, catalogDeception({ guide: 'Deutsch.' })));
-    await flushPromises();
-    answers[`${one}?lang=en`]?.(json(200, catalogDeception({ guide: 'English.' })));
-    await flushPromises();
-    expect(wrapper.get('.markdown').text()).toBe('Deutsch.');
   });
 
   test('say that the catalog does not know a deception any more, without asking for it, and let it be removed', async () => {

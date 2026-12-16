@@ -15,14 +15,13 @@ The deceptions are licensed under CC BY-SA 4.0, with an additional permission fo
 
 ## Layout
 
-Every deception is a directory, named after its identifier, such as `ssh-config`. It contains its definition, its guides and, if it has example files, the directory `files`, and nothing else:
+Every deception is a directory, named after its identifier, such as `ssh-config`. It contains its definition, its guide and, if it has example files, the directory `files`, and nothing else:
 
 ```
 deceptions/
   ssh-config/
     deception.json
-    guide.en.md
-    guide.de.md
+    guide.md
     files/
       config
 ```
@@ -36,20 +35,20 @@ Identifiers are lowercase letters and digits, separated by single hyphens, at mo
   "schema_version": 3,
   "id": "ssh-config",
   "category": "network",
-  "title": {"en": "...", "de": "..."},
-  "summary": {"en": "...", "de": "..."},
+  "title": "...",
+  "summary": "...",
   "techniques": ["T1021.004"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
-    {"label": {"en": "Jump host", "de": "Jump-Host"}, "type": "dns", "techniques": ["T1021.004"], "severity": "high"}
+    {"label": "Jump host", "type": "dns", "techniques": ["T1021.004"], "severity": "high"}
   ],
   "honeypots": [
-    {"label": {"en": "Database", "de": "Datenbank"}, "service": "postgres"}
+    {"label": "Database", "service": "postgres"}
   ],
   "files": [
     {"name": "config", "format": "config", "file": "config"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }
 ```
 
@@ -60,15 +59,15 @@ Unknown members are an error. `honeytokens`, `honeypots` and `files` may be empt
 | `schema_version` | `3`. |
 | `id` | The name of the directory. |
 | `category` | `identity`, `network`, `data`, `endpoint`, `application` or `cloud`. |
-| `title`, `summary` | A text in English (`en`) and German (`de`) each: one line, up to 100 and 500 characters. |
+| `title`, `summary` | A text in English: one line, up to 100 and 500 characters. |
 | `techniques` | 1 to 20 distinct identifiers of MITRE ATT&CK techniques that a trigger suggests, from the version that Nyktus bundles. |
 | `engage_activities` | 1 to 20 distinct engagement activities of MITRE Engage that the deception carries out, see below. |
-| `honeytokens` | Up to 10 slots for a honeytoken, each with a honeytoken `type` (`web_url`, `web_image` or `dns`), a `label` in both languages of up to 60 characters, which names the honeytoken when it is created, up to 20 `techniques`, which the honeytoken receives, and optionally a `severity` (`low`, `medium`, `high` or `critical`), without which the honeytoken has the default of its type. Choose `high` for a honeytoken that nobody but an intruder has a reason to use, such as credentials in a file. |
+| `honeytokens` | Up to 10 slots for a honeytoken, each with a honeytoken `type` (`web_url`, `web_image` or `dns`), a `label` of up to 60 characters, which names the honeytoken when it is created, up to 20 `techniques`, which the honeytoken receives, and optionally a `severity` (`low`, `medium`, `high` or `critical`), without which the honeytoken has the default of its type. Choose `high` for a honeytoken that nobody but an intruder has a reason to use, such as credentials in a file. |
 | `honeypots` | Up to 10 slots for a honeypot, each with a `service` (`ssh`, `telnet`, `postgres`, `ldap`, `mcp`, `smtp` or `tcp`) and a `label` as for a honeytoken. |
 | `files` | Up to 20 example files, each with the `name` under which it is downloaded, a `format` and the `file` in the directory `files` that holds its content. Names are unique, also when compared in lower case, because two names that differ only in case are the same file on Windows and macOS. |
-| `guide` | The Markdown file of the guide for each language, one file for each. |
+| `guide` | The Markdown file of the guide, in English. |
 
-The slots have no keys: the guide tells which honeytoken belongs where, and the label is what names the honeytoken that is created, so two honeytokens, and two honeypots, do not share a label in a language.
+The slots have no keys: the guide tells which honeytoken belongs where, and the label is what names the honeytoken that is created, so two honeytokens, and two honeypots, do not share a label.
 
 ## Example files
 
@@ -103,7 +102,7 @@ MITRE Engage tells a lure from pocket litter by intent, not by kind of file, so 
 - **Pocket litter says so.** A file without a placeholder is pocket litter: a deception offers it beside its lures to give the files a believable surrounding. Its text contains nothing that every installation would share, such as an IP address.
 - **Only a passive callback.** A deception may only cause a DNS lookup or an HTTP request. It never runs code on the system that opens it.
 - **Where a honeytoken fires.** A `web_url` fires only for a request to exactly its URL, so a tool that appends a path to a base address, such as `kubectl` or a package manager, needs a `dns` honeytoken. A `dns` honeytoken fires when the name is resolved; labels in front of it, such as `dc01.<name>`, are fine.
-- **A guide in both languages** that follows the outline below. Commands, file names and values are identical in both languages; only the prose is translated.
+- **A guide in English** that follows the outline below. The catalog and the console are in English only.
 
 ## Writing guides
 
@@ -111,15 +110,15 @@ A guide is a how-to for an administrator who knows the basics. It does not repea
 
 ### Outline
 
-Every guide has the same sections at level 2, in this order, and no heading of level 1, because the console shows the title. Both languages have the same headings in the same order, so that a reader and a tool that reads a guide by section find the same thing in each.
+Every guide has the same sections at level 2, in this order, so that a reader and a tool that reads a guide by section find the same thing in each. It has no heading of level 1, because the console shows the title.
 
-| English | German | Content |
-|---|---|---|
-| `## Story` | `## Geschichte` | The result first: what the deception detects and what it relies on, in a few sentences. |
-| `## Setup` | `## Umsetzung` | Numbered steps: create the honeytokens, adapt the files, place them, record where in the notes of the scenario. |
-| `## Testing` | `## Testen` | One block for the deception, not one for each file, with the command for each kind of honeytoken, the expected result and what to do if nothing appears. |
-| `## Removing` | `## Entfernen` | Optional. Only where the deception leaves traces in a system, such as accounts of the directory. |
-| `## Limits` | `## Grenzen` | What the deception does not detect, what an intruder can see, side effects. |
+| Section | Content |
+|---|---|
+| `## Story` | The result first: what the deception detects and what it relies on, in a few sentences. |
+| `## Setup` | Numbered steps: create the honeytokens, adapt the files, place them, record where in the notes of the scenario. |
+| `## Testing` | One block for the deception, not one for each file, with the command for each kind of honeytoken, the expected result and what to do if nothing appears. |
+| `## Removing` | Optional. Only where the deception leaves traces in a system, such as accounts of the directory. |
+| `## Limits` | What the deception does not detect, what an intruder can see, side effects. |
 
 A step is a heading of level 3 under Setup only in a recipe with many commands, that is, in the accounts of the directory. Elsewhere a guide has no level 3. A heading stands once in a guide.
 
@@ -129,41 +128,16 @@ A test limits the length of a guide in lines, by group: the directory and the re
 
 ### Placeholders in guides
 
-A placeholder stands in code. Where a deception has several honeytokens of a kind, the guide lists which placeholder belongs to which honeytoken, by the label of the honeytoken in quotation marks of the language, and the file that holds it. A test checks that every placeholder that names a slot in a file stands in the guide, that a guide holds no other placeholder than the ones of the catalog, and that each label of such a deception stands in quotation marks.
+A placeholder stands in code. Where a deception has several honeytokens of a kind, the guide lists which placeholder belongs to which honeytoken, by the label of the honeytoken in quotation marks, and the file that holds it. A test checks that every placeholder that names a slot in a file stands in the guide, that a guide holds no other placeholder than the ones of the catalog, and that each label of such a deception stands in quotation marks.
 
 The test in a guide names a command for each kind of honeytoken: `nslookup` with the placeholder of a `dns` honeytoken and `curl` with the placeholder of a `web_url` or `web_image` honeytoken. The accounts of the directory test with a real call instead. The administrator replaces the placeholder with the value of the honeytoken, which the console shows in the table of the scenario.
 
-### Style of the English text
+### Style
 
-English is the source text; the German text is an edit of the finished English one, not a word-for-word translation. Both follow the rules of the user documentation:
+Guides follow the rules of the user documentation:
 
-- Lead with the result. Active voice, imperative for steps, short sentences, the condition before the action. One term for each concept, explained on first use. No idioms and no humor, which a translation does not keep.
+- Lead with the result. Active voice, imperative for steps, short sentences, the condition before the action. One term for each concept, explained on first use. No idioms and no humor.
 - No "simply", "just", "easy" or "obviously". No promise of effect or invisibility, and no number about effect.
 - Examples use reserved names (`example.com`, `203.0.113.0/24`) and nothing that looks like a secret.
 - Say what a command prints and what to do when it fails. Write nothing that cannot be verified.
-- Commands, error messages and labels of other products are not reworded. Where the German label of a product is not documented, the German text names the English label in code and says so.
-
-### Style of the German text
-
-- Address the reader as "Sie". Steps are in the polite imperative ("Legen Sie die Datei ab."), the condition comes before the action ("Wenn …, …").
-- Build the sentence again where the English one does not read well in German: verbs instead of nouns, active instead of passive, no long nested sentences. Sentences are short.
-- Where the sentence allows it, name the person with "wer …" or turn to the process ("bei einem Angriff") instead of a gender-specific form. There is no gender asterisk and there are no pairs of forms; otherwise the generic masculine of the console stands.
-- Quotation marks are „…“ and ‚…‘, dashes have spaces, and code, file names, commands, placeholders and paths stay in code.
-- A number and its unit are separated by a no-break space (U+00A0) and use binary prefixes, `4 KiB`. Time spans are written out ("innerhalb einer Minute").
-- Keys are written in bold as on the German keyboard (**Strg+F9**), not in code, because code is identical in both languages.
-
-The terms follow the console (`web/src/i18n/de.ts`):
-
-| Use | Not |
-|---|---|
-| Ereignis | Event |
-| Hostname | Host-Name |
-| Szenario | Scenario |
-| Angreifer | Eindringling |
-| Köder, for a placed file or resource | Lockvogel, Falle |
-| das Honeytoken, das Honeypot | der Honeytoken |
-| Incident, Alert, Sensor | |
-| Leitfaden, for the guide as a whole | |
-| Pocket Litter | |
-
-A test rejects the words on the right in the prose of a German guide, apart from code, together with straight quotation marks, a number and a unit separated by an ordinary space and the masculine "Honeytoken". It does not check whether a sentence reads well; the review does.
+- Commands, error messages and labels of other products are not reworded.

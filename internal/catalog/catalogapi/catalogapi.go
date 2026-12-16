@@ -10,7 +10,6 @@ package catalogapi
 import (
 	"mime"
 	"net/http"
-	"slices"
 	"strconv"
 
 	"nyktus.org/nyktus/internal/catalog"
@@ -20,12 +19,6 @@ import (
 	"nyktus.org/nyktus/internal/platform/httpx"
 	"nyktus.org/nyktus/internal/severity"
 )
-
-// paramLang selects the language of the texts. Without it, they are English.
-const paramLang = "lang"
-
-// defaultLang is the language of the texts if the request names none.
-const defaultLang = "en"
 
 // Handler serves the deceptions of the catalog.
 type Handler struct {
@@ -79,28 +72,28 @@ type (
 	}
 )
 
-func toSummary(d catalog.Deception, lang string) summary {
+func toSummary(d catalog.Deception) summary {
 	return summary{
-		ID: d.ID, Category: d.Category, Title: d.Title[lang], Summary: d.Summary[lang],
+		ID: d.ID, Category: d.Category, Title: d.Title, Summary: d.Summary,
 		Techniques: nonNil(d.Techniques), EngageActivities: nonNil(d.EngageActivities),
 	}
 }
 
-func toDetail(d catalog.Deception, lang string) detail {
+func toDetail(d catalog.Deception) detail {
 	resp := detail{
-		summary:     toSummary(d, lang),
-		Guide:       d.Guide[lang],
+		summary:     toSummary(d),
+		Guide:       d.Guide,
 		Honeytokens: make([]honeytokenResponse, 0, len(d.Honeytokens)),
 		Honeypots:   make([]honeypotResponse, 0, len(d.Honeypots)),
 		Files:       make([]fileResponse, 0, len(d.Files)),
 	}
 	for _, h := range d.Honeytokens {
 		resp.Honeytokens = append(resp.Honeytokens, honeytokenResponse{
-			Label: h.Label[lang], Type: h.Type, Techniques: nonNil(h.Techniques), Severity: h.Severity,
+			Label: h.Label, Type: h.Type, Techniques: nonNil(h.Techniques), Severity: h.Severity,
 		})
 	}
 	for _, h := range d.Honeypots {
-		resp.Honeypots = append(resp.Honeypots, honeypotResponse{Label: h.Label[lang], Service: h.Service})
+		resp.Honeypots = append(resp.Honeypots, honeypotResponse{Label: h.Label, Service: h.Service})
 	}
 	for _, f := range d.Files {
 		resp.Files = append(resp.Files, fileResponse{Name: f.Name, Format: f.Format, Size: len(f.Content)})
@@ -122,21 +115,19 @@ type listResponse struct {
 // List handles GET /api/v1/catalog/deceptions. The catalog is small and
 // fixed at build time, so the list is not paged.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	lang, ok := decodeLang(w, r)
-	if !ok {
+	if _, ok := httpx.DecodeQuery(w, r); !ok {
 		return
 	}
 	resp := listResponse{Deceptions: []summary{}}
 	for _, d := range h.catalog.Deceptions() {
-		resp.Deceptions = append(resp.Deceptions, toSummary(d, lang))
+		resp.Deceptions = append(resp.Deceptions, toSummary(d))
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 // Get handles GET /api/v1/catalog/deceptions/{id}.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	lang, ok := decodeLang(w, r)
-	if !ok {
+	if _, ok := httpx.DecodeQuery(w, r); !ok {
 		return
 	}
 	d, found := h.catalog.Lookup(r.PathValue("id"))
@@ -144,7 +135,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		httpx.NotFound(w, r)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toDetail(d, lang))
+	httpx.WriteJSON(w, http.StatusOK, toDetail(d))
 }
 
 type engageActivity struct {
@@ -202,23 +193,4 @@ func (h *Handler) File(w http.ResponseWriter, r *http.Request) {
 	hdr.Set("Cache-Control", "no-store")
 	// A server answers HEAD without the body that the handler writes.
 	_, _ = w.Write(f.Content)
-}
-
-// decodeLang returns the language that the query selects, the default
-// without one. It rejects other parameters, a repeated parameter and an
-// unknown language with 400.
-func decodeLang(w http.ResponseWriter, r *http.Request) (string, bool) {
-	query, ok := httpx.DecodeQuery(w, r, paramLang)
-	if !ok {
-		return "", false
-	}
-	lang, ok := query[paramLang]
-	if !ok {
-		return defaultLang, true
-	}
-	if !slices.Contains(catalog.Languages, lang) {
-		httpx.InvalidField(w, r, "lang", "lang must be en or de")
-		return "", false
-	}
-	return lang, true
 }

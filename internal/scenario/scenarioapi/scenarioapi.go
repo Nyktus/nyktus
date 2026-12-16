@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"nyktus.org/nyktus/internal/audit"
@@ -318,7 +317,6 @@ var (
 	notesRule      = fmt.Sprintf("notes must have at most %d characters; line breaks and tabs are the only control characters allowed", scenario.MaxNotesLength)
 	activitiesRule = fmt.Sprintf("engage_activities must list at most %d distinct engagement activities of MITRE Engage, such as EAC0005", scenario.MaxEngageActivities)
 	removalRule    = "honeytokens and honeypots must be keep or delete"
-	languageRule   = "language must be one of " + strings.Join(catalog.Languages, ", ")
 )
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, err error) {
@@ -333,8 +331,6 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 		invalid(w, r, "engage_activities", activitiesRule)
 	case errors.Is(err, scenario.ErrInvalidRemoval):
 		invalid(w, r, "", removalRule)
-	case errors.Is(err, scenario.ErrInvalidLanguage):
-		invalid(w, r, "language", languageRule)
 	case errors.Is(err, scenario.ErrDeceptionAdded):
 		httpx.WriteError(w, r, http.StatusConflict, codeDeceptionAdded, "the deception is part of the scenario already")
 	case errors.Is(err, scenario.ErrDNSNotConfigured):
@@ -354,8 +350,6 @@ func invalid(w http.ResponseWriter, r *http.Request, field, message string) {
 type applyRequest struct {
 	Name  string                 `json:"name"`
 	Notes httpx.Optional[string] `json:"notes"`
-	// Language is the language of the names of the resources that are created.
-	Language httpx.Optional[string] `json:"language"`
 	// CreateResources creates the honeytokens and honeypots that the deception
 	// asks for, in the scenario. Left out, they are not created.
 	CreateResources httpx.Optional[bool] `json:"create_resources"`
@@ -369,9 +363,6 @@ type applyResponse struct {
 	Honeytokens []honeytokenapi.Response `json:"honeytokens"`
 	Honeypots   []honeypotapi.Response   `json:"honeypots"`
 }
-
-// defaultLanguage is the language of an application that names none.
-const defaultLanguage = "en"
 
 // Apply handles POST /api/v1/catalog/deceptions/{id}/apply. It creates a
 // scenario with the deception and, if asked, with the honeytokens and
@@ -393,7 +384,7 @@ func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
 		httpx.NotFound(w, r)
 		return
 	}
-	a := scenario.Application{Join: h.join(d, req.Language, req.CreateResources), Name: req.Name, Notes: req.Notes.Value}
+	a := scenario.Application{Join: h.join(d, req.CreateResources), Name: req.Name, Notes: req.Notes.Value}
 	applied, err := scenario.Apply(r.Context(), h.db, p.Actor(), a)
 	if err != nil {
 		h.writeError(w, r, "scenario: apply deception", err)
@@ -419,12 +410,8 @@ func (h *Handler) mayCreate(w http.ResponseWriter, r *http.Request, p access.Pri
 
 // join returns how the deception d joins a scenario from the optional members
 // of a request.
-func (h *Handler) join(d catalog.Deception, language httpx.Optional[string], create httpx.Optional[bool]) scenario.Join {
-	lang := defaultLanguage
-	if language.Set {
-		lang = language.Value
-	}
-	j := scenario.Join{Deception: d, Language: lang, CreateResources: create.Value, Keys: h.keys}
+func (h *Handler) join(d catalog.Deception, create httpx.Optional[bool]) scenario.Join {
+	j := scenario.Join{Deception: d, CreateResources: create.Value, Keys: h.keys}
 	// A DNS honeytoken has a name under every zone of the DNS role, so it needs
 	// one.
 	j.DNSConfigured = len(h.dnsZones) > 0
@@ -449,9 +436,8 @@ func (h *Handler) toApplyResponse(applied scenario.Applied) applyResponse {
 // addDeceptionRequest is the request to add a deception to a scenario. The
 // optional members reject null, as everywhere.
 type addDeceptionRequest struct {
-	DeceptionID     string                 `json:"deception_id"`
-	Language        httpx.Optional[string] `json:"language"`
-	CreateResources httpx.Optional[bool]   `json:"create_resources"`
+	DeceptionID     string               `json:"deception_id"`
+	CreateResources httpx.Optional[bool] `json:"create_resources"`
 }
 
 // AddDeception handles POST /api/v1/scenarios/{id}/deceptions. It adds a
@@ -476,7 +462,7 @@ func (h *Handler) AddDeception(w http.ResponseWriter, r *http.Request) {
 	}
 	applied, err := scenario.AddDeception(r.Context(), h.db, p.Actor(), scenario.Addition{
 		ScenarioID: r.PathValue("id"),
-		Join:       h.join(d, req.Language, req.CreateResources),
+		Join:       h.join(d, req.CreateResources),
 	})
 	if err != nil {
 		h.writeError(w, r, "scenario: add deception", err)

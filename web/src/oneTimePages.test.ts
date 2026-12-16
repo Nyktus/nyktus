@@ -179,13 +179,6 @@ describe.each(pages)('the $name page', (page) => {
     expect(wrapper.get('button[type=submit]').text()).toBe(page.submitText);
   });
 
-  test('speaks German', async () => {
-    const { wrapper, i18n } = await start();
-    i18n.setLocale('de');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Zwischen 12 und 128 Zeichen.');
-  });
-
   test('does not wait for the session, which it does not need', { timeout: 3000 }, async () => {
     open(page.path);
     const { wrapper } = await boot(fakeServer({ 'GET /api/v1/session': () => new Promise<Response>(() => undefined) }), page.path);

@@ -20,22 +20,22 @@ const definition = `{
   "schema_version": 3,
   "id": "%ID%",
   "category": "network",
-  "title": {"en": "Title %ID%", "de": "Titel %ID%"},
-  "summary": {"en": "Summary.", "de": "Zusammenfassung."},
+  "title": "Title %ID%",
+  "summary": "Summary.",
   "techniques": ["T1021.004"],
   "engage_activities": ["EAC0005", "EAC0011"],
   "honeytokens": [
-    {"label": {"en": "Gateway", "de": "Zugang"}, "type": "dns", "techniques": ["T1021.004"]},
-    {"label": {"en": "Image", "de": "Bild"}, "type": "web_image", "techniques": []}
+    {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
+    {"label": "Image", "type": "web_image", "techniques": []}
   ],
   "honeypots": [
-    {"label": {"en": "Database", "de": "Datenbank"}, "service": "postgres"}
+    {"label": "Database", "service": "postgres"}
   ],
   "files": [
     {"name": "app.conf", "format": "config", "file": "app.conf"},
     {"name": "Read me.txt", "format": "text", "file": "Read me.txt"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }`
 
 // notes has no honeypot and no file, and its honeytoken no techniques.
@@ -43,16 +43,16 @@ const notes = `{
   "schema_version": 3,
   "id": "notes",
   "category": "data",
-  "title": {"en": "Notes", "de": "Notizen"},
-  "summary": {"en": "Summary.", "de": "Zusammenfassung."},
+  "title": "Notes",
+  "summary": "Summary.",
   "techniques": ["T1005"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
-    {"label": {"en": "Image", "de": "Bild"}, "type": "web_image"}
+    {"label": "Image", "type": "web_image"}
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }`
 
 // configContent has CRLF line endings, which a download keeps.
@@ -63,13 +63,11 @@ func testCatalog(t *testing.T) *catalog.Catalog {
 	file := func(content string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(content)} }
 	fsys := fstest.MapFS{
 		"deceptions/notes/deception.json": file(notes),
-		"deceptions/notes/guide.en.md":    file("Place the image Honeytoken-URL.\n"),
-		"deceptions/notes/guide.de.md":    file("Legen Sie das Bild Honeytoken-URL ab.\n"),
+		"deceptions/notes/guide.md":       file("Place the image Honeytoken-URL.\n"),
 	}
 	for _, id := range []string{"ssh", "rdp"} {
 		fsys["deceptions/"+id+"/deception.json"] = file(strings.ReplaceAll(definition, "%ID%", id))
-		fsys["deceptions/"+id+"/guide.en.md"] = file("Place the file with Honeytoken-Domain & Honeytoken-URL.\n")
-		fsys["deceptions/"+id+"/guide.de.md"] = file("Legen Sie die Datei mit Honeytoken-Domain ab.\n")
+		fsys["deceptions/"+id+"/guide.md"] = file("Place the file with Honeytoken-Domain & Honeytoken-URL.\n")
 		fsys["deceptions/"+id+"/files/app.conf"] = file(configContent)
 		fsys["deceptions/"+id+"/files/Read me.txt"] = file("Call the service desk.\n")
 	}
@@ -126,34 +124,13 @@ func TestList_ReturnsEveryDeceptionInEnglish(t *testing.T) {
 	}
 }
 
-func TestList_SelectsTheLanguage(t *testing.T) {
-	t.Parallel()
-	h := NewHandler(testCatalog(t))
-
-	for target, want := range map[string]string{
-		"/api/v1/catalog/deceptions?lang=de": "Titel ssh",
-		"/api/v1/catalog/deceptions?lang=en": "Title ssh",
-	} {
-		got := decode[listResponse](t, serve(t, h.List, target))
-		if got.Deceptions[2].Title != want {
-			t.Errorf("%s: title %q, want %q", target, got.Deceptions[2].Title, want)
-		}
-	}
-	d := decode[detail](t, serve(t, h.Get, "/api/v1/catalog/deceptions/ssh?lang=de", "id", "ssh"))
-	if d.Title != "Titel ssh" || d.Honeytokens[0].Label != "Zugang" || d.Honeypots[0].Label != "Datenbank" ||
-		!strings.HasPrefix(d.Guide, "Legen Sie") {
-		t.Errorf("detail in German = %+v", d)
-	}
-}
-
 func TestRoutes_RejectInvalidQueries(t *testing.T) {
 	t.Parallel()
 	h := NewHandler(testCatalog(t))
 
-	// A language that the catalog does not have is named; a parameter that is
-	// unknown, repeated or cannot be parsed is not, because the client chose it.
-	fields := map[string]string{"?lang=fr": "lang", "?lang=DE": "lang", "?lang=": "lang"}
-	for _, query := range []string{"?lang=fr", "?lang=DE", "?lang=", "?lang=de&lang=en", "?limit=10", "?lang=de&x=1", "?lang=%zz"} {
+	// The texts are English only, so the routes take no query. A parameter that
+	// is unknown or cannot be parsed is not named, because the client chose it.
+	for _, query := range []string{"?limit=10", "?x=1", "?%zz"} {
 		for name, serveRoute := range map[string]func() *httptest.ResponseRecorder{
 			"list": func() *httptest.ResponseRecorder { return serve(t, h.List, "/api/v1/catalog/deceptions"+query) },
 			"get": func() *httptest.ResponseRecorder {
@@ -164,14 +141,13 @@ func TestRoutes_RejectInvalidQueries(t *testing.T) {
 			var body struct {
 				Error struct{ Field string } `json:"error"`
 			}
-			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusBadRequest || body.Error.Field != fields[query] {
-				t.Errorf("%s %s: %d %s, want 400 with the field %q", name, query, rec.Code, rec.Body, fields[query])
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusBadRequest || body.Error.Field != "" {
+				t.Errorf("%s %s: %d %s, want 400 without a field", name, query, rec.Code, rec.Body)
 			}
 		}
 	}
-	// The download takes no query at all, also not the language: a file is
-	// the same in both.
-	for _, query := range []string{"?lang=de", "?x=1"} {
+	// The download takes no query either.
+	for _, query := range []string{"?x=1"} {
 		if rec := serve(t, h.File, "/api/v1/catalog/deceptions/ssh/files/app.conf"+query, "id", "ssh", "name", "app.conf"); rec.Code != http.StatusBadRequest {
 			t.Errorf("file %s: status %d, want 400", query, rec.Code)
 		}
@@ -327,8 +303,8 @@ func TestEngage_TakesNoQuery(t *testing.T) {
 	t.Parallel()
 	h := NewHandler(testCatalog(t))
 
-	// The names are English only, so not even the language is a parameter.
-	for _, query := range []string{"?lang=de", "?lang=", "?x=1", "?%zz"} {
+	// The names are English only, so not even a language is a parameter.
+	for _, query := range []string{"?lang=en", "?lang=", "?x=1", "?%zz"} {
 		if rec := serve(t, h.Engage, "/api/v1/catalog/engage"+query); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", query, rec.Code)
 		}

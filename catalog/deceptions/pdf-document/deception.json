@@ -2,29 +2,23 @@
   "schema_version": 3,
   "id": "pdf-document",
   "category": "data",
-  "title": {
-    "en": "PDF document with a link and a lookup",
-    "de": "PDF-Dokument mit Link und Namensabfrage"
-  },
-  "summary": {
-    "en": "A PDF of your own with a link over the whole first page and an action when it opens. Clicking raises an event, and opening may resolve the name of a DNS honeytoken.",
-    "de": "Ein eigenes PDF mit einem Link über die ganze erste Seite und einer Aktion beim Öffnen. Ein Klick löst ein Ereignis aus, und das Öffnen kann den Namen eines DNS-Honeytokens auflösen."
-  },
+  "title": "PDF document with a link and a lookup",
+  "summary": "A PDF of your own with a link over the whole first page and an action when it opens. Clicking raises an event, and opening may resolve the name of a DNS honeytoken.",
   "techniques": ["T1005", "T1039"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Link", "de": "Link"},
+      "label": "Link",
       "type": "web_url",
       "techniques": ["T1005", "T1039"]
     },
     {
-      "label": {"en": "Host", "de": "Host"},
+      "label": "Host",
       "type": "dns",
       "techniques": ["T1005", "T1039"]
     }
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

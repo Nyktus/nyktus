@@ -2,24 +2,18 @@
   "schema_version": 3,
   "id": "word-image",
   "category": "data",
-  "title": {
-    "en": "Linked image in a Word document",
-    "de": "Verknüpftes Bild in einem Word-Dokument"
-  },
-  "summary": {
-    "en": "A document of your own that links an invisible image. Word loads the image when someone opens the document and enables editing, also on the computer of an intruder who copied it.",
-    "de": "Ein eigenes Dokument, das ein unsichtbares Bild verknüpft. Word lädt das Bild, wenn jemand das Dokument öffnet und die Bearbeitung aktiviert, auch auf dem Rechner eines Angreifers, der es kopiert hat."
-  },
+  "title": "Linked image in a Word document",
+  "summary": "A document of your own that links an invisible image. Word loads the image when someone opens the document and enables editing, also on the computer of an intruder who copied it.",
   "techniques": ["T1005", "T1039"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Image", "de": "Bild"},
+      "label": "Image",
       "type": "web_image",
       "techniques": ["T1005", "T1039"]
     }
   ],
   "honeypots": [],
   "files": [],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

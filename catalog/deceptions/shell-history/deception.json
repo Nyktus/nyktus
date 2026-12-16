@@ -2,25 +2,19 @@
   "schema_version": 3,
   "id": "shell-history",
   "category": "endpoint",
-  "title": {
-    "en": "Shell history with commands for servers",
-    "de": "Shell-Verlauf mit Befehlen für Server"
-  },
-  "summary": {
-    "en": "The history files of a Linux shell and of PowerShell, with a command that logs in to a database and commands that open a remote session. Running them resolves the name of a DNS honeytoken.",
-    "de": "Die Verlaufsdateien einer Linux-Shell und von PowerShell, mit einem Befehl, der sich an einer Datenbank anmeldet, und Befehlen, die eine Remote-Sitzung öffnen. Wer sie ausführt, löst den Namen eines DNS-Honeytokens auf."
-  },
+  "title": "Shell history with commands for servers",
+  "summary": "The history files of a Linux shell and of PowerShell, with a command that logs in to a database and commands that open a remote session. Running them resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.003", "T1078", "T1021.006"],
   "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
-      "label": {"en": "Database host", "de": "Datenbank-Host"},
+      "label": "Database host",
       "type": "dns",
       "techniques": ["T1552.003", "T1078"],
       "severity": "high"
     },
     {
-      "label": {"en": "Server", "de": "Server"},
+      "label": "Server",
       "type": "dns",
       "techniques": ["T1552.003", "T1021.006"],
       "severity": "high"
@@ -31,5 +25,5 @@
     {"name": "bash_history", "format": "config", "file": "bash_history"},
     {"name": "ConsoleHost_history.txt", "format": "config", "file": "ConsoleHost_history.txt"}
   ],
-  "guide": {"en": "guide.en.md", "de": "guide.de.md"}
+  "guide": "guide.md"
 }

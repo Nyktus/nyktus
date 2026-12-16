@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: The Nyktus Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { navigation } from './navigation';
 import { boot } from './testing/boot';
@@ -145,11 +144,4 @@ test.each(['/honeytokens/new', '/honeypots/new', '/api-keys/new', '/users/new'])
   const names = wrapper.findAll('a.help-link').map((a) => a.text());
   expect(names.length).toBeGreaterThan(1);
   expect(new Set(names).size).toBe(names.length);
-});
-
-test('the link to the documentation is in German as well', async () => {
-  const { wrapper, i18n } = await boot(server(), '/incidents');
-  i18n.setLocale('de');
-  await flushPromises();
-  expect(wrapper.get('.page-head a.help-link').text()).toBe(`Hilfe in der Dokumentation: ${wrapper.get('h1').text()} (öffnet in einem neuen Tab)`);
 });

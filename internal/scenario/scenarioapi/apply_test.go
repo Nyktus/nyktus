@@ -65,7 +65,7 @@ func TestApply_CreatesTheResourcesWhenAsked(t *testing.T) {
 	f := newFixture(t)
 
 	rec := f.serve(t, f.h.Apply, http.MethodPost, "/api/v1/catalog/deceptions/probe/apply", "probe",
-		`{"name": "Jump server", "language": "de", "create_resources": true}`)
+		`{"name": "Jump server", "create_resources": true}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)
 	}
@@ -79,19 +79,14 @@ func TestApply_CreatesTheResourcesWhenAsked(t *testing.T) {
 			t.Errorf("honeytoken = %+v, want one in the scenario", h)
 		}
 	}
-	if h := got.Honeytokens[0]; h.Name != "Zugang" || len(h.TriggerNames) != 2 || h.TriggerNames[0] != h.TriggerValue+"."+dnsZone {
+	if h := got.Honeytokens[0]; h.Name != "Gateway" || len(h.TriggerNames) != 2 || h.TriggerNames[0] != h.TriggerValue+"."+dnsZone {
 		t.Errorf("DNS honeytoken = %+v, want the name of the label and a name under each zone", h)
 	}
-	if p := got.Honeypots[0]; p.ScenarioID == nil || *p.ScenarioID != sc.ID || p.Name != "Sprungserver" || p.Service != "ssh" || !p.Enabled {
+	if p := got.Honeypots[0]; p.ScenarioID == nil || *p.ScenarioID != sc.ID || p.Name != "Jump host" || p.Service != "ssh" || !p.Enabled {
 		t.Errorf("honeypot = %+v", p)
 	}
 	if strings.Contains(rec.Body.String(), "secret") || strings.Contains(rec.Body.String(), "sensor_config") {
 		t.Errorf("the response mentions a secret: %s", rec.Body)
-	}
-	// Without a language, the names are English.
-	en := f.apply(t, "probe", `{"name": "s", "create_resources": true}`)
-	if en.Honeytokens[0].Name != "Gateway" || en.Honeypots[1].Name != "Database" {
-		t.Errorf("names without a language = %q and %q, want English", en.Honeytokens[0].Name, en.Honeypots[1].Name)
 	}
 }
 
@@ -106,9 +101,7 @@ func TestApply_RejectsInvalidRequests(t *testing.T) {
 		`{"name": "` + strings.Repeat("x", 101) + `"}`,
 		`{"name": "a", "notes": null}`,
 		`{"name": "a", "notes": "\u0000"}`,
-		`{"name": "a", "language": null}`,
-		`{"name": "a", "language": "fr"}`,
-		`{"name": "a", "language": "DE"}`,
+		`{"name": "a", "language": "en"}`,
 		`{"name": "a", "create_resources": null}`,
 		`{"name": "a", "create_resources": "yes"}`,
 		// A member that the request does not have is rejected.
@@ -225,8 +218,7 @@ func TestAddDeception_RejectsInvalidRequests(t *testing.T) {
 		`{"deception_id": "nothing"}`,
 		`{"deception_id": "Probe"}`,
 		`{"deception_id": null}`,
-		`{"deception_id": "probe", "language": "fr"}`,
-		`{"deception_id": "probe", "language": null}`,
+		`{"deception_id": "probe", "language": "en"}`,
 		`{"deception_id": "probe", "create_resources": null}`,
 		`{"deception_id": "probe", "create_resources": 1}`,
 		`{"deception_id": "probe", "persona": {}}`,
