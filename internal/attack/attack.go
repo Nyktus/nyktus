@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package attack holds the techniques of a pinned version of MITRE ATT&CK
-// Enterprise, which describe attacker behavior.
+// Enterprise that Nyktus offers, which describe attacker behavior.
 //
 // The list is generated from the STIX bundle of MITRE by tools/attackgen and
-// embedded at build time, so that nothing is loaded at runtime. It contains
-// techniques and sub-techniques that are neither revoked nor deprecated.
+// embedded at build time, so that nothing is loaded at runtime. It contains the
+// techniques and sub-techniques of tools/attackgen/selection.txt: those that a
+// deception or a honeypot can see, none of them revoked or deprecated.
 //
 // ATT&CK is a registered trademark of The MITRE Corporation. The list is
 // reproduced and distributed with the permission of The MITRE Corporation; see
@@ -18,15 +19,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Technique is a technique or sub-technique of ATT&CK.
 type Technique struct {
 	// ID identifies the technique, such as T1003, or the sub-technique, such as
-	// T1003.001.
+	// T1003.006.
 	ID string `json:"id"`
 	// Name is the name as ATT&CK shows it, with the name of the parent before
-	// that of a sub-technique, such as "OS Credential Dumping: LSASS Memory".
+	// that of a sub-technique, such as "OS Credential Dumping: DCSync".
 	Name string `json:"name"`
 	// Tactics name the tactics of the technique, in the order of the matrix.
 	Tactics []string `json:"tactics"`
@@ -57,8 +59,8 @@ func mustLoad(b []byte) (string, map[string]Technique) {
 	return l.Version, m
 }
 
-// Lookup returns the technique id. It reports false for an identifier that the
-// pinned version does not contain, or that it revoked or deprecated.
+// Lookup returns the technique id. It reports false for an identifier outside
+// the selection, also one that ATT&CK has.
 func Lookup(id string) (Technique, bool) {
 	t, ok := techniques[id]
 	t.Tactics = slices.Clone(t.Tactics)
@@ -69,4 +71,15 @@ func Lookup(id string) (Technique, bool) {
 // such as "20.0".
 func Version() string {
 	return version
+}
+
+// All returns every technique, ordered by identifier.
+func All() []Technique {
+	out := make([]Technique, 0, len(techniques))
+	for _, t := range techniques {
+		t.Tactics = slices.Clone(t.Tactics)
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b Technique) int { return strings.Compare(a.ID, b.ID) })
+	return out
 }

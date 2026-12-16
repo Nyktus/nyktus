@@ -52,6 +52,8 @@ type Deps struct {
 	Accounts Accounts
 	// Catalog serves the deceptions of the catalog.
 	Catalog Catalog
+	// Techniques lists the techniques of MITRE ATT&CK that Nyktus offers.
+	Techniques http.Handler
 	// Honeytokens manages the honeytokens of the team.
 	Honeytokens Honeytokens
 	// Honeypots manages the honeypots of the team.
@@ -198,8 +200,8 @@ func (a Accounts) complete() bool {
 // so that a wiring mistake stops the process at startup.
 func NewRouter(d Deps) *httpx.Router {
 	if d.Logger == nil || d.DB == nil || d.Setup == nil || d.Authorizer == nil ||
-		d.SignIn == nil || d.SignInOptions == nil || d.Session == nil || d.SignOut == nil || d.ChangePassword == nil || !d.SecondFactor.complete() || !d.APIKeys.complete() || !d.OIDC.complete() || d.AuditEntries == nil || d.Metrics == nil || !d.Accounts.complete() || !d.Catalog.complete() || !d.Honeytokens.complete() || !d.Honeypots.complete() || !d.Scenarios.complete() || !d.Incidents.complete() || !d.Events.complete() || !d.AlertChannels.complete() {
-		panic("console: router needs a logger, a database, an authorizer and the setup, session, OIDC, API key, audit, metrics, account, catalog, honeytoken, honeypot, scenario, incident, event and alert channel handlers")
+		d.SignIn == nil || d.SignInOptions == nil || d.Session == nil || d.SignOut == nil || d.ChangePassword == nil || !d.SecondFactor.complete() || !d.APIKeys.complete() || !d.OIDC.complete() || d.AuditEntries == nil || d.Metrics == nil || !d.Accounts.complete() || !d.Catalog.complete() || d.Techniques == nil || !d.Honeytokens.complete() || !d.Honeypots.complete() || !d.Scenarios.complete() || !d.Incidents.complete() || !d.Events.complete() || !d.AlertChannels.complete() {
+		panic("console: router needs a logger, a database, an authorizer and the setup, session, OIDC, API key, audit, metrics, account, catalog, ATT&CK technique, honeytoken, honeypot, scenario, incident, event and alert channel handlers")
 	}
 	rt := httpx.NewRouter(d.Logger, d.Authorizer)
 	// The session itself and how the account signs in are managed only with a
@@ -244,6 +246,9 @@ func NewRouter(d Deps) *httpx.Router {
 	rt.Handle(http.MethodGet, "/api/v1/catalog/deceptions", httpx.Require("catalog:read"), d.Catalog.List)
 	rt.Handle(http.MethodGet, "/api/v1/catalog/deceptions/{id}", httpx.Require("catalog:read"), d.Catalog.Get)
 	rt.Handle(http.MethodGet, "/api/v1/catalog/deceptions/{id}/files/{name}", httpx.Require("catalog:read"), d.Catalog.File)
+	// The techniques of ATT&CK are reference data like the catalog: every role
+	// reads them, and so does a key that may read the catalog.
+	rt.Handle(http.MethodGet, "/api/v1/attack/techniques", httpx.Require("catalog:read"), d.Techniques)
 	rt.Handle(http.MethodGet, "/api/v1/honeytokens", httpx.Require("honeytokens:read"), d.Honeytokens.List)
 	rt.Handle(http.MethodPost, "/api/v1/honeytokens", httpx.Require("honeytokens:write"), d.Honeytokens.Create)
 	rt.Handle(http.MethodGet, "/api/v1/honeytokens/{id}", httpx.Require("honeytokens:read"), d.Honeytokens.Get)

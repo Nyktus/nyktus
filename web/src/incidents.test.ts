@@ -3,7 +3,7 @@
 
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { arrive, boot } from './testing/boot';
+import { arrive, boot, chooseTechnique } from './testing/boot';
 import {
   dnsEvent,
   event,
@@ -308,7 +308,8 @@ describe('an incident', () => {
     const { wrapper } = await boot(s, path);
     const text = wrapper.get('dl').text();
     expect(text).toContain('Stolen backup');
-    expect(text).toContain('T1078, T1110');
+    expect(text).toContain('T1078 Valid Accounts');
+    expect(text).toContain('T1110 Brute Force');
     expect(text).toContain('5');
     expect(text).toContain('Acknowledged');
     expect(wrapper.get('.badges').text()).toContain('Acknowledged');
@@ -462,7 +463,8 @@ describe('an incident', () => {
       await wrapper.get('#notes').setValue('x');
       await submit(wrapper);
       expect(patches(s).map((r) => r.body)).toEqual([{ notes: 'x' }]);
-      await wrapper.get('#techniques').setValue('t1110');
+      await chooseTechnique(wrapper, 'T1110', false);
+      await chooseTechnique(wrapper, 'T1110');
       await wrapper.get('#notes').setValue('xy');
       await submit(wrapper);
       expect(patches(s).map((r) => r.body)).toEqual([{ notes: 'x' }, { notes: 'xy' }]);
@@ -514,14 +516,17 @@ describe('an incident', () => {
       });
       const { wrapper } = await boot(s, path);
       await wrapper.get('#override-techniques').setValue(true);
-      await wrapper.get('#techniques').setValue('t1110, T1003.001 t1110');
+      await chooseTechnique(wrapper, 'T1078', false);
+      await chooseTechnique(wrapper, 'T1110');
+      await chooseTechnique(wrapper, 'T1595');
       await submit(wrapper);
-      await wrapper.get('#techniques').setValue('');
+      await chooseTechnique(wrapper, 'T1110', false);
+      await chooseTechnique(wrapper, 'T1595', false);
       await submit(wrapper);
       await wrapper.get('#override-techniques').setValue(false);
       await submit(wrapper);
       expect(patches(s).map((r) => r.body)).toEqual([
-        { techniques_override: ['T1110', 'T1003.001'] },
+        { techniques_override: ['T1110', 'T1595'] },
         { techniques_override: [] },
         { techniques_override: null },
       ]);
@@ -531,32 +536,22 @@ describe('an incident', () => {
       const s = server('admin', { [`PATCH ${detail}`]: () => refused('techniques_override') });
       const { wrapper } = await boot(s, path);
       await wrapper.get('#override-techniques').setValue(true);
-      await wrapper.get('#techniques').setValue('T9999');
+      await chooseTechnique(wrapper, 'T1110');
       await submit(wrapper);
-      expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('true');
-      expect(wrapper.get('#techniques').element.parentElement!.querySelector('[role=alert]')?.textContent).toBe(
-        'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.',
-      );
+      expect(wrapper.get('fieldset [role=alert]').text()).toBe('A technique is not in the list of the console, or there are more than 20.');
       await submit(wrapper);
       expect(patches(s)).toHaveLength(1);
-      await wrapper.get('#techniques').setValue('T1078');
-      expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('false');
+      await chooseTechnique(wrapper, 'T1110', false);
+      expect(wrapper.find('fieldset [role=alert]').exists()).toBe(false);
     });
 
     test('starts the override from the techniques of the events', async () => {
       const { wrapper } = await boot(server('admin', { [`GET ${detail}`]: () => json(200, incident({ event_techniques: ['T1078', 'T1110'] })) }), path);
       await wrapper.get('#override-techniques').setValue(true);
-      expect((wrapper.get('#techniques').element as HTMLInputElement).value).toBe('T1078, T1110');
-    });
-
-    test('sends nothing and says what is wrong when an identifier is not one', async () => {
-      const s = server();
-      const { wrapper } = await boot(s, path);
-      await wrapper.get('#override-techniques').setValue(true);
-      await wrapper.get('#techniques').setValue('T1078, nope');
-      await submit(wrapper);
-      expect(patches(s)).toHaveLength(0);
-      expect(wrapper.get('#techniques-hint + [role=alert]').text()).toContain('nope');
+      await flushPromises();
+      const checked = wrapper.findAll<HTMLInputElement>('fieldset input[type=checkbox]').filter((box) => box.element.checked);
+      expect(checked.map((box) => box.element.value)).toEqual(['T1078', 'T1110']);
+      expect(wrapper.findAll('fieldset .chip').map((chip) => chip.text())).toEqual(['T1078 Valid Accounts×', 'T1110 Brute Force×']);
     });
 
     test('sends the notes together with the overrides that changed, and nothing else', async () => {

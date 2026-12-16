@@ -3,7 +3,7 @@
 
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { arrive, boot, submit, type } from './testing/boot';
+import { arrive, boot, chooseTechnique, submit, type } from './testing/boot';
 import { failure, fakeServer, honeytoken, json, noContent, refused, scenario, scenarioId, sessionBody } from './testing/fakeServer';
 
 afterEach(() => {
@@ -148,7 +148,8 @@ describe('creating a honeytoken', () => {
     await type(wrapper, '#name', '  Backup share link  ');
     await type(wrapper, '#notes', 'In the old wiki.');
     await type(wrapper, '#redirect', 'https://www.example.com/');
-    await type(wrapper, '#techniques', 't1078, T1003.001 T1078');
+    await chooseTechnique(wrapper, 'T1078');
+    await chooseTechnique(wrapper, 'T1110.001');
     await wrapper.get('#severity').setValue('critical');
     await submit(wrapper);
     expect(s.requests.find((r) => r.method === 'POST')?.body).toEqual({
@@ -156,7 +157,7 @@ describe('creating a honeytoken', () => {
       name: 'Backup share link',
       notes: 'In the old wiki.',
       enabled: true,
-      techniques: ['T1078', 'T1003.001'],
+      techniques: ['T1078', 'T1110.001'],
       redirect_url: 'https://www.example.com/',
       severity: 'critical',
     });
@@ -201,16 +202,6 @@ describe('creating a honeytoken', () => {
     expect(s.requests.find((r) => r.method === 'POST')?.body).not.toHaveProperty('redirect_url');
   });
 
-  test('does not send technique identifiers that are none, and says which', async () => {
-    const s = server();
-    const { wrapper } = await open(s);
-    await type(wrapper, '#name', 'x');
-    await type(wrapper, '#techniques', 'T1078, banana');
-    await submit(wrapper);
-    expect(wrapper.text()).toContain('These techniques were not found: banana');
-    expect(s.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
-  });
-
   test('explains that DNS honeytokens need a zone', async () => {
     const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => failure(422, 'dns_not_configured') }));
     await wrapper.get('#type').setValue('dns');
@@ -219,9 +210,20 @@ describe('creating a honeytoken', () => {
     expect(wrapper.get('[role=alert]').text()).toContain('NYKTUS_DNS_ZONES');
   });
 
+  test('says at the techniques what the server refused of them, until they change', async () => {
+    const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => refused('techniques') }));
+    await type(wrapper, '#name', 'Keep me');
+    await chooseTechnique(wrapper, 'T1078');
+    await submit(wrapper);
+    const said = 'A technique is not in the list of the console, or there are more than 20.';
+    expect(wrapper.get('fieldset [role=alert]').text()).toBe(said);
+    expect(wrapper.findAll('[role=alert]')).toHaveLength(1);
+    await chooseTechnique(wrapper, 'T1078', false);
+    expect(wrapper.find('fieldset [role=alert]').exists()).toBe(false);
+  });
+
   test.each([
     ['redirect_url', '#redirect', 'javascript:alert(1)', 'The redirect must be an http or https address with a host name, not an IP address, and without a user name.'],
-    ['techniques', '#techniques', 'T9999', 'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.'],
   ])('says at the field what the server refused of %s, until the field changes', async (field, input, value, said) => {
     const { wrapper } = await open(server('admin', { 'POST /api/v1/honeytokens': () => refused(field) }));
     await type(wrapper, '#name', 'Keep me');
@@ -232,7 +234,7 @@ describe('creating a honeytoken', () => {
     expect(wrapper.get(input).attributes('aria-invalid')).toBe('true');
     expect(wrapper.findAll('[role=alert]')).toHaveLength(1);
     expect(wrapper.text()).not.toContain('must be something else');
-    await type(wrapper, input, 'T1078');
+    await type(wrapper, input, 'https://www.example.com/');
     expect(at.querySelector('[role=alert]')).toBeNull();
   });
 
@@ -459,13 +461,13 @@ describe('a honeytoken', () => {
       const { wrapper } = await boot(withRedirect, path);
       await wrapper.get('#enabled').setValue(false);
       await type(wrapper, '#redirect', '');
-      await type(wrapper, '#techniques', 'T1078, T1003');
+      await chooseTechnique(wrapper, 'T1110');
       await wrapper.get('#severity').setValue('low');
       await submit(wrapper);
       expect(withRedirect.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
         enabled: false,
         redirect_url: null,
-        techniques: ['T1078', 'T1003'],
+        techniques: ['T1078', 'T1110'],
         severity: 'low',
       });
     });
@@ -474,6 +476,16 @@ describe('a honeytoken', () => {
       const { wrapper } = await boot(s, path);
       await submit(wrapper);
       expect(s.requests.filter((r) => r.method === 'PATCH')).toHaveLength(0);
+      expect(wrapper.text()).toContain('Saved.');
+    });
+
+    test('sends no techniques that are the same in another order', async () => {
+      const two = one(honeytoken({ techniques: ['T1078', 'T1110'] }));
+      const { wrapper } = await boot(two, path);
+      await chooseTechnique(wrapper, 'T1078', false);
+      await chooseTechnique(wrapper, 'T1078');
+      await submit(wrapper);
+      expect(two.requests.filter((r) => r.method === 'PATCH')).toHaveLength(0);
       expect(wrapper.text()).toContain('Saved.');
     });
 

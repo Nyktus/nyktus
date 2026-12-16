@@ -11,6 +11,7 @@ import { ApiError } from '../api/errors';
 import type { CatalogDeception } from '../api/generated';
 import { errorText } from '../api/messages';
 import DeceptionDetail from '../components/DeceptionDetail.vue';
+import TechniqueNames from '../components/TechniqueNames.vue';
 import { t } from '../i18n';
 
 const route = useRoute();
@@ -56,7 +57,7 @@ onMounted(load);
       <div class="section panel">
         <dl class="definition">
           <dt>{{ t('catalog.techniques') }}</dt>
-          <dd class="mono">{{ deception.techniques.join(', ') }}</dd>
+          <dd><TechniqueNames :ids="deception.techniques" /></dd>
         </dl>
       </div>
 

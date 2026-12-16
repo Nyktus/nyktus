@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import HelpLink from '../components/HelpLink.vue';
+import TechniqueNames from '../components/TechniqueNames.vue';
+import TechniquePicker from '../components/TechniquePicker.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api/client';
@@ -18,10 +20,10 @@ import IncidentStatusBadge from '../components/IncidentStatusBadge.vue';
 import ResourceRef from '../components/ResourceRef.vue';
 import SeverityBadge from '../components/SeverityBadge.vue';
 import TimeStamp from '../components/TimeStamp.vue';
+import { sameTechniques } from '../attackTechniques';
 import { t } from '../i18n';
 import { useResourceNames } from '../resourceNames';
 import { session } from '../session';
-import { parseTechniques } from '../techniques';
 
 const route = useRoute();
 
@@ -45,23 +47,14 @@ const names = useResourceNames();
 const notes = ref('');
 const severity = ref<Incident['severity'] | ''>('');
 const overrideTechniques = ref(false);
-const techniques = ref('');
+const techniques = ref<string[]>([]);
 
 // A technique that the server refused, such as one that ATT&CK does not have, stays at the
 // field until the user changes it.
 const refused = ref<ApiError>();
 watch([techniques, overrideTechniques], () => (refused.value = undefined));
 
-const parsed = computed(() => parseTechniques(techniques.value));
-const problem = computed(() => {
-  if (!overrideTechniques.value) {
-    return undefined;
-  }
-  if (parsed.value.invalid.length > 0) {
-    return t('honeytokens.techniquesInvalid', { values: parsed.value.invalid.join(', ') });
-  }
-  return refused.value === undefined ? undefined : fieldText(refused.value);
-});
+const problem = computed(() => (overrideTechniques.value && refused.value !== undefined ? fieldText(refused.value) : undefined));
 
 function show(failure: unknown): string {
   return errorText(failure instanceof ApiError ? failure : new ApiError('server', 0));
@@ -71,7 +64,7 @@ function adoptForm(from: Incident): void {
   notes.value = from.notes;
   severity.value = from.severity_override ?? '';
   overrideTechniques.value = from.techniques_override !== null;
-  techniques.value = (from.techniques_override ?? from.event_techniques).join(', ');
+  techniques.value = [...(from.techniques_override ?? from.event_techniques)];
 }
 
 async function load(): Promise<void> {
@@ -146,8 +139,8 @@ async function save(): Promise<void> {
     if (current.techniques_override !== null) {
       body.techniques_override = null;
     }
-  } else if (current.techniques_override === null || parsed.value.ids.join(',') !== current.techniques_override.join(',')) {
-    body.techniques_override = parsed.value.ids;
+  } else if (current.techniques_override === null || !sameTechniques(techniques.value, current.techniques_override)) {
+    body.techniques_override = techniques.value;
   }
   if (Object.keys(body).length === 0) {
     saved.value = true;
@@ -201,10 +194,10 @@ onMounted(load);
             <span v-if="incident.severity_override !== null" class="hint">{{ t('incident.overridden', { severity: t(`severity.${incident.event_severity}`) }) }}</span>
           </dd>
           <dt>{{ t('field.techniques') }}</dt>
-          <dd class="mono">{{ incident.techniques.length === 0 ? t('common.none') : incident.techniques.join(', ') }}</dd>
+          <dd><TechniqueNames :ids="incident.techniques" /></dd>
           <template v-if="incident.techniques_override !== null">
             <dt>{{ t('incident.eventTechniques') }}</dt>
-            <dd class="mono">{{ incident.event_techniques.length === 0 ? t('common.none') : incident.event_techniques.join(', ') }}</dd>
+            <dd><TechniqueNames :ids="incident.event_techniques" /></dd>
           </template>
           <dt>{{ t('field.events') }}</dt>
           <dd>{{ incident.event_count }}</dd>
@@ -252,21 +245,7 @@ onMounted(load);
           <div class="field">
             <label class="check" for="override-techniques"><input id="override-techniques" v-model="overrideTechniques" type="checkbox" />{{ t('incident.techniquesOverride') }}</label>
           </div>
-          <div v-if="overrideTechniques" class="field">
-            <label for="techniques">{{ t('field.techniques') }}</label>
-            <input
-              id="techniques"
-              v-model="techniques"
-              type="text"
-              class="mono"
-              autocomplete="off"
-              spellcheck="false"
-              aria-describedby="techniques-hint"
-              :aria-invalid="problem !== undefined"
-            />
-            <span id="techniques-hint" class="hint">{{ t('incident.techniquesHint') }}</span>
-            <span v-if="problem" class="hint problem" role="alert">{{ problem }}</span>
-          </div>
+          <TechniquePicker v-if="overrideTechniques" v-model="techniques" :hint="t('incident.techniquesHint')" :problem="problem" />
 
           <div class="actions-row">
             <button class="button button-primary" type="submit" :disabled="busy">{{ busy ? t('app.saving') : t('common.save') }}</button>

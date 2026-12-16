@@ -51,7 +51,7 @@ Unknown members are an error. Every member is required except `files`, which may
 | `schema_version` | `4`. |
 | `id` | The name of the directory. |
 | `title`, `summary` | A text in English: one line, up to 100 and 500 characters. |
-| `techniques` | 1 to 20 distinct identifiers of MITRE ATT&CK techniques that a trigger suggests, from the version that Nyktus bundles. The console shows them; nothing receives them. |
+| `techniques` | 1 to 20 distinct identifiers of MITRE ATT&CK techniques that a trigger suggests, from the selection that Nyktus offers. The console shows them; nothing receives them. |
 | `files` | Up to 20 example files, each with the `name` under which it is downloaded, a `format` and the `file` in the directory `files` that holds its content. Names are unique, also when compared in lower case, because two names that differ only in case are the same file on Windows and macOS. |
 | `guide` | The Markdown file of the guide, in English. |
 

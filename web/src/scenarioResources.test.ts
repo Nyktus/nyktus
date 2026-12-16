@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Nyktus Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { arrive, boot, submit, type } from './testing/boot';
 import { fakeServer, honeypot, honeytoken, json, scenario, scenarioId, sessionBody } from './testing/fakeServer';
@@ -85,7 +86,8 @@ describe('the form opened from a scenario', () => {
     expect(wrapper.get<HTMLSelectElement>('#type').element.value).toBe('web_url');
     expect(wrapper.get<HTMLInputElement>('#name').element.value).toBe('');
     expect(wrapper.get<HTMLSelectElement>('#severity').element.value).toBe('');
-    expect(wrapper.get<HTMLInputElement>('#techniques').element.value).toBe('');
+    await flushPromises();
+    expect(wrapper.findAll<HTMLInputElement>('fieldset input[type=checkbox]').filter((box) => box.element.checked)).toHaveLength(0);
     document.body.innerHTML = '';
     const pot = await boot(server(), `/honeypots/new?scenario=${scenarioId}&service=postgres&name=Database`);
     expect(pot.wrapper.get<HTMLSelectElement>('#service').element.value).toBe('ssh');

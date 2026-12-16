@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"nyktus.org/nyktus/internal/attack"
 )
 
 // goldenDir holds the reports that the sensor and the trigger agree on: the
@@ -388,6 +390,20 @@ func TestSession_EventTypeIsTheHighestStage(t *testing.T) {
 	}
 	if want := []EventType{EventConnection, EventLoginAttempt, EventDirectoryQuery, EventToolCall}; !slices.Equal(EventTypes, want) {
 		t.Errorf("EventTypes = %v, want %v from the lowest stage to the highest", EventTypes, want)
+	}
+}
+
+// Every technique that an event of a sensor names is one that Nyktus offers,
+// so that the console can name it and a person can choose it for the triage.
+func TestKindTechniques_AreOfferedTechniques(t *testing.T) {
+	t.Parallel()
+
+	for k, ids := range kindTechniques {
+		for _, id := range ids {
+			if _, ok := attack.Lookup(id); !ok {
+				t.Errorf("%s %s names %s, which the list of techniques lacks", k.service, k.event, id)
+			}
+		}
 	}
 }
 

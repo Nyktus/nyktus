@@ -3,7 +3,7 @@
 
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { arrive, boot, submit, type } from './testing/boot';
+import { arrive, boot, chooseTechnique, submit, type } from './testing/boot';
 import { failure, fakeServer, honeypot, honeypotConfig, honeypotId, honeypotSecret, json, noContent, refused, scenario, scenarioId, sessionBody, withSecret } from './testing/fakeServer';
 
 afterEach(() => {
@@ -148,7 +148,7 @@ describe('the secret of a new honeypot', () => {
   async function make(s = server('admin', { 'POST /api/v1/honeypots': created, [`GET ${detail}`]: () => json(200, honeypot({ status: 'never', last_seen_at: null })) })) {
     const app = await boot(s, '/honeypots/new');
     await type(app.wrapper, '#name', '  Jump host  ');
-    await type(app.wrapper, '#techniques', 'T1078');
+    await chooseTechnique(app.wrapper, 'T1078');
     await app.wrapper.get('#service').setValue('ssh');
     await submit(app.wrapper);
     return { ...app, s };
@@ -156,10 +156,7 @@ describe('the secret of a new honeypot', () => {
 
   test('says at the field which techniques the server refused, and shows no secret', async () => {
     const { wrapper } = await make(server('admin', { 'POST /api/v1/honeypots': () => refused('techniques') }));
-    expect(wrapper.get('#techniques').attributes('aria-invalid')).toBe('true');
-    expect(wrapper.get('#techniques').element.parentElement!.querySelector('[role=alert]')?.textContent).toBe(
-      'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.',
-    );
+    expect(wrapper.get('fieldset [role=alert]').text()).toBe('A technique is not in the list of the console, or there are more than 20.');
     expect(wrapper.find('[role=region]').exists()).toBe(false);
   });
 
@@ -398,7 +395,7 @@ describe('a honeypot', () => {
     await type(wrapper, '#notes', 'Moved');
     await wrapper.get('#enabled').setValue(false);
     await wrapper.get('#severity').setValue('critical');
-    await type(wrapper, '#techniques', '');
+    await chooseTechnique(wrapper, 'T1078', false);
     await submit(wrapper);
     expect(s.requests.find((r) => r.method === 'PATCH')?.body).toEqual({ notes: 'Moved', enabled: false, severity: 'critical', techniques: [] });
   });

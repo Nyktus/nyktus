@@ -9,11 +9,16 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden file")
+
+// testSelection names the active techniques of the test bundle, in another
+// order than the list, which is ordered by identifier.
+var testSelection = []string{"T0001.001", "T0001"}
 
 // A small bundle covers what the generator keeps, drops and derives: revoked
 // and deprecated techniques are dropped, a sub-technique is named after its
@@ -27,7 +32,7 @@ func TestGenerate_MatchesGoldenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := generate(bundle, "1.0")
+	got, err := generate(bundle, "1.0", testSelection)
 	if err != nil {
 		t.Fatalf("generate() error = %v", err)
 	}
@@ -76,7 +81,7 @@ func TestGenerate_RejectsInconsistentBundles(t *testing.T) {
 		if changed == string(bundle) {
 			t.Fatalf("%s: the change does not apply to the fixture", name)
 		}
-		if _, err := generate([]byte(changed), "1.0"); err == nil {
+		if _, err := generate([]byte(changed), "1.0", testSelection); err == nil {
 			t.Errorf("%s: generate() error = nil, want an error", name)
 		}
 	}
@@ -86,7 +91,7 @@ func TestRun_RejectsABundleWithAnotherDigest(t *testing.T) {
 	t.Parallel()
 
 	out := filepath.Join(t.TempDir(), "techniques.json")
-	if err := run(t.Context(), filepath.Join("testdata", "bundle.json"), out); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+	if err := run(t.Context(), filepath.Join("testdata", "bundle.json"), "selection.txt", out); err == nil || !strings.Contains(err.Error(), "SHA-256") {
 		t.Errorf("run() error = %v, want a digest mismatch", err)
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
@@ -114,5 +119,83 @@ func TestEmbeddedList_HasThePinnedVersion(t *testing.T) {
 	}
 	if !strings.Contains(bundleURL, "/v"+version+"/") {
 		t.Errorf("bundle URL %s does not name the tag of version %s", bundleURL, version)
+	}
+}
+
+// The selection keeps what it names and nothing else, and a technique that it
+// names but the bundle lacks, revoked or deprecated fails the generation.
+func TestGenerate_KeepsTheSelection(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := os.ReadFile(filepath.Join("testdata", "bundle.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := generate(bundle, "1.0", []string{"T0001"})
+	if err != nil {
+		t.Fatalf("generate() error = %v", err)
+	}
+	var l struct {
+		Techniques []technique `json:"techniques"`
+	}
+	if err := json.Unmarshal(got, &l); err != nil || len(l.Techniques) != 1 || l.Techniques[0].ID != "T0001" {
+		t.Errorf("generate(T0001) = %s, %v; want T0001 alone", got, err)
+	}
+	for name, selection := range map[string][]string{
+		"missing":    {"T0001", "T0009"},
+		"revoked":    {"T0002"},
+		"deprecated": {"T0003"},
+	} {
+		if _, err := generate(bundle, "1.0", selection); err == nil || !strings.Contains(err.Error(), "the selection names") {
+			t.Errorf("%s: generate() error = %v, want the technique named", name, err)
+		}
+	}
+}
+
+func TestParseSelection_ReadsIdentifiersAndComments(t *testing.T) {
+	t.Parallel()
+
+	got, err := parseSelection("# Discovery\nT1046\n\n  T1087.002  \n# Lateral Movement\nT1021.004\n")
+	if err != nil || strings.Join(got, ",") != "T1046,T1087.002,T1021.004" {
+		t.Errorf("parseSelection() = %v, %v", got, err)
+	}
+	for _, text := range []string{"", "# only a comment\n", "T1046\nT1046\n", "T1046 Network Service Discovery\n", "t1046\n"} {
+		if _, err := parseSelection(text); err == nil {
+			t.Errorf("parseSelection(%q) error = nil, want an error", text)
+		}
+	}
+}
+
+// The embedded list holds exactly the techniques of the selection, so that a
+// change of the selection without a new list, or the reverse, fails.
+func TestEmbeddedList_HoldsTheSelection(t *testing.T) {
+	t.Parallel()
+
+	text, err := os.ReadFile("selection.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection, err := parseSelection(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "internal", "attack", "techniques.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l struct {
+		Techniques []technique `json:"techniques"`
+	}
+	if err := json.Unmarshal(b, &l); err != nil {
+		t.Fatal(err)
+	}
+	var embedded []string
+	for _, t := range l.Techniques {
+		embedded = append(embedded, t.ID)
+	}
+	slices.Sort(selection)
+	if !slices.Equal(embedded, selection) {
+		t.Errorf("the embedded list has %d techniques and differs from the %d of the selection; run go run ./tools/attackgen",
+			len(embedded), len(selection))
 	}
 }

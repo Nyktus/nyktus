@@ -246,7 +246,7 @@ func (def deceptionDefinition) validate() error {
 		return fmt.Errorf("summary: %w", err)
 	}
 	if len(def.Techniques) == 0 || honeytoken.ValidateTechniques(def.Techniques) != nil {
-		return errors.New("techniques: want at least one distinct technique of the bundled ATT&CK version")
+		return errors.New("techniques: want at least one distinct technique of the selection of ATT&CK, tools/attackgen/selection.txt")
 	}
 	if len(def.Files) > maxFiles {
 		return fmt.Errorf("want at most %d files", maxFiles)

@@ -250,14 +250,14 @@ func TestStore_Update(t *testing.T) {
 
 	got, changed, err := update(t.Context(), d, h.ID, honeytoken.Change{
 		Name: ptr("b"), Notes: ptr("n"), Enabled: ptr(false), RedirectURL: ptr("https://example.com"),
-		Techniques: []string{"T1078", "T1003.001"}, SetTechniques: true, Severity: ptr(severity.Critical),
+		Techniques: []string{"T1078", "T1003.006"}, SetTechniques: true, Severity: ptr(severity.Critical),
 	})
 	want := []string{
 		honeytoken.FieldName, honeytoken.FieldNotes, honeytoken.FieldEnabled, honeytoken.FieldRedirectURL,
 		honeytoken.FieldTechniques, honeytoken.FieldSeverity,
 	}
 	if err != nil || !slices.Equal(changed, want) || got.Name != "b" || got.Notes != "n" || got.Enabled ||
-		got.RedirectURL == nil || *got.RedirectURL != "https://example.com" || !slices.Equal(got.Techniques, []string{"T1078", "T1003.001"}) ||
+		got.RedirectURL == nil || *got.RedirectURL != "https://example.com" || !slices.Equal(got.Techniques, []string{"T1078", "T1003.006"}) ||
 		got.Severity != severity.Critical {
 		t.Fatalf("Update() = %+v, %v, %v; want every field changed", got, changed, err)
 	}
@@ -268,7 +268,7 @@ func TestStore_Update(t *testing.T) {
 	// The same values change nothing and leave the time of the last change.
 	again, changed, err := update(t.Context(), d, h.ID, honeytoken.Change{
 		Name: ptr("b"), Enabled: ptr(false), RedirectURL: ptr("https://example.com"),
-		Techniques: []string{"T1078", "T1003.001"}, SetTechniques: true, Severity: ptr(severity.Critical),
+		Techniques: []string{"T1078", "T1003.006"}, SetTechniques: true, Severity: ptr(severity.Critical),
 	})
 	if err != nil || len(changed) != 0 || !again.UpdatedAt.Equal(got.UpdatedAt) {
 		t.Errorf("Update(same values) = %v, %v, updated %v; want no change", changed, err, again.UpdatedAt)

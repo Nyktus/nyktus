@@ -21,6 +21,7 @@ func TestRejection_NamesTheField(t *testing.T) {
 		`{"type": "web_url", "name": "a", "redirect_url": "javascript:x"}`:        "redirect_url",
 		`{"type": "web_image", "name": "a", "redirect_url": "https://a.example"}`: "redirect_url",
 		`{"type": "web_url", "name": "a", "techniques": ["T9999"]}`:               "techniques",
+		`{"type": "web_url", "name": "a", "techniques": ["T1003.001"]}`:           "techniques",
 		`{"type": "web_url", "name": "a", "severity": "urgent"}`:                  "severity",
 		`{"type": "web_url", "name": "a", "scenario_id": "not-a-uuid"}`:           "scenario_id",
 	} {

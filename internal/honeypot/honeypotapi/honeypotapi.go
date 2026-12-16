@@ -390,7 +390,7 @@ var (
 	nameRule       = fmt.Sprintf("name must have 1 to %d printable characters without leading or trailing spaces", honeypot.MaxNameLength)
 	notesRule      = fmt.Sprintf("notes must have at most %d characters; line breaks and tabs are the only control characters allowed", honeypot.MaxNotesLength)
 	severityRule   = "severity must be one of " + levels()
-	techniquesRule = fmt.Sprintf("techniques must list at most %d distinct ATT&CK technique identifiers, such as T1078 or T1003.001", honeypot.MaxTechniques)
+	techniquesRule = fmt.Sprintf("techniques must list at most %d distinct ATT&CK technique identifiers of GET /api/v1/attack/techniques, such as T1078 or T1110.001", honeypot.MaxTechniques)
 )
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, err error) {

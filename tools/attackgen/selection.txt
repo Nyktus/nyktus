@@ -1,0 +1,83 @@
+# The techniques of MITRE ATT&CK Enterprise that Nyktus offers, one identifier a
+# line. A deception sees only a small part of the matrix, and a technique that
+# none can see would claim a coverage that does not exist. attackgen keeps these
+# and fails for an identifier that the bundle lacks or that it revoked or
+# deprecated. Grouped by the tactic for which a deception sees the technique.
+
+# Reconnaissance
+T1595
+T1595.001
+T1595.002
+T1594
+T1593
+T1592.001
+
+# Initial Access
+T1566
+T1566.002
+T1190
+T1133
+T1078
+T1078.002
+T1078.003
+T1195.001
+
+# Credential Access
+T1110
+T1110.001
+T1110.003
+T1110.004
+T1552
+T1552.001
+T1552.002
+T1552.003
+T1555
+T1555.003
+T1558
+T1558.003
+T1558.004
+T1649
+T1003
+T1003.006
+T1556
+
+# Discovery
+T1087
+T1087.002
+T1018
+T1046
+T1135
+T1083
+T1482
+T1069.002
+T1217
+T1615
+T1613
+
+# Lateral Movement
+T1021
+T1021.001
+T1021.002
+T1021.004
+T1021.006
+
+# Collection
+T1005
+T1039
+T1213
+T1213.003
+T1114
+
+# Exfiltration
+T1048
+T1567
+
+# Execution
+T1059
+T1059.001
+T1059.004
+T1204.001
+
+# Impact and Stealth
+T1490
+T1684.001

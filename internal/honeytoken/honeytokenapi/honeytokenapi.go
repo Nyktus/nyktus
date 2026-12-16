@@ -375,7 +375,7 @@ var (
 	notesRule       = fmt.Sprintf("notes must have at most %d characters; line breaks and tabs are the only control characters allowed", honeytoken.MaxNotesLength)
 	redirectURLRule = fmt.Sprintf("redirect_url must be an http or https URL of at most %d characters with a host name, not an IP address, and without user information", honeytoken.MaxRedirectURLLength)
 	severityRule    = "severity must be one of " + levels()
-	techniquesRule  = fmt.Sprintf("techniques must list at most %d distinct ATT&CK technique identifiers, such as T1078 or T1003.001", honeytoken.MaxTechniques)
+	techniquesRule  = fmt.Sprintf("techniques must list at most %d distinct ATT&CK technique identifiers of GET /api/v1/attack/techniques, such as T1078 or T1110.001", honeytoken.MaxTechniques)
 )
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, err error) {

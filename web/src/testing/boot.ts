@@ -53,3 +53,9 @@ export async function arrive(router: { currentRoute: { value: { name?: string | 
   });
   await flushPromises();
 }
+
+/** Ticks or clears the box of a technique of ATT&CK in the picker of a form, by its identifier. */
+export async function chooseTechnique(wrapper: ReturnType<typeof mount>, id: string, on = true): Promise<void> {
+  await flushPromises();
+  await wrapper.get(`fieldset input[type=checkbox][value="${id}"]`).setValue(on);
+}

@@ -108,8 +108,8 @@ func TestValidateTechniques(t *testing.T) {
 	t.Parallel()
 
 	valid := []string{
-		"T1001", "T1003", "T1003.001", "T1005", "T1007", "T1010", "T1012", "T1014", "T1016", "T1018",
-		"T1020", "T1021", "T1025", "T1027", "T1029", "T1030", "T1033", "T1036", "T1037", "T1039",
+		"T1003", "T1003.006", "T1005", "T1018", "T1021", "T1021.001", "T1021.002", "T1021.004", "T1021.006", "T1039",
+		"T1046", "T1048", "T1059", "T1059.001", "T1059.004", "T1069.002", "T1078", "T1078.002", "T1078.003", "T1083",
 	}
 	for _, ids := range [][]string{nil, {}, {"T1078"}, valid} {
 		if err := ValidateTechniques(ids); err != nil {
@@ -117,7 +117,8 @@ func TestValidateTechniques(t *testing.T) {
 		}
 	}
 	for _, ids := range [][]string{
-		append(valid, "T1040"),
+		append(valid, "T1087"), // more than 20
+		{"T1003.001"},          // in ATT&CK, but not offered
 		{"T1078", "T1078"},
 		{"T9999"},
 		{"T1086"}, // revoked
