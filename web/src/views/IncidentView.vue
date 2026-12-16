@@ -191,7 +191,7 @@ onMounted(load);
           <dt>{{ t('field.severity') }}</dt>
           <dd>
             <SeverityBadge :severity="incident.severity" />
-            <span v-if="incident.severity_override !== null" class="hint">{{ t('incident.overridden', { severity: t(`severity.${incident.event_severity}`) }) }}</span>
+            <span v-if="incident.severity_override !== null" class="recommended">{{ t('incident.overridden', { severity: t(`severity.${incident.event_severity}`) }) }}</span>
           </dd>
           <dt>{{ t('field.techniques') }}</dt>
           <dd><TechniqueNames :ids="incident.techniques" /></dd>
@@ -291,6 +291,12 @@ onMounted(load);
 
 .notes {
   white-space: pre-wrap;
+}
+
+.recommended {
+  margin-left: 0.5rem;
+  color: var(--slate);
+  font-size: 0.8125rem;
 }
 
 .narrow {
