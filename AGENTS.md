@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. Human contributors st
 
 ## Project
 
-Nyktus is a self-hosted deception platform: honeytokens and honeypots, grouped into scenarios, built from a deception catalog mapped to MITRE ATT&CK and MITRE Engage. It is a security product. Correctness and security take priority over speed and feature count.
+Nyktus is a self-hosted deception platform: honeytokens and honeypots, grouped into scenarios, built from a deception catalog mapped to MITRE ATT&CK. It is a security product. Correctness and security take priority over speed and feature count.
 
 The project is in early development. Prefer a clean design over compatibility with earlier drafts of unreleased code. Until version 1.0.0, every schema change goes into `migrations/0001_initial.sql`.
 
@@ -78,7 +78,7 @@ Use these terms consistently in code, API and documentation:
 | Incident | Correlated events: one open incident per scenario, or per resource that has no scenario. Triage happens on incidents. |
 | Alert | The single notification sent when an incident opens. |
 
-ATT&CK techniques describe attacker behavior and are attached to honeytokens, honeypots, events and incidents. Engage activities describe defender actions and are attached to deceptions and scenarios. A deception names those that its story and its files carry out, such as lures for a file that holds a honeytoken and pocket litter for one that holds none, because Engage tells them apart by intent, not by kind of file; a scenario gains those of the deceptions that join it.
+ATT&CK techniques describe attacker behavior and are attached to honeytokens, honeypots, events and incidents.
 
 ## Non-negotiable invariants
 

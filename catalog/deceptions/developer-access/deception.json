@@ -5,7 +5,6 @@
   "title": "Access that developers leave behind",
   "summary": "A note with an API call, the credentials of a Git server and the configuration of the package managers npm and pip, with host names and tokens. Using them resolves the name of a DNS honeytoken.",
   "techniques": ["T1552.001", "T1213.003", "T1195.001"],
-  "engage_activities": ["EAC0005", "EAC0011", "EAC0022"],
   "honeytokens": [
     {
       "label": "API host",

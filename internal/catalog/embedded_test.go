@@ -5,7 +5,6 @@ package catalog_test
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -56,35 +55,6 @@ func TestEmbeddedCatalog_GuidesAndFilesHoldNoTemplateActions(t *testing.T) {
 			if strings.Contains(string(f.Content), "{{.") {
 				t.Errorf("%s: the file %s contains a template action", d.ID, f.Name)
 			}
-		}
-	}
-}
-
-// A file that holds a honeytoken is a lure, one that holds none is pocket
-// litter, and files of several formats are artifact diversity. The deception
-// names what its files carry out, because nothing derives it.
-func TestEmbeddedCatalog_DeceptionsNameWhatTheirFilesCarryOut(t *testing.T) {
-	t.Parallel()
-
-	const (
-		lures        = "EAC0005"
-		pocketLitter = "EAC0011"
-		diversity    = "EAC0022"
-	)
-	placeholder := regexp.MustCompile(`Honeytoken-(Domain|URL)`)
-	for _, d := range load(t).Deceptions() {
-		formats := map[catalog.Format]bool{}
-		for _, f := range d.Files {
-			formats[f.Format] = true
-			if !placeholder.Match(f.Content) && !slices.Contains(d.EngageActivities, pocketLitter) {
-				t.Errorf("%s: %s holds no honeytoken, so the deception should name %s (pocket litter)", d.ID, f.Name, pocketLitter)
-			}
-		}
-		if len(formats) > 1 && !slices.Contains(d.EngageActivities, diversity) {
-			t.Errorf("%s: files of %d formats, so the deception should name %s (artifact diversity)", d.ID, len(formats), diversity)
-		}
-		if len(d.Honeytokens) > 0 && !slices.Contains(d.EngageActivities, lures) {
-			t.Errorf("%s: asks for honeytokens, so the deception should name %s (lures)", d.ID, lures)
 		}
 	}
 }

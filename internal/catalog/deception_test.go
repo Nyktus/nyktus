@@ -20,7 +20,6 @@ const validDeception = `{
   "title": "Sample",
   "summary": "A sample.",
   "techniques": ["T1021.004"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"]},
     {"label": "Link", "type": "web_url", "techniques": [], "severity": "high"}
@@ -187,9 +186,8 @@ func TestLoad_RejectsInvalidDeceptions(t *testing.T) {
 		{"unknown category", edit(t, sampleJSON, `"network"`, `"cellar"`), "unknown category"},
 		{"title empty", edit(t, sampleJSON, `"title": "Sample"`, `"title": ""`), "title"},
 		{"unknown technique", edit(t, sampleJSON, `"techniques": ["T1021.004"],
-  "engage`, `"techniques": ["T0000"],
-  "engage`), "techniques"},
-		{"unknown Engage activity", edit(t, sampleJSON, `["EAC0005"]`, `["EAC9999"]`), "engage_activities"},
+  "honeytokens`, `"techniques": ["T0000"],
+  "honeytokens`), "techniques"},
 		{"no slot", func(fsys fstest.MapFS) {
 			edit(t, sampleJSON, `"honeypots": [
     {"label": "Database", "service": "postgres"}

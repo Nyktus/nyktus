@@ -115,7 +115,6 @@ export const en = {
   'invalidField.redirect_url': 'The redirect must be an http or https address with a host name, not an IP address, and without a user name.',
   'invalidField.techniques': 'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.',
   'invalidField.techniques_override': 'A technique is not one of MITRE ATT&CK, such as T1078 or T1003.001, or there are more than 20.',
-  'invalidField.engage_activities': 'An activity is not one of MITRE Engage, such as EAC0005, is listed twice, or there are more than 20.',
   'invalidField.url': 'The URL must be an https address with a host, without a user name and without a fragment.',
   'invalidField.header.name': 'The name of the header is not valid or is reserved: it has 1 to 64 characters without spaces or colons, and Host, Content-*, Transfer-Encoding, Connection and similar headers cannot be set.',
   'invalidField.header.value': 'The value of the header must be printable ASCII without spaces at its start or end.',
@@ -281,9 +280,6 @@ export const en = {
   'scenarios.byHand': 'Custom scenario',
   'scenarios.fromDeception': 'From the deception {id}',
   'scenarios.source': 'Source',
-  'scenarios.engage': 'Engage activities',
-  'scenarios.engageHint': 'Activities of MITRE Engage that this scenario carries out. MITRE names them in English only.',
-  'scenarios.engageLoadFailed': 'The names of the activities could not be loaded.',
   'scenarios.notesHint': 'Description of the scenario, for example its purpose and where the decoys are placed.',
   'scenarios.members.honeytokens': 'Honeytokens of this scenario',
   'scenarios.members.honeypots': 'Honeypots of this scenario',
@@ -348,7 +344,6 @@ export const en = {
   'catalog.empty': 'No deceptions found.',
 
   'catalog.techniques': 'ATT&CK techniques',
-  'catalog.engage': 'Engage activities',
   'catalog.honeytokens': 'Honeytokens',
 
   'catalog.apply.title': 'Apply this deception',

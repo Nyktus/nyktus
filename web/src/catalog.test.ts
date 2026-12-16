@@ -94,9 +94,7 @@ describe('a deception', () => {
     expect(wrapper.text()).toContain('HTML');
     expect(wrapper.text()).toContain('2 KiB');
     expect(wrapper.text()).toContain('T1217');
-    expect(wrapper.text()).toContain('EAC0005');
     expect(wrapper.text()).toContain('Replace Honeytoken-Domain or Honeytoken-URL');
-    expect(wrapper.text()).toContain('Lures (EAC0005)');
   });
 
   test('shows the honeypots that it asks for by their service', async () => {

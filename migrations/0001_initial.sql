@@ -929,34 +929,19 @@ CREATE FUNCTION public.attack_technique_ids_valid(ids text[]) RETURNS boolean
 		)
 		AND cardinality(ids) = (SELECT count(DISTINCT t.id) FROM unnest(ids) AS t (id));
 
--- Identifiers of activities of MITRE Engage, such as EAC0005. The application
--- checks them against the bundled list of the pinned Engage version; the
--- database checks only their form, so that a newer version needs no migration.
-CREATE FUNCTION public.engage_activity_ids_valid(ids text[]) RETURNS boolean
-	LANGUAGE sql IMMUTABLE STRICT
-	SET search_path = ''
-	RETURN coalesce(array_ndims(ids), 1) = 1
-		AND NOT EXISTS (
-			SELECT FROM unnest(ids) AS a (id)
-			WHERE a.id IS NULL OR a.id !~ '^EAC[0-9]{4}$'
-		)
-		AND cardinality(ids) = (SELECT count(DISTINCT a.id) FROM unnest(ids) AS a (id));
-
 -- A scenario groups the decoys that tell one story, so that their events are
 -- correlated into one incident. A decoy belongs to at most one scenario or
 -- stands alone. Name and notes are inventory, like those of a honeytoken.
 CREATE TABLE public.scenarios (
-	id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-	name              text NOT NULL,
+	id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+	name       text NOT NULL,
 	-- The story of the scenario and where its decoys were placed, for the team
 	-- that cleans up or triages an incident.
-	notes             text NOT NULL DEFAULT '',
-	-- The activities of MITRE Engage that the scenario carries out.
-	engage_activities text[] NOT NULL DEFAULT '{}',
+	notes      text NOT NULL DEFAULT '',
 	-- The deceptions that joined the scenario are in scenario_deceptions.
-	created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+	created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
 	-- Set by the trigger below on insert, as for accounts.
-	updated_at        timestamptz NOT NULL,
+	updated_at timestamptz NOT NULL,
 
 	CONSTRAINT scenarios_name_check CHECK (
 		char_length(name) BETWEEN 1 AND 100
@@ -967,9 +952,6 @@ CREATE TABLE public.scenarios (
 	CONSTRAINT scenarios_notes_check CHECK (
 		char_length(notes) <= 2000
 		AND notes !~ '[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]'
-	),
-	CONSTRAINT scenarios_engage_activities_check CHECK (
-		cardinality(engage_activities) <= 20 AND public.engage_activity_ids_valid(engage_activities)
 	),
 	CONSTRAINT scenarios_updated_at_check CHECK (updated_at >= created_at)
 );
@@ -984,16 +966,13 @@ CREATE TRIGGER scenarios_set_updated_at
 -- Default privileges set by an operator could grant more than this migration
 -- intends, so everything is revoked before the grants.
 REVOKE ALL ON public.scenarios FROM PUBLIC, nyktus_console;
-REVOKE ALL ON FUNCTION public.engage_activity_ids_valid(text[]) FROM PUBLIC, nyktus_console;
 
--- The console evaluates the check of the activities when it writes. It
--- creates, lists, changes and deletes scenarios, and moves their activities and
--- the time of the change when a deception joins; identifiers and creation times
--- come from the database.
-GRANT EXECUTE ON FUNCTION public.engage_activity_ids_valid(text[]) TO nyktus_console;
+-- The console creates, lists, changes and deletes scenarios, and moves the time
+-- of the change when a deception joins; identifiers and creation times come
+-- from the database.
 GRANT SELECT, DELETE ON public.scenarios TO nyktus_console;
-GRANT INSERT (name, notes, engage_activities) ON public.scenarios TO nyktus_console;
-GRANT UPDATE (name, notes, engage_activities, updated_at) ON public.scenarios TO nyktus_console;
+GRANT INSERT (name, notes) ON public.scenarios TO nyktus_console;
+GRANT UPDATE (name, notes, updated_at) ON public.scenarios TO nyktus_console;
 
 -- GRANT and REVOKE only warn when the executing role lacks the privilege, so the
 -- result is verified instead of assumed, in both directions.
@@ -1001,13 +980,12 @@ DO $$
 BEGIN
 	IF NOT has_table_privilege('nyktus_console', 'public.scenarios', 'SELECT')
 		OR NOT has_table_privilege('nyktus_console', 'public.scenarios', 'DELETE')
-		OR NOT has_function_privilege('nyktus_console', 'public.engage_activity_ids_valid(text[])', 'EXECUTE')
 		OR EXISTS (
-			SELECT FROM unnest(ARRAY['name', 'notes', 'engage_activities']) AS c (name)
+			SELECT FROM unnest(ARRAY['name', 'notes']) AS c (name)
 			WHERE NOT has_column_privilege('nyktus_console', 'public.scenarios', c.name, 'INSERT')
 		)
 		OR EXISTS (
-			SELECT FROM unnest(ARRAY['name', 'notes', 'engage_activities', 'updated_at']) AS c (name)
+			SELECT FROM unnest(ARRAY['name', 'notes', 'updated_at']) AS c (name)
 			WHERE NOT has_column_privilege('nyktus_console', 'public.scenarios', c.name, 'UPDATE')
 		) THEN
 		RAISE EXCEPTION 'nyktus_console lacks privileges on public.scenarios; run migrations as the owner of the schema';

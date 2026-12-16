@@ -58,10 +58,9 @@ type Application struct {
 	Notes string
 }
 
-// spec returns the scenario that applying the deception creates, with the
-// activities of its story.
+// spec returns the scenario that applying the deception creates.
 func (a Application) spec() Spec {
-	return Spec{Name: a.Name, Notes: a.Notes, EngageActivities: slices.Clone(a.Deception.EngageActivities)}
+	return Spec{Name: a.Name, Notes: a.Notes}
 }
 
 func (a Application) validate() error {
@@ -145,8 +144,7 @@ func AddDeception(ctx context.Context, d DB, actor audit.Actor, add Addition) (A
 
 // RemoveDeception ends the assignment of the deception to the scenario id on
 // behalf of actor and records it. The honeytokens and honeypots that were
-// created for it stay with the scenario, and so do its Engage activities: a
-// slip of the hand costs neither. It returns ErrNotFound if there is no such
+// created for it stay with the scenario: a slip of the hand costs none of them. It returns ErrNotFound if there is no such
 // scenario and ErrDeceptionNotAdded if the deception is not part of it.
 func RemoveDeception(ctx context.Context, d DB, actor audit.Actor, id, deceptionID string) (Scenario, error) {
 	var sc Scenario
@@ -183,8 +181,7 @@ func RemoveDeception(ctx context.Context, d DB, actor audit.Actor, id, deception
 // store maps.
 func (j Join) join(ctx context.Context, tx pgx.Tx, actor audit.Actor, id string, auditUpdate bool) (Applied, error) {
 	scenarios := NewStore(tx)
-	sc, err := scenarios.Lock(ctx, id)
-	if err != nil {
+	if _, err := scenarios.Lock(ctx, id); err != nil {
 		return Applied{}, err
 	}
 	dec := j.Deception
@@ -220,37 +217,17 @@ func (j Join) join(ctx context.Context, tx pgx.Tx, actor audit.Actor, id string,
 			applied.Honeypots = append(applied.Honeypots, c.Honeypot)
 		}
 	}
-	activities := mergeActivities(sc.EngageActivities, dec.EngageActivities)
-	changed := []string{FieldDeceptions}
-	if !slices.Equal(activities, sc.EngageActivities) {
-		changed = append(changed, FieldEngageActivities)
-	}
-	if err := scenarios.setActivities(ctx, id, activities); err != nil {
+	if err := scenarios.touch(ctx, id); err != nil {
 		return Applied{}, err
 	}
 	if auditUpdate {
-		if err := record(ctx, tx, actor, audit.ActionScenarioUpdate, resource(id), changed); err != nil {
+		if err := record(ctx, tx, actor, audit.ActionScenarioUpdate, resource(id), []string{FieldDeceptions}); err != nil {
 			return Applied{}, err
 		}
 	}
+	var err error
 	if applied.Scenario, err = scenarios.Get(ctx, id); err != nil {
 		return Applied{}, err
 	}
 	return applied, nil
-}
-
-// mergeActivities returns current followed by the activities of derived that
-// it lacks, up to MaxEngageActivities; the list of the scenario can be changed
-// freely, so an activity beyond the limit is left out and not an error.
-func mergeActivities(current, derived []string) []string {
-	out := slices.Clone(current)
-	if out == nil {
-		out = []string{}
-	}
-	for _, id := range derived {
-		if len(out) < MaxEngageActivities && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
-	}
-	return out
 }

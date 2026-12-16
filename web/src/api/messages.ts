@@ -12,7 +12,6 @@ const fieldTexts = new Map<string, MessageKey & `invalidField.${string}`>(Object
   redirect_url: 'invalidField.redirect_url',
   techniques: 'invalidField.techniques',
   techniques_override: 'invalidField.techniques_override',
-  engage_activities: 'invalidField.engage_activities',
   url: 'invalidField.url',
   'header.name': 'invalidField.header.name',
   'header.value': 'invalidField.header.value',

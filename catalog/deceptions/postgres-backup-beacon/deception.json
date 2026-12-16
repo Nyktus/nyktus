@@ -5,7 +5,6 @@
   "title": "PostgreSQL objects that travel with every backup",
   "summary": "SQL for two objects of your PostgreSQL database. A restore of a dump on another machine resolves the name of a DNS honeytoken, and so does a query of the second object.",
   "techniques": ["T1213", "T1005"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Database host",

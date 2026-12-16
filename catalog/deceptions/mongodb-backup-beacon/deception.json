@@ -5,7 +5,6 @@
   "title": "MongoDB document with a connection string",
   "summary": "A mongosh script that stores a document with a connection string in your database. Every backup carries it; whoever uses the string resolves the name of a DNS honeytoken.",
   "techniques": ["T1213", "T1552.001"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Database host",

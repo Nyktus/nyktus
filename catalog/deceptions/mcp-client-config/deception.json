@@ -5,7 +5,6 @@
   "title": "Configuration of an MCP client",
   "summary": "The configuration of an AI assistant with an MCP server that is reached over HTTP, with an authorization header. Connecting to the server resolves the name of a DNS honeytoken.",
   "techniques": ["T1213", "T1552.001"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "MCP server",

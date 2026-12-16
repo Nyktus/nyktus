@@ -16,7 +16,6 @@ import (
 func TestValidate_HoldsTheLimitsOfTheSchema(t *testing.T) {
 	t.Parallel()
 
-	ids := engageIDs(t)
 	for _, tt := range []struct {
 		name string
 		err  error
@@ -27,11 +26,6 @@ func TestValidate_HoldsTheLimitsOfTheSchema(t *testing.T) {
 		{"empty name", scenario.ValidateName(""), scenario.ErrInvalidName},
 		{"longest notes", scenario.ValidateNotes(strings.Repeat("x", scenario.MaxNotesLength)), nil},
 		{"long notes", scenario.ValidateNotes(strings.Repeat("x", scenario.MaxNotesLength+1)), scenario.ErrInvalidNotes},
-		{"no activities", scenario.ValidateEngageActivities(nil), nil},
-		{"most activities", scenario.ValidateEngageActivities(ids[:scenario.MaxEngageActivities]), nil},
-		{"too many activities", scenario.ValidateEngageActivities(ids[:scenario.MaxEngageActivities+1]), scenario.ErrInvalidEngageActivities},
-		{"unknown activity", scenario.ValidateEngageActivities([]string{"EAC9999"}), scenario.ErrInvalidEngageActivities},
-		{"repeated activity", scenario.ValidateEngageActivities([]string{ids[0], ids[0]}), scenario.ErrInvalidEngageActivities},
 	} {
 		if !errors.Is(tt.err, tt.want) || (tt.want == nil && tt.err != nil) {
 			t.Errorf("%s: error = %v, want %v", tt.name, tt.err, tt.want)

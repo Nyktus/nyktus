@@ -5,7 +5,6 @@
   "title": "Linked image in a Word document",
   "summary": "A document of your own that links an invisible image. Word loads the image when someone opens the document and enables editing, also on the computer of an intruder who copied it.",
   "techniques": ["T1005", "T1039"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {
       "label": "Image",

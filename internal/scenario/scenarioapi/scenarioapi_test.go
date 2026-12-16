@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -43,7 +42,6 @@ const probe = `{
   "title": "Probe",
   "summary": "Probe.",
   "techniques": ["T1021.004"],
-  "engage_activities": ["EAC0005", "EAC0011"],
   "honeytokens": [
     {"label": "Gateway", "type": "dns", "techniques": ["T1021.004"], "severity": "high"},
     {"label": "Image", "type": "web_image", "techniques": []}
@@ -194,14 +192,13 @@ func TestCreateGetList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
-	got := f.create(t, `{"name": "Finance share", "notes": "fs01", "engage_activities": ["EAC0005"]}`)
-	if got.ID == "" || got.Name != "Finance share" || got.Notes != "fs01" ||
-		!slices.Equal(got.EngageActivities, []string{"EAC0005"}) || len(got.Deceptions) != 0 {
+	got := f.create(t, `{"name": "Finance share", "notes": "fs01"}`)
+	if got.ID == "" || got.Name != "Finance share" || got.Notes != "fs01" || got.Deceptions == nil || len(got.Deceptions) != 0 {
 		t.Errorf("POST = %+v", got)
 	}
 	minimal := f.create(t, `{"name": "m"}`)
-	if minimal.Notes != "" || minimal.EngageActivities == nil || len(minimal.EngageActivities) != 0 {
-		t.Errorf("POST minimal = %+v, want no notes and an empty list of activities", minimal)
+	if minimal.Notes != "" {
+		t.Errorf("POST minimal = %+v, want no notes", minimal)
 	}
 
 	if rec := f.serve(t, f.h.Get, http.MethodGet, "/", got.ID, ""); rec.Code != http.StatusOK || decode[response](t, rec).ID != got.ID {
@@ -239,9 +236,6 @@ func TestCreate_RejectsInvalidRequests(t *testing.T) {
 		`{"name": "` + strings.Repeat("x", 101) + `"}`,
 		`{"name": "a", "notes": null}`,
 		`{"name": "a", "notes": "\u0000"}`,
-		`{"name": "a", "engage_activities": null}`,
-		`{"name": "a", "engage_activities": ["EAC9999"]}`,
-		`{"name": "a", "engage_activities": ["EAC0005", "EAC0005"]}`,
 		`{"name": "a", "deception_id": "remote-access"}`,
 		`{"name": "a", "honeytokens": []}`,
 	} {
@@ -259,14 +253,14 @@ func TestCreate_RejectsInvalidRequests(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	sc := f.create(t, `{"name": "a", "engage_activities": ["EAC0005"]}`)
+	sc := f.create(t, `{"name": "a"}`)
 
-	rec := f.serve(t, f.h.Update, http.MethodPatch, "/", sc.ID, `{"name": "b", "notes": "n", "engage_activities": []}`)
+	rec := f.serve(t, f.h.Update, http.MethodPatch, "/", sc.ID, `{"name": "b", "notes": "n"}`)
 	got := decode[response](t, rec)
-	if rec.Code != http.StatusOK || got.Name != "b" || got.Notes != "n" || got.EngageActivities == nil || len(got.EngageActivities) != 0 {
+	if rec.Code != http.StatusOK || got.Name != "b" || got.Notes != "n" {
 		t.Errorf("PATCH = %d %s", rec.Code, rec.Body)
 	}
-	for _, body := range []string{`{}`, `{"name": null}`, `{"name": ""}`, `{"engage_activities": ["X"]}`, `{"deception_id": "remote-access"}`} {
+	for _, body := range []string{`{}`, `{"name": null}`, `{"name": ""}`, `{"deception_id": "remote-access"}`} {
 		if rec := f.serve(t, f.h.Update, http.MethodPatch, "/", sc.ID, body); rec.Code != http.StatusBadRequest {
 			t.Errorf("PATCH %s = %d %s, want 400", body, rec.Code, rec.Body)
 		}
@@ -403,7 +397,7 @@ func TestResponses_MatchTheSpecification(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	created := f.serve(t, f.h.Create, http.MethodPost, "/api/v1/scenarios", "", `{"name": "a", "engage_activities": ["EAC0005"]}`)
+	created := f.serve(t, f.h.Create, http.MethodPost, "/api/v1/scenarios", "", `{"name": "a"}`)
 	sc := decode[response](t, created)
 	applied := f.apply(t, "probe", `{"name": "Jump server", "create_resources": true}`)
 	for _, b := range []struct {

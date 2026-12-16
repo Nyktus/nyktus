@@ -79,13 +79,12 @@ func NewHandler(logger *slog.Logger, d scenario.DB, c *catalog.Catalog, triggerU
 // response is the representation of a scenario. Its resources are listed
 // through their own lists, filtered by the scenario.
 type response struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	Notes            string         `json:"notes"`
-	EngageActivities []string       `json:"engage_activities"`
-	Deceptions       []deceptionRef `json:"deceptions"`
-	CreatedAt        time.Time      `json:"created_at"`
-	UpdatedAt        time.Time      `json:"updated_at"`
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Notes      string         `json:"notes"`
+	Deceptions []deceptionRef `json:"deceptions"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
 // deceptionRef is a deception that joined a scenario. Its guide, files and
@@ -96,22 +95,17 @@ type deceptionRef struct {
 }
 
 func toResponse(s scenario.Scenario) response {
-	activities := s.EngageActivities
-	if activities == nil {
-		activities = []string{}
-	}
 	deceptions := make([]deceptionRef, 0, len(s.Deceptions))
 	for _, d := range s.Deceptions {
 		deceptions = append(deceptions, deceptionRef{DeceptionID: d.DeceptionID, CreatedAt: d.CreatedAt})
 	}
 	return response{
-		ID:               s.ID,
-		Name:             s.Name,
-		Notes:            s.Notes,
-		EngageActivities: activities,
-		Deceptions:       deceptions,
-		CreatedAt:        s.CreatedAt,
-		UpdatedAt:        s.UpdatedAt,
+		ID:         s.ID,
+		Name:       s.Name,
+		Notes:      s.Notes,
+		Deceptions: deceptions,
+		CreatedAt:  s.CreatedAt,
+		UpdatedAt:  s.UpdatedAt,
 	}
 }
 
@@ -160,9 +154,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 // The deceptions are not among them: only a deception of the catalog adds to
 // them.
 type createRequest struct {
-	Name             string                   `json:"name"`
-	Notes            httpx.Optional[string]   `json:"notes"`
-	EngageActivities httpx.Optional[[]string] `json:"engage_activities"`
+	Name  string                 `json:"name"`
+	Notes httpx.Optional[string] `json:"notes"`
 }
 
 // Create handles POST /api/v1/scenarios.
@@ -176,9 +169,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, err := scenario.Create(r.Context(), h.db, p.Actor(), scenario.Spec{
-		Name:             req.Name,
-		Notes:            req.Notes.Value,
-		EngageActivities: req.EngageActivities.Value,
+		Name:  req.Name,
+		Notes: req.Notes.Value,
 	})
 	if err != nil {
 		h.writeError(w, r, "scenario: create", err)
@@ -192,9 +184,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // not among them, and neither are the resources of the scenario, which join and
 // leave it through operations of their own.
 type updateRequest struct {
-	Name             httpx.Optional[string]   `json:"name"`
-	Notes            httpx.Optional[string]   `json:"notes"`
-	EngageActivities httpx.Optional[[]string] `json:"engage_activities"`
+	Name  httpx.Optional[string] `json:"name"`
+	Notes httpx.Optional[string] `json:"notes"`
 }
 
 // Update handles PATCH /api/v1/scenarios/{id}.
@@ -208,13 +199,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := scenario.Change{
-		Name:                req.Name.Ptr(),
-		Notes:               req.Notes.Ptr(),
-		EngageActivities:    req.EngageActivities.Value,
-		SetEngageActivities: req.EngageActivities.Set,
+		Name:  req.Name.Ptr(),
+		Notes: req.Notes.Ptr(),
 	}
 	if c.IsEmpty() {
-		invalid(w, r, "", "request must change name, notes or engage_activities")
+		invalid(w, r, "", "request must change name or notes")
 		return
 	}
 	s, err := scenario.Update(r.Context(), h.db, p.Actor(), r.PathValue("id"), c)
@@ -313,10 +302,9 @@ func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (access.Prin
 
 // Rules of the fields, as the error responses state them.
 var (
-	nameRule       = fmt.Sprintf("name must have 1 to %d printable characters without leading or trailing spaces", scenario.MaxNameLength)
-	notesRule      = fmt.Sprintf("notes must have at most %d characters; line breaks and tabs are the only control characters allowed", scenario.MaxNotesLength)
-	activitiesRule = fmt.Sprintf("engage_activities must list at most %d distinct engagement activities of MITRE Engage, such as EAC0005", scenario.MaxEngageActivities)
-	removalRule    = "honeytokens and honeypots must be keep or delete"
+	nameRule    = fmt.Sprintf("name must have 1 to %d printable characters without leading or trailing spaces", scenario.MaxNameLength)
+	notesRule   = fmt.Sprintf("notes must have at most %d characters; line breaks and tabs are the only control characters allowed", scenario.MaxNotesLength)
+	removalRule = "honeytokens and honeypots must be keep or delete"
 )
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, err error) {
@@ -327,8 +315,6 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, op string, 
 		invalid(w, r, "name", nameRule)
 	case errors.Is(err, scenario.ErrInvalidNotes):
 		invalid(w, r, "notes", notesRule)
-	case errors.Is(err, scenario.ErrInvalidEngageActivities):
-		invalid(w, r, "engage_activities", activitiesRule)
 	case errors.Is(err, scenario.ErrInvalidRemoval):
 		invalid(w, r, "", removalRule)
 	case errors.Is(err, scenario.ErrDeceptionAdded):

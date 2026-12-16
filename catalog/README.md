@@ -38,7 +38,6 @@ Identifiers are lowercase letters and digits, separated by single hyphens, at mo
   "title": "...",
   "summary": "...",
   "techniques": ["T1021.004"],
-  "engage_activities": ["EAC0005"],
   "honeytokens": [
     {"label": "Jump host", "type": "dns", "techniques": ["T1021.004"], "severity": "high"}
   ],
@@ -61,7 +60,6 @@ Unknown members are an error. `honeytokens`, `honeypots` and `files` may be empt
 | `category` | `identity`, `network`, `data`, `endpoint`, `application` or `cloud`. |
 | `title`, `summary` | A text in English: one line, up to 100 and 500 characters. |
 | `techniques` | 1 to 20 distinct identifiers of MITRE ATT&CK techniques that a trigger suggests, from the version that Nyktus bundles. |
-| `engage_activities` | 1 to 20 distinct engagement activities of MITRE Engage that the deception carries out, see below. |
 | `honeytokens` | Up to 10 slots for a honeytoken, each with a honeytoken `type` (`web_url`, `web_image` or `dns`), a `label` of up to 60 characters, which names the honeytoken when it is created, up to 20 `techniques`, which the honeytoken receives, and optionally a `severity` (`low`, `medium`, `high` or `critical`), without which the honeytoken has the default of its type. Choose `high` for a honeytoken that nobody but an intruder has a reason to use, such as credentials in a file. |
 | `honeypots` | Up to 10 slots for a honeypot, each with a `service` (`ssh`, `telnet`, `postgres`, `ldap`, `mcp`, `smtp` or `tcp`) and a `label` as for a honeytoken. |
 | `files` | Up to 20 example files, each with the `name` under which it is downloaded, a `format` and the `file` in the directory `files` that holds its content. Names are unique, also when compared in lower case, because two names that differ only in case are the same file on Windows and macOS. |
@@ -90,10 +88,6 @@ Where a deception has several honeytokens of a kind, the placeholder names the s
 A file and a guide are UTF-8 of at most 256 KiB without a NUL, a control character other than a line break or a tab, and a byte order mark.
 
 Scripts that create accounts, such as the ones of the directory, are no files: they stand in the guide as code blocks. A script that creates a real account generates its password when it runs and keeps it nowhere.
-
-## Engage activities
-
-MITRE Engage tells a lure from pocket litter by intent, not by kind of file, so the deception names the activities that its files carry out. The validation does not derive them, but a test checks that a deception whose files hold no honeytoken names `EAC0011` (Pocket Litter), that one with files of more than one format names `EAC0022` (Artifact Diversity) and that one with honeytokens names `EAC0005` (Lures). Applying a deception adds its activities to those of the scenario, up to 20.
 
 ## Writing a deception
 

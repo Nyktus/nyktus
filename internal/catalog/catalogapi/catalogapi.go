@@ -13,7 +13,6 @@ import (
 	"strconv"
 
 	"nyktus.org/nyktus/internal/catalog"
-	"nyktus.org/nyktus/internal/engage"
 	"nyktus.org/nyktus/internal/honeypot"
 	"nyktus.org/nyktus/internal/honeytoken"
 	"nyktus.org/nyktus/internal/platform/httpx"
@@ -35,12 +34,11 @@ func NewHandler(c *catalog.Catalog) *Handler {
 
 // summary is a deception as the list shows it.
 type summary struct {
-	ID               string           `json:"id"`
-	Category         catalog.Category `json:"category"`
-	Title            string           `json:"title"`
-	Summary          string           `json:"summary"`
-	Techniques       []string         `json:"techniques"`
-	EngageActivities []string         `json:"engage_activities"`
+	ID         string           `json:"id"`
+	Category   catalog.Category `json:"category"`
+	Title      string           `json:"title"`
+	Summary    string           `json:"summary"`
+	Techniques []string         `json:"techniques"`
 }
 
 // detail is a deception with its guide, the slots it asks for and its files.
@@ -75,7 +73,7 @@ type (
 func toSummary(d catalog.Deception) summary {
 	return summary{
 		ID: d.ID, Category: d.Category, Title: d.Title, Summary: d.Summary,
-		Techniques: nonNil(d.Techniques), EngageActivities: nonNil(d.EngageActivities),
+		Techniques: nonNil(d.Techniques),
 	}
 }
 
@@ -136,30 +134,6 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toDetail(d))
-}
-
-type engageActivity struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-type engageResponse struct {
-	Activities []engageActivity `json:"activities"`
-}
-
-// Engage handles GET /api/v1/catalog/engage: the names of the Engage activities
-// that scenarios and deceptions refer to by identifier, so that the console can
-// show a name beside it. The list is embedded reference data of MITRE, in
-// English only, and takes no query.
-func (h *Handler) Engage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := httpx.DecodeQuery(w, r); !ok {
-		return
-	}
-	resp := engageResponse{Activities: []engageActivity{}}
-	for _, a := range engage.All() {
-		resp.Activities = append(resp.Activities, engageActivity{ID: a.ID, Name: a.Name})
-	}
-	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 // File handles GET /api/v1/catalog/deceptions/{id}/files/{name}: an example file

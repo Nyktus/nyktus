@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -37,9 +36,8 @@ const MaxPageSize = 200
 // constraintErrors maps the checks of the schema to the errors of the
 // validation, in case the rules of both ever differ.
 var constraintErrors = map[string]error{
-	"scenarios_name_check":              ErrInvalidName,
-	"scenarios_notes_check":             ErrInvalidNotes,
-	"scenarios_engage_activities_check": ErrInvalidEngageActivities,
+	"scenarios_name_check":  ErrInvalidName,
+	"scenarios_notes_check": ErrInvalidNotes,
 }
 
 func mapWriteError(err error) error {
@@ -66,32 +64,27 @@ func NewStore(q db.Querier) *Store {
 // columns are the columns of a scenario with its deceptions, which are kept in
 // a table of their own and read in the same statement, so that a scenario and
 // its deceptions come from one snapshot.
-const columns = `id, name, notes, engage_activities, created_at, updated_at,
+const columns = `id, name, notes, created_at, updated_at,
 COALESCE((SELECT jsonb_agg(jsonb_build_object('deception_id', d.deception_id, 'created_at', d.created_at)
 	ORDER BY d.created_at, d.deception_id)
 	FROM scenario_deceptions d WHERE d.scenario_id = scenarios.id), '[]')`
 
 func scan(row pgx.Row) (Scenario, error) {
 	var s Scenario
-	err := row.Scan(&s.ID, &s.Name, &s.Notes, &s.EngageActivities, &s.CreatedAt, &s.UpdatedAt, &s.Deceptions)
+	err := row.Scan(&s.ID, &s.Name, &s.Notes, &s.CreatedAt, &s.UpdatedAt, &s.Deceptions)
 	return s, err
 }
 
 // Create validates spec and stores a new scenario. The fields are validated
-// before the insert, although the schema checks the same rules, so that the
-// stored activities exist in the bundled version of Engage and a failing row
-// never reaches the log of the database.
+// before the insert, although the schema checks the same rules, so that a
+// failing row never reaches the log of the database.
 func (s *Store) Create(ctx context.Context, spec Spec) (Scenario, error) {
 	if err := spec.validate(); err != nil {
 		return Scenario{}, err
 	}
-	activities := spec.EngageActivities
-	if activities == nil {
-		activities = []string{}
-	}
 	sc, err := scan(s.db.QueryRow(ctx, `
-INSERT INTO scenarios (name, notes, engage_activities) VALUES ($1, $2, $3)
-RETURNING `+columns, spec.Name, spec.Notes, activities))
+INSERT INTO scenarios (name, notes) VALUES ($1, $2)
+RETURNING `+columns, spec.Name, spec.Notes))
 	if err != nil {
 		return Scenario{}, fmt.Errorf("create scenario: %w", mapWriteError(err))
 	}
@@ -188,23 +181,14 @@ func (s *Store) Update(ctx context.Context, id string, c Change) (Scenario, []st
 		updated.Notes = *c.Notes
 		changed = append(changed, FieldNotes)
 	}
-	if c.SetEngageActivities {
-		updated.EngageActivities = slices.Clone(c.EngageActivities)
-		if updated.EngageActivities == nil {
-			updated.EngageActivities = []string{}
-		}
-		if !slices.Equal(updated.EngageActivities, current.EngageActivities) {
-			changed = append(changed, FieldEngageActivities)
-		}
-	}
 	if len(changed) == 0 {
 		return current, nil, nil
 	}
 
 	sc, err := scan(s.db.QueryRow(ctx, `
-UPDATE scenarios SET name = $2, notes = $3, engage_activities = $4, updated_at = clock_timestamp()
+UPDATE scenarios SET name = $2, notes = $3, updated_at = clock_timestamp()
 WHERE id = $1
-RETURNING `+columns, id, updated.Name, updated.Notes, updated.EngageActivities))
+RETURNING `+columns, id, updated.Name, updated.Notes))
 	if err != nil {
 		return Scenario{}, nil, fmt.Errorf("update scenario %s: %w", id, mapWriteError(err))
 	}
@@ -403,17 +387,6 @@ func (s *Store) Lock(ctx context.Context, id string) (Scenario, error) {
 		return Scenario{}, fmt.Errorf("lock scenario %s: %w", id, err)
 	}
 	return sc, nil
-}
-
-// setActivities stores the activities of the scenario id after a deception
-// joined it. The caller holds its lock.
-func (s *Store) setActivities(ctx context.Context, id string, activities []string) error {
-	_, err := s.db.Exec(ctx, `
-UPDATE scenarios SET engage_activities = $2, updated_at = clock_timestamp() WHERE id = $1`, id, activities)
-	if err != nil {
-		return fmt.Errorf("extend scenario %s: %w", id, mapWriteError(err))
-	}
-	return nil
 }
 
 // touch moves the time of the last change of the scenario id. The caller holds

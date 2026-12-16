@@ -16,7 +16,7 @@ This makes Nyktus a good fit for teams without a security operations center, and
 
 ## Feature highlights
 
-- **Deception catalog.** Ready-made guides turn a story, such as a stolen backup, into a scenario with the honeytokens, honeypots and example files it needs. Every guide is mapped to MITRE ATT&CK techniques and follows the MITRE Engage approach to planning deception.
+- **Deception catalog.** Ready-made guides turn a story, such as a stolen backup, into a scenario with the honeytokens, honeypots and example files it needs. Every guide is mapped to MITRE ATT&CK techniques.
 - **Honeytokens.** URLs, images, QR codes and DNS names that fire when they are requested or resolved.
 - **Honeypots.** A lightweight sensor inside your network emulates services such as SSH, PostgreSQL, LDAP or an MCP server and reports every attacker session.
 - **Scenarios.** Honeytokens and honeypots grouped into one coherent story.
@@ -61,4 +61,4 @@ Please do not report vulnerabilities through public issues. See [SECURITY.md](SE
 
 Nyktus is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). The deception catalog in `catalog/` is licensed under CC BY-SA 4.0, with an additional permission that lets you use the example files that Nyktus serves for download without attribution. Third-party data that Nyktus ships, such as MITRE ATT&CK, is listed with its notices in [NOTICE](NOTICE).
 
-MITRE, ATT&CK and MITRE Engage are trademarks of The MITRE Corporation. Nyktus is not affiliated with or endorsed by MITRE.
+MITRE and ATT&CK are trademarks of The MITRE Corporation. Nyktus is not affiliated with or endorsed by MITRE.

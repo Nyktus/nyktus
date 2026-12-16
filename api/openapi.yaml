@@ -1476,36 +1476,6 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
-  /api/v1/catalog/engage:
-    get:
-      operationId: listCatalogEngageActivities
-      summary: List the names of the Engage activities
-      description: |
-        Returns the engagement activities of MITRE Engage that deceptions and scenarios refer to by
-        identifier (`engage_activities`), ordered by identifier, so that a client can show a name beside
-        it. The list ships with Nyktus, is the same in every installation, and is in English: MITRE
-        publishes no translation. It is complete and not paged, takes no query and holds no inventory.
-      tags: [catalog]
-      x-access: catalog:read
-      security:
-        - sessionCookie: []
-        - bearerKey: []
-      responses:
-        "200":
-          description: The engagement activities.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CatalogEngageList"
-        "400":
-          $ref: "#/components/responses/InvalidRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
   /api/v1/catalog/deceptions/{id}:
     parameters:
       - name: id
@@ -1632,8 +1602,7 @@ paths:
         Creates a scenario from a deception. Only the identifier of the
         deception is stored with the scenario; its guide, files and slots are
         read from the catalog when they are shown, so a later change of the
-        catalog shows in every scenario that holds the deception. The Engage
-        activities of the deception join those of the scenario.
+        catalog shows in every scenario that holds the deception.
 
         With `create_resources`, the honeytokens and honeypots that the
         deception asks for are created as well, named after the labels of the
@@ -2581,9 +2550,8 @@ paths:
       operationId: updateScenario
       summary: Change a scenario
       description: |
-        Changes the name, the notes or the Engage activities of a scenario.
-        Members that are left out stay unchanged; `engage_activities: []`
-        removes the activities. The deception that a scenario was created from
+        Changes the name or the notes of a scenario. Members that are left out
+        stay unchanged. The deception that a scenario was created from
         cannot be changed, and resources join and leave a scenario through
         operations of their own.
 
@@ -2691,10 +2659,9 @@ paths:
       description: |
         Adds a deception of the catalog to a scenario that exists, as
         `applyCatalogDeception` does for a scenario of its own: the deception
-        joins, its Engage activities join those of the scenario (up to 20), and
-        with `create_resources` its honeytokens and honeypots are created in the
-        scenario. Everything happens in one transaction: an error leaves nothing
-        behind.
+        joins, and with `create_resources` its honeytokens and honeypots are
+        created in the scenario. Everything happens in one transaction: an
+        error leaves nothing behind.
 
         A deception joins a scenario at most once (`409`,
         `deception_already_added`). Creating the resources needs the
@@ -2704,8 +2671,7 @@ paths:
 
         The audit log records each resource as `honeytoken.create` or
         `honeypot.create` with the field `scenario_id`, and the scenario as
-        `scenario.update` with the changed fields `deceptions`, and
-        `engage_activities` if they changed.
+        `scenario.update` with the changed field `deceptions`.
       tags: [scenarios]
       x-access: scenarios:write
       security:
@@ -2775,8 +2741,7 @@ paths:
       description: |
         Ends the assignment of a deception to a scenario and nothing else. The
         honeytokens and honeypots that were created for it stay in the scenario,
-        and so do its Engage activities, so that a slip costs neither the
-        resources nor the scenario. A deception that the catalog does not know
+        so that a slip costs neither the resources nor the scenario. A deception that the catalog does not know
         any more can be removed as well.
 
         The audit log records the change as `scenario.update` with the changed
@@ -4267,24 +4232,6 @@ components:
           items:
             $ref: "#/components/schemas/AlertDelivery"
 
-    CatalogEngageList:
-      type: object
-      additionalProperties: false
-      required: [activities]
-      properties:
-        activities:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [id, name]
-            properties:
-              id:
-                type: string
-                pattern: "^EAC[0-9]{4}$"
-              name:
-                type: string
-                description: The name as MITRE Engage shows it, such as "Lures".
     CatalogDeceptionList:
       type: object
       additionalProperties: false
@@ -4297,7 +4244,7 @@ components:
     CatalogDeceptionSummary:
       type: object
       additionalProperties: false
-      required: [id, category, title, summary, techniques, engage_activities]
+      required: [id, category, title, summary, techniques]
       properties:
         id:
           type: string
@@ -4315,20 +4262,10 @@ components:
           items:
             type: string
             pattern: "^T[0-9]{4}(\\.[0-9]{3})?$"
-        engage_activities:
-          type: array
-          description: |
-            Identifiers of the MITRE Engage activities that the story of the deception carries out,
-            such as lures (`EAC0005`), pocket litter (`EAC0011`) for example files without a honeytoken
-            and artifact diversity (`EAC0022`) for files of more than one format. A scenario that holds
-            the deception carries them out as well.
-          items:
-            type: string
-            pattern: "^EAC[0-9]{4}$"
     CatalogDeception:
       type: object
       additionalProperties: false
-      required: [id, category, title, summary, techniques, engage_activities, guide, honeytokens, honeypots, files]
+      required: [id, category, title, summary, techniques, guide, honeytokens, honeypots, files]
       properties:
         id:
           type: string
@@ -4346,16 +4283,6 @@ components:
           items:
             type: string
             pattern: "^T[0-9]{4}(\\.[0-9]{3})?$"
-        engage_activities:
-          type: array
-          description: |
-            Identifiers of the MITRE Engage activities that the story of the deception carries out,
-            such as lures (`EAC0005`), pocket litter (`EAC0011`) for example files without a honeytoken
-            and artifact diversity (`EAC0022`) for files of more than one format. A scenario that holds
-            the deception carries them out as well.
-          items:
-            type: string
-            pattern: "^EAC[0-9]{4}$"
         guide:
           type: string
           description: |
@@ -4799,7 +4726,7 @@ components:
     Scenario:
       type: object
       additionalProperties: false
-      required: [id, name, notes, engage_activities, deceptions, created_at, updated_at]
+      required: [id, name, notes, deceptions, created_at, updated_at]
       properties:
         id:
           type: string
@@ -4809,14 +4736,6 @@ components:
         notes:
           type: string
           description: The story of the scenario and where its decoys are placed. Empty if there are none.
-        engage_activities:
-          type: array
-          description: |
-            Identifiers of the engagement activities of MITRE Engage that the scenario carries out.
-            Applying a deception or adding one adds those of its story; a change replaces them.
-          items:
-            type: string
-            pattern: "^EAC[0-9]{4}$"
         deceptions:
           type: array
           description: |
@@ -4921,15 +4840,6 @@ components:
           maxLength: 2000
           default: ""
           description: The story of the scenario and where its decoys are placed. Line breaks and tabs are allowed.
-        engage_activities:
-          type: array
-          maxItems: 20
-          uniqueItems: true
-          default: []
-          description: Identifiers of engagement activities of the Engage version that the server bundles, such as `EAC0005`.
-          items:
-            type: string
-            pattern: "^EAC[0-9]{4}$"
 
     UpdateScenarioRequest:
       type: object
@@ -4943,13 +4853,6 @@ components:
         notes:
           type: string
           maxLength: 2000
-        engage_activities:
-          type: array
-          maxItems: 20
-          uniqueItems: true
-          items:
-            type: string
-            pattern: "^EAC[0-9]{4}$"
 
     CreateHoneytokenRequest:
       type: object

@@ -5,9 +5,7 @@ package scenario_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -128,20 +126,20 @@ func TestStore_CreateAndGet(t *testing.T) {
 	d := newTestDB(t)
 	s := scenario.NewStore(d.console)
 
-	spec := scenario.Spec{Name: "Finance file share", Notes: "\\\\fs01\\finance\nowner: IT", EngageActivities: []string{"EAC0005", "EAC0006"}}
+	spec := scenario.Spec{Name: "Finance file share", Notes: "\\\\fs01\\finance\nowner: IT"}
 	sc := create(t, d, spec)
-	if sc.ID == "" || sc.Name != spec.Name || sc.Notes != spec.Notes || !slices.Equal(sc.EngageActivities, spec.EngageActivities) ||
+	if sc.ID == "" || sc.Name != spec.Name || sc.Notes != spec.Notes ||
 		len(sc.Deceptions) != 0 || !sc.CreatedAt.Equal(sc.UpdatedAt) {
 		t.Errorf("Create() = %+v, want the fields of %+v, no deception and equal times", sc, spec)
 	}
 	got, err := s.Get(t.Context(), sc.ID)
-	if err != nil || got.ID != sc.ID || got.Name != sc.Name || !slices.Equal(got.EngageActivities, sc.EngageActivities) {
+	if err != nil || got.ID != sc.ID || got.Name != sc.Name || got.Notes != sc.Notes {
 		t.Errorf("Get() = %+v, %v; want %+v", got, err, sc)
 	}
 
 	minimal := create(t, d, scenario.Spec{Name: "m"})
-	if minimal.Notes != "" || minimal.EngageActivities == nil || len(minimal.EngageActivities) != 0 {
-		t.Errorf("Create(minimal) = %+v, want no notes and no activities", minimal)
+	if minimal.Notes != "" {
+		t.Errorf("Create(minimal) = %+v, want no notes", minimal)
 	}
 
 	for _, id := range []string{"00000000-0000-4000-8000-000000000000", "not-a-uuid", ""} {
@@ -152,22 +150,12 @@ func TestStore_CreateAndGet(t *testing.T) {
 }
 
 // The store validates before it writes, so that a rejected row never reaches
-// the log of the database, and activities are checked against the bundled
-// list of Engage, which the schema cannot do.
+// the log of the database.
 func TestStore_Create_ValidatesBeforeWriting(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
 	s := scenario.NewStore(d.console)
 
-	many := make([]string, 0, scenario.MaxEngageActivities+1)
-	for _, id := range engageIDs(t) {
-		if len(many) <= scenario.MaxEngageActivities {
-			many = append(many, id)
-		}
-	}
-	if len(many) != scenario.MaxEngageActivities+1 {
-		t.Fatalf("Engage has %d activities, want more than %d", len(many), scenario.MaxEngageActivities)
-	}
 	for _, tt := range []struct {
 		name string
 		spec scenario.Spec
@@ -179,17 +167,13 @@ func TestStore_Create_ValidatesBeforeWriting(t *testing.T) {
 		{"name with bidirectional override", scenario.Spec{Name: "a\u202eb"}, scenario.ErrInvalidName},
 		{"notes with NUL", scenario.Spec{Name: "a", Notes: "\x00"}, scenario.ErrInvalidNotes},
 		{"long notes", scenario.Spec{Name: "a", Notes: strings.Repeat("x", scenario.MaxNotesLength+1)}, scenario.ErrInvalidNotes},
-		{"unknown activity", scenario.Spec{Name: "a", EngageActivities: []string{"EAC9999"}}, scenario.ErrInvalidEngageActivities},
-		{"strategic activity", scenario.Spec{Name: "a", EngageActivities: []string{"SPR0001"}}, scenario.ErrInvalidEngageActivities},
-		{"repeated activity", scenario.Spec{Name: "a", EngageActivities: []string{"EAC0005", "EAC0005"}}, scenario.ErrInvalidEngageActivities},
-		{"too many activities", scenario.Spec{Name: "a", EngageActivities: many}, scenario.ErrInvalidEngageActivities},
 	} {
 		if _, err := s.Create(t.Context(), tt.spec); !errors.Is(err, tt.err) {
 			t.Errorf("%s: Create() error = %v, want %v", tt.name, err, tt.err)
 		}
 	}
-	if _, err := s.Create(t.Context(), scenario.Spec{Name: strings.Repeat("\u00e4", scenario.MaxNameLength), EngageActivities: many[:scenario.MaxEngageActivities]}); err != nil {
-		t.Errorf("Create(longest name, most activities) error = %v", err)
+	if _, err := s.Create(t.Context(), scenario.Spec{Name: strings.Repeat("\u00e4", scenario.MaxNameLength), Notes: strings.Repeat("x", scenario.MaxNotesLength)}); err != nil {
+		t.Errorf("Create(longest name, longest notes) error = %v", err)
 	}
 	var n int
 	if err := d.owner.QueryRow(t.Context(), `SELECT count(*) FROM scenarios`).Scan(&n); err != nil || n != 1 {
@@ -254,33 +238,26 @@ func update(ctx context.Context, d testDB, id string, c scenario.Change) (scenar
 func TestStore_Update(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
-	sc := create(t, d, scenario.Spec{Name: "a", EngageActivities: []string{"EAC0005"}})
+	sc := create(t, d, scenario.Spec{Name: "a"})
 
-	got, changed, err := update(t.Context(), d, sc.ID, scenario.Change{
-		Name: ptr("b"), Notes: ptr("n"), EngageActivities: []string{"EAC0005", "EAC0006"}, SetEngageActivities: true,
-	})
-	want := []string{scenario.FieldName, scenario.FieldNotes, scenario.FieldEngageActivities}
-	if err != nil || !slices.Equal(changed, want) || got.Name != "b" || got.Notes != "n" ||
-		!slices.Equal(got.EngageActivities, []string{"EAC0005", "EAC0006"}) || !got.UpdatedAt.After(got.CreatedAt) {
+	got, changed, err := update(t.Context(), d, sc.ID, scenario.Change{Name: ptr("b"), Notes: ptr("n")})
+	want := []string{scenario.FieldName, scenario.FieldNotes}
+	if err != nil || !slices.Equal(changed, want) || got.Name != "b" || got.Notes != "n" || !got.UpdatedAt.After(got.CreatedAt) {
 		t.Fatalf("Update() = %+v, %v, %v; want every field changed", got, changed, err)
 	}
 
-	again, changed, err := update(t.Context(), d, sc.ID, scenario.Change{
-		Name: ptr("b"), Notes: ptr("n"), EngageActivities: []string{"EAC0005", "EAC0006"}, SetEngageActivities: true,
-	})
+	again, changed, err := update(t.Context(), d, sc.ID, scenario.Change{Name: ptr("b"), Notes: ptr("n")})
 	if err != nil || len(changed) != 0 || !again.UpdatedAt.Equal(got.UpdatedAt) {
 		t.Errorf("Update(same values) = %v, %v, updated %v; want no change", changed, err, again.UpdatedAt)
 	}
-	got, changed, err = update(t.Context(), d, sc.ID, scenario.Change{SetEngageActivities: true})
-	if err != nil || !slices.Equal(changed, []string{scenario.FieldEngageActivities}) || got.EngageActivities == nil ||
-		len(got.EngageActivities) != 0 {
-		t.Errorf("Update(remove activities) = %+v, %v, %v", got, changed, err)
+	got, changed, err = update(t.Context(), d, sc.ID, scenario.Change{Notes: ptr("")})
+	if err != nil || !slices.Equal(changed, []string{scenario.FieldNotes}) || got.Notes != "" {
+		t.Errorf("Update(remove notes) = %+v, %v, %v", got, changed, err)
 	}
 
 	for _, c := range []scenario.Change{
 		{Name: ptr("")},
 		{Notes: ptr("\x00")},
-		{EngageActivities: []string{"EAC9999"}, SetEngageActivities: true},
 	} {
 		if _, _, err := update(t.Context(), d, sc.ID, c); err == nil {
 			t.Errorf("Update(%+v) error = nil, want a validation error", c)
@@ -717,8 +694,8 @@ func TestSchema_ChecksScenarios(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
 
-	const insert = `INSERT INTO scenarios (name, notes, engage_activities) VALUES ($1, $2, $3)`
-	valid := []any{"a", "", []string{}}
+	const insert = `INSERT INTO scenarios (name, notes) VALUES ($1, $2)`
+	valid := []any{"a", ""}
 	with := func(i int, v any) []any {
 		args := slices.Clone(valid)
 		args[i] = v
@@ -735,10 +712,6 @@ func TestSchema_ChecksScenarios(t *testing.T) {
 		{"name with line break", with(0, "a\nb"), "scenarios_name_check"},
 		{"long notes", with(1, strings.Repeat("x", 2001)), "scenarios_notes_check"},
 		{"notes with escape", with(1, "a\x1bb"), "scenarios_notes_check"},
-		{"malformed activity", with(2, []string{"EAC5"}), "scenarios_engage_activities_check"},
-		{"strategic activity", with(2, []string{"SPR0001"}), "scenarios_engage_activities_check"},
-		{"repeated activity", with(2, []string{"EAC0005", "EAC0005"}), "scenarios_engage_activities_check"},
-		{"too many activities", with(2, engageIDs(t)[:21]), "scenarios_engage_activities_check"},
 	} {
 		_, err := d.owner.Exec(t.Context(), insert, tt.args...)
 		var pgErr *pgconn.PgError
@@ -761,43 +734,12 @@ func TestSchema_ChecksScenarios(t *testing.T) {
 	}
 }
 
-// engageIDs returns the identifiers of every activity of the bundled version
-// of Engage.
-func engageIDs(t *testing.T) []string {
-	t.Helper()
-	b, err := os.ReadFile("../engage/activities.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var list struct {
-		Activities []struct {
-			ID string `json:"id"`
-		} `json:"activities"`
-	}
-	if err := json.Unmarshal(b, &list); err != nil {
-		t.Fatal(err)
-	}
-	ids := make([]string, 0, len(list.Activities))
-	for _, a := range list.Activities {
-		ids = append(ids, a.ID)
-	}
-	return ids
-}
-
-// The schema accepts every identifier that the code accepts: every activity
-// of the bundled Engage and every deception of the embedded catalog.
-func TestSchema_AcceptsTheIdentifiersOfEngageAndTheCatalog(t *testing.T) {
+// The schema accepts every identifier that the code accepts: every deception
+// of the embedded catalog.
+func TestSchema_AcceptsTheIdentifiersOfTheCatalog(t *testing.T) {
 	t.Parallel()
 	d := newTestDB(t)
 
-	for _, id := range engageIDs(t) {
-		if err := scenario.ValidateEngageActivities([]string{id}); err != nil {
-			t.Errorf("ValidateEngageActivities(%s) error = %v", id, err)
-		}
-		if _, err := d.owner.Exec(t.Context(), `INSERT INTO scenarios (name, engage_activities) VALUES ('a', $1)`, []string{id}); err != nil {
-			t.Errorf("activity %s: %v", id, err)
-		}
-	}
 	c, err := catalog.Load(embedded.FS())
 	if err != nil {
 		t.Fatal(err)

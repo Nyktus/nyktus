@@ -58,15 +58,14 @@ func TestSpecification_MatchesCode(t *testing.T) {
 
 	for _, s := range []string{"CreateScenarioRequest", "UpdateScenarioRequest"} {
 		p := schemas[s].Properties
-		if p["name"].MaxLength != scenario.MaxNameLength || p["notes"].MaxLength != scenario.MaxNotesLength ||
-			p["engage_activities"].MaxItems != scenario.MaxEngageActivities {
+		if p["name"].MaxLength != scenario.MaxNameLength || p["notes"].MaxLength != scenario.MaxNotesLength {
 			t.Errorf("%s: limits %+v differ from the code", s, p)
 		}
 	}
 	if got := schemas["CreateScenarioRequest"].Required; !slices.Equal(got, []string{"name"}) {
 		t.Errorf("CreateScenarioRequest.required = %v", got)
 	}
-	fields := []string{scenario.FieldName, scenario.FieldNotes, scenario.FieldEngageActivities}
+	fields := []string{scenario.FieldName, scenario.FieldNotes}
 	for _, s := range []string{"CreateScenarioRequest", "UpdateScenarioRequest"} {
 		if got := slices.Sorted(maps.Keys(schemas[s].Properties)); !slices.Equal(got, slices.Sorted(slices.Values(fields))) {
 			t.Errorf("%s properties = %v, want %v", s, got, fields)

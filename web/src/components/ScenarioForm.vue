@@ -7,7 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import { ref } from 'vue';
 import type { OperationTypes, Scenario } from '../api/generated';
 import { t } from '../i18n';
-import EngageSelect from './EngageSelect.vue';
 
 type Create = OperationTypes['createScenario']['body'];
 type Update = OperationTypes['updateScenario']['body'];
@@ -23,7 +22,6 @@ const emit = defineEmits<{ create: [body: Create]; update: [body: Update] }>();
 
 const name = ref(props.existing?.name ?? '');
 const notes = ref(props.existing?.notes ?? '');
-const engage = ref<string[]>([...(props.existing?.engage_activities ?? [])]);
 
 const nameMissing = ref(false);
 
@@ -36,7 +34,7 @@ function send(): void {
   }
   const existing = props.existing;
   if (existing === undefined) {
-    emit('create', { name: trimmed, notes: notes.value, engage_activities: engage.value });
+    emit('create', { name: trimmed, notes: notes.value });
     return;
   }
   // Members that are left out stay as they are, so only what the user changed is sent.
@@ -46,10 +44,6 @@ function send(): void {
   }
   if (notes.value !== existing.notes) {
     body.notes = notes.value;
-  }
-  // The same activities in another order are no change.
-  if ([...engage.value].sort().join(',') !== [...existing.engage_activities].sort().join(',')) {
-    body.engage_activities = engage.value;
   }
   emit('update', body);
 }
@@ -67,7 +61,6 @@ function send(): void {
       <textarea id="notes" v-model="notes" maxlength="2000" aria-describedby="notes-hint"></textarea>
       <span id="notes-hint" class="hint">{{ t('scenarios.notesHint') }}</span>
     </div>
-    <EngageSelect v-model="engage" />
     <div class="actions-row">
       <button class="button button-primary" type="submit" :disabled="busy">{{ busy ? t('app.saving') : submitLabel }}</button>
     </div>

@@ -25,7 +25,6 @@ import (
 	"slices"
 	"time"
 
-	"nyktus.org/nyktus/internal/engage"
 	"nyktus.org/nyktus/internal/platform/text"
 )
 
@@ -35,16 +34,14 @@ const ResourceType = "scenario"
 
 // Limits of the fields of a scenario, as the database enforces them.
 const (
-	MaxNameLength       = 100
-	MaxNotesLength      = 2000
-	MaxEngageActivities = 20
+	MaxNameLength  = 100
+	MaxNotesLength = 2000
 )
 
 // Names of the fields of a change, as recorded in the audit log.
 const (
-	FieldName             = "name"
-	FieldNotes            = "notes"
-	FieldEngageActivities = "engage_activities"
+	FieldName  = "name"
+	FieldNotes = "notes"
 	// FieldDeceptions is the field that adding or removing a deception
 	// changes.
 	FieldDeceptions = "deceptions"
@@ -52,10 +49,9 @@ const (
 
 // Validation errors.
 var (
-	ErrInvalidName             = errors.New("invalid scenario name")
-	ErrInvalidNotes            = errors.New("invalid scenario notes")
-	ErrInvalidEngageActivities = errors.New("invalid Engage activities")
-	ErrInvalidRemoval          = errors.New("invalid removal of the resources of a scenario")
+	ErrInvalidName    = errors.New("invalid scenario name")
+	ErrInvalidNotes   = errors.New("invalid scenario notes")
+	ErrInvalidRemoval = errors.New("invalid removal of the resources of a scenario")
 )
 
 // Scenario is a stored scenario.
@@ -63,9 +59,6 @@ type Scenario struct {
 	ID    string
 	Name  string
 	Notes string
-	// EngageActivities are the identifiers of the activities of MITRE Engage
-	// that the scenario carries out.
-	EngageActivities []string
 	// Deceptions are the deceptions of the catalog that joined the scenario,
 	// in the order they joined; none for a scenario put together by hand. The
 	// catalog may no longer know one of them.
@@ -89,19 +82,15 @@ func (s Scenario) LogValue() slog.Value {
 
 // Spec describes a scenario to create.
 type Spec struct {
-	Name             string
-	Notes            string
-	EngageActivities []string
+	Name  string
+	Notes string
 }
 
 func (s Spec) validate() error {
 	if err := ValidateName(s.Name); err != nil {
 		return err
 	}
-	if err := ValidateNotes(s.Notes); err != nil {
-		return err
-	}
-	return ValidateEngageActivities(s.EngageActivities)
+	return ValidateNotes(s.Notes)
 }
 
 // Change describes changes to a scenario. A nil field stays as it is. Its
@@ -109,16 +98,11 @@ func (s Spec) validate() error {
 type Change struct {
 	Name  *string
 	Notes *string
-	// EngageActivities replace the activities of the scenario.
-	EngageActivities []string
-	// SetEngageActivities reports whether EngageActivities is part of the
-	// change, so that an empty list can remove every activity.
-	SetEngageActivities bool
 }
 
 // IsEmpty reports whether c changes nothing.
 func (c Change) IsEmpty() bool {
-	return c.Name == nil && c.Notes == nil && !c.SetEngageActivities
+	return c.Name == nil && c.Notes == nil
 }
 
 func (c Change) validate() error {
@@ -128,12 +112,7 @@ func (c Change) validate() error {
 		}
 	}
 	if c.Notes != nil {
-		if err := ValidateNotes(*c.Notes); err != nil {
-			return err
-		}
-	}
-	if c.SetEngageActivities {
-		return ValidateEngageActivities(c.EngageActivities)
+		return ValidateNotes(*c.Notes)
 	}
 	return nil
 }
@@ -152,21 +131,6 @@ func ValidateName(s string) error {
 func ValidateNotes(s string) error {
 	if !text.ValidNotes(s, MaxNotesLength) {
 		return ErrInvalidNotes
-	}
-	return nil
-}
-
-// ValidateEngageActivities accepts up to MaxEngageActivities distinct
-// engagement activities of the bundled version of MITRE Engage. A scenario
-// put together by hand may name none.
-func ValidateEngageActivities(ids []string) error {
-	if len(ids) > MaxEngageActivities {
-		return ErrInvalidEngageActivities
-	}
-	for i, id := range ids {
-		if _, ok := engage.Lookup(id); !ok || slices.Contains(ids[:i], id) {
-			return ErrInvalidEngageActivities
-		}
 	}
 	return nil
 }
