@@ -45,7 +45,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-- github.com/coreos/go-oidc/v3 v3.21.0
+- github.com/coreos/go-oidc/v3 v3.22.0
 
 ```text
 Apache License
@@ -261,7 +261,7 @@ This product includes software developed at CoreOS, Inc.
 
 ---
 
-- github.com/go-jose/go-jose/v4 v4.1.6
+- github.com/go-jose/go-jose/v4 v4.1.8
 
 ```text
 Apache License
@@ -585,7 +585,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-- github.com/miekg/dns v1.1.73
+- github.com/miekg/dns v1.1.74
 
 ```text
 BSD 3-Clause License
@@ -853,11 +853,11 @@ THE SOFTWARE.
 
 ---
 
-- @vue/reactivity 3.5.46
-- @vue/runtime-core 3.5.46
-- @vue/runtime-dom 3.5.46
-- @vue/shared 3.5.46
-- vue 3.5.46
+- @vue/reactivity 3.5.47
+- @vue/runtime-core 3.5.47
+- @vue/runtime-dom 3.5.47
+- @vue/shared 3.5.47
+- vue 3.5.47
 
 ```text
 The MIT License (MIT)
