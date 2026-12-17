@@ -4,7 +4,7 @@ Nyktus runs inside sensitive networks and its database describes every decoy in 
 
 ## Supported versions
 
-The latest release and the `main` branch receive security fixes. Within a major version, an upgrade to the latest release keeps the API, the configuration and the database, so a fix never needs a breaking change.
+The latest release and the `main` branch receive security fixes. Within a major version, an upgrade to the latest release keeps what [Stability](README.md#stability) lists, so a fix never needs a breaking change.
 
 ## Reporting a vulnerability
 

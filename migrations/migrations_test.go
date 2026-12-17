@@ -6,12 +6,15 @@ package migrations_test
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -576,5 +579,54 @@ func TestSchema_ScenariosHoldOnlyTheirOwnColumns(t *testing.T) {
 	}
 	if want := []string{"created_at", "id", "name", "notes", "updated_at"}; !slices.Equal(got, want) {
 		t.Errorf("columns of scenarios = %v, want %v", got, want)
+	}
+}
+
+// A database of a release takes the next migration. From 1.0.0 on, a release
+// adds migrations and never edits one, so an upgrade applies the new one on top of
+// the released schema, leaves the released ones as they are, and grants of the new
+// one reach the group roles as those of the first did.
+func TestApply_AppliesTheNextMigrationToAReleasedDatabase(t *testing.T) {
+	t.Parallel()
+
+	ownerURL, consoleURL := schematest.Console(t)
+	released := migrations.FS
+	names, err := fs.Glob(released, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := fstest.MapFS{}
+	for _, name := range names {
+		data, err := fs.ReadFile(released, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next[name] = &fstest.MapFile{Data: data}
+	}
+	next[fmt.Sprintf("%04d_upgrade_probe.sql", len(names)+1)] = &fstest.MapFile{Data: []byte(`
+ALTER TABLE scenarios ADD COLUMN upgrade_probe text NOT NULL DEFAULT 'added';
+GRANT SELECT (upgrade_probe) ON scenarios TO nyktus_console;
+`)}
+	all, err := migrate.Load(next)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	pool := schematest.Open(t, ownerURL)
+	logger := slog.New(slog.DiscardHandler)
+	if n, err := migrate.Apply(t.Context(), pool, all, logger); err != nil || n != 1 {
+		t.Fatalf("Apply() on the released database = %d, %v; want 1 applied", n, err)
+	}
+	if n, err := migrate.Apply(t.Context(), pool, all, logger); err != nil || n != 0 {
+		t.Fatalf("repeated Apply() = %d, %v; want 0 applied", n, err)
+	}
+
+	console := schematest.Open(t, consoleURL)
+	if _, err := console.Exec(t.Context(), "INSERT INTO scenarios (name) VALUES ('s')"); err != nil {
+		t.Fatalf("insert scenario as the console: %v", err)
+	}
+	var probe string
+	if err := console.QueryRow(t.Context(), "SELECT upgrade_probe FROM scenarios").Scan(&probe); err != nil || probe != "added" {
+		t.Errorf("upgrade_probe read by the console = %q, %v; want %q", probe, err, "added")
 	}
 }

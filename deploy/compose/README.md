@@ -195,7 +195,7 @@ docker compose pull          # after changing NYKTUS_VERSION in .env
 docker compose up --detach   # migrate runs first
 ```
 
-Back up before an upgrade. Until version 1.0.0, a release can change the initial migration: `migrate` then stops with `applied migration has been modified`, and the database has to be created anew.
+Back up before an upgrade. Within a major version, every release upgrades the database of an earlier one: `migrate` applies the new migrations and leaves the others as they are. It stops with `applied migration has been modified` for a database of a version before 1.0.0, which has to be created anew, and for one that a build outside the releases has changed.
 
 ## Backup
 

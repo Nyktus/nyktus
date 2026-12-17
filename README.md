@@ -42,6 +42,17 @@ For a production-ready installation, follow the [quickstart](https://docs.nyktus
 
 The documentation at https://docs.nyktus.org covers the deception concepts, the deployment and operation of Nyktus, and the API reference.
 
+## Stability
+
+From 1.0.0 on, Nyktus follows semantic versioning. Within a major version, an upgrade to a later release keeps:
+
+- **The API** under `/api/v1`: its operations and the members of requests and responses keep their meaning. A release may add operations, optional members of a request and members of a response. The member `field` of an error keeps its form; the text of `message` may change.
+- **The configuration**: the environment variables and `sensor.yaml` keep their names and meaning. A new setting is optional.
+- **The sensors**: a server accepts the reports of every sensor of its major version that is not newer than itself, so the sensors need not be updated with the server.
+- **The database**: every release upgrades the database of an earlier one with the migrations it runs at startup.
+
+The pages of the console, the log messages, the metrics and the deceptions of the catalog may change in any release.
+
 ## Design principles
 
 - **Self-hosted and compact.** Your decoy inventory never leaves your infrastructure. There is no telemetry, no phone-home and no external resource loaded at runtime.
