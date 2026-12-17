@@ -6,7 +6,7 @@ Instructions for coding agents working in this repository. Human contributors st
 
 Nyktus is a self-hosted deception platform: honeytokens and honeypots, grouped into scenarios, with a catalog of example deceptions mapped to MITRE ATT&CK. It is a security product. Correctness and security take priority over speed and feature count.
 
-The project is in early development. Prefer a clean design over compatibility with earlier drafts of unreleased code. Until version 1.0.0, every schema change goes into `migrations/0001_initial.sql`.
+The project is in early development. Prefer a clean design over compatibility with earlier drafts of unreleased code. From version 1.0.0 on, a migration of a release is never edited: every schema change is a new migration in `migrations/`, see [Database](docs/development/engineering.md#database).
 
 ## Required reading
 
