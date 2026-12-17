@@ -2,6 +2,50 @@
 
 All notable changes to Nyktus are documented in this file. The server and the sensor have the same version; changes of the sensor carry the scope `sensor`. The changes of the sensor before it joined the version of the server are in [sensor/CHANGELOG.md](sensor/CHANGELOG.md).
 
+## [1.0.0](https://github.com/Nyktus/nyktus/compare/v0.5.0...v1.0.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* choose the techniques of ATT&CK by name ([#217](https://github.com/Nyktus/nyktus/issues/217))
+* **catalog:** merge the Word and the database backup deceptions ([#216](https://github.com/Nyktus/nyktus/issues/216))
+* make the catalog reading matter and drop the slots ([#215](https://github.com/Nyktus/nyktus/issues/215))
+* drop MITRE Engage ([#214](https://github.com/Nyktus/nyktus/issues/214))
+* speak English only in the console and the catalog ([#213](https://github.com/Nyktus/nyktus/issues/213))
+* **catalog:** keep the deceptions that were triggered end to end ([#212](https://github.com/Nyktus/nyktus/issues/212))
+* drop version 2 of the report of a sensor ([#208](https://github.com/Nyktus/nyktus/issues/208))
+
+### ✨ Features
+
+* **api:** name the input that an invalid request is about ([#207](https://github.com/Nyktus/nyktus/issues/207)) ([b6744d4](https://github.com/Nyktus/nyktus/commit/b6744d470fc74544427a7466d0e239e7ebf32809))
+* **catalog:** keep the deceptions that were triggered end to end ([#212](https://github.com/Nyktus/nyktus/issues/212)) ([910ac95](https://github.com/Nyktus/nyktus/commit/910ac9595d7e391f396622abb6a49f41a614d41b))
+* **catalog:** merge the Word and the database backup deceptions ([#216](https://github.com/Nyktus/nyktus/issues/216)) ([e270619](https://github.com/Nyktus/nyktus/commit/e270619b45a05cc355806ec98b68874776f2c6d5))
+* choose the techniques of ATT&CK by name ([#217](https://github.com/Nyktus/nyktus/issues/217)) ([1d4cc06](https://github.com/Nyktus/nyktus/commit/1d4cc06519542a360a09fc438c95d9080584be0f))
+* **deploy:** pass sign-in, session and alert network settings to the reference compose ([#223](https://github.com/Nyktus/nyktus/issues/223)) ([dc82556](https://github.com/Nyktus/nyktus/commit/dc82556411019fa6c6b0c47eabc5547440ad129d))
+* promise stability within 1.x and release 1.0.0 ([#231](https://github.com/Nyktus/nyktus/issues/231)) ([581317a](https://github.com/Nyktus/nyktus/commit/581317ae7a400972dc9ae1c163adc429157787cf))
+
+
+### 🐛 Bug Fixes
+
+* **alerting:** name the cause of a mail delivery that fails without a login or TLS ([#222](https://github.com/Nyktus/nyktus/issues/222)) ([3f18124](https://github.com/Nyktus/nyktus/commit/3f18124056c4e0cedecf95ebe11612317bc5aafa))
+* **auth:** return to the page of a link after a sign-in through the identity provider ([#205](https://github.com/Nyktus/nyktus/issues/205)) ([025c19d](https://github.com/Nyktus/nyktus/commit/025c19d8aba4e62c35edfd7d69125e1067a286be))
+* **deploy:** trust a CA of your own at the sensor, and let the proxy list every network without a warning ([#230](https://github.com/Nyktus/nyktus/issues/230)) ([25c2014](https://github.com/Nyktus/nyktus/commit/25c2014bad88a16861b769821319bd42b61a5190))
+* findings of the load test in the worker log and the reference compose ([#225](https://github.com/Nyktus/nyktus/issues/225)) ([9f0edcf](https://github.com/Nyktus/nyktus/commit/9f0edcfae70b97429d5dc12ac7cd4d9e0204e9b5))
+* **test:** skip the template tests of dbtest without a database ([#202](https://github.com/Nyktus/nyktus/issues/202)) ([c49d2b7](https://github.com/Nyktus/nyktus/commit/c49d2b7c44ed527b4f9fdc0934c7eb3a6e434ec9))
+* **test:** wait for the events of a tcp honeypot and look for locks in the own database ([#210](https://github.com/Nyktus/nyktus/issues/210)) ([d00cca9](https://github.com/Nyktus/nyktus/commit/d00cca938b7414b7edbc65deb9c3e0c1d071129b))
+* **web:** keep the catalog hint and the recommended severity apart ([#218](https://github.com/Nyktus/nyktus/issues/218)) ([b638675](https://github.com/Nyktus/nyktus/commit/b638675269091adee26add32e4e26a259d2e5b29))
+* **web:** keep the form while an account of the identity provider signs in again ([#206](https://github.com/Nyktus/nyktus/issues/206)) ([fa2faac](https://github.com/Nyktus/nyktus/commit/fa2faac9ebc34c62c8e046ffbfc7d78c6975cae7))
+* **web:** keep the guides and the slots of a deception within a narrow screen ([#204](https://github.com/Nyktus/nyktus/issues/204)) ([f5d3f38](https://github.com/Nyktus/nyktus/commit/f5d3f38c9e4e011636c29cdb827829c48f4dce11))
+* **web:** say what each confirmation and hint means, and name every column once ([#203](https://github.com/Nyktus/nyktus/issues/203)) ([24c1554](https://github.com/Nyktus/nyktus/commit/24c155469c612e27dbffec331b90be3ad839fcf2))
+
+
+### ♻️ Code Refactoring
+
+* drop MITRE Engage ([#214](https://github.com/Nyktus/nyktus/issues/214)) ([e894f68](https://github.com/Nyktus/nyktus/commit/e894f683af68dfefbcedac8bd1de63c7e3c81b2b))
+* drop version 2 of the report of a sensor ([#208](https://github.com/Nyktus/nyktus/issues/208)) ([8cbf6c0](https://github.com/Nyktus/nyktus/commit/8cbf6c06796ccfffca4b6afa70bd79c28e037ca5))
+* make the catalog reading matter and drop the slots ([#215](https://github.com/Nyktus/nyktus/issues/215)) ([c25269d](https://github.com/Nyktus/nyktus/commit/c25269d779c93ee1cfb6868008791a8047057ff0))
+* speak English only in the console and the catalog ([#213](https://github.com/Nyktus/nyktus/issues/213)) ([ce68e9b](https://github.com/Nyktus/nyktus/commit/ce68e9b9af61680db0e3988bc55a3a8d83843179))
+
 ## [0.5.0](https://github.com/Nyktus/nyktus/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
