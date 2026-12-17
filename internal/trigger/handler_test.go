@@ -96,11 +96,40 @@ func newServer(t *testing.T, rec Recorder, trusted ...netip.Prefix) (*httptest.S
 	return newReportingServer(t, rec, &fakeReporter{}, trusted...)
 }
 
+// testLogger writes the log of a handler as JSON without the time and the
+// duration of a request. Tests look for values of a request in the log, and both
+// are numbers that the test does not choose: a time with nanoseconds holds a
+// value such as "1002" now and then.
+func testLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && (a.Key == slog.TimeKey || a.Key == "duration") {
+				return slog.Attr{}
+			}
+			return a
+		},
+	}))
+}
+
+func TestTestLogger_LeavesOutTheNumbersThatTheTestDoesNotChoose(t *testing.T) {
+	t.Parallel()
+
+	var log bytes.Buffer
+	r := slog.NewRecord(time.Date(2026, 12, 17, 18, 4, 35, 528100226, time.UTC), slog.LevelInfo, "trigger: request", 0)
+	r.AddAttrs(slog.Duration("duration", 1002*time.Nanosecond), slog.String("service", "mcp"))
+	if err := testLogger(&log).Handler().Handle(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(log.String(), "1002") || !strings.Contains(log.String(), `"service":"mcp"`) {
+		t.Errorf("log = %s, want the attributes without time and duration", log.String())
+	}
+}
+
 func newReportingServer(t *testing.T, rec Recorder, rep Reporter, trusted ...netip.Prefix) (*httptest.Server, *bytes.Buffer) {
 	t.Helper()
 	var log bytes.Buffer
 	h := New(Options{
-		Logger:          slog.New(slog.NewJSONHandler(&log, nil)),
+		Logger:          testLogger(&log),
 		Recorder:        validatingRecorder{t: t, inner: rec},
 		Reporter:        rep,
 		DefaultRedirect: defaultRedirect,
@@ -186,7 +215,7 @@ func TestTrigger_PanicIsAnsweredWithTheDefaultResponse(t *testing.T) {
 	wantImage := fetch(t, ok, http.MethodGet, "/"+value+".gif", nil, nil)
 
 	var log bytes.Buffer
-	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: testLogger(&log), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	h.next = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler failed") })
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -390,7 +419,7 @@ func TestTrigger_PanicOnAPostIsAnsweredLikeEveryOtherPost(t *testing.T) {
 	want := fetch(t, ok, http.MethodPost, "/"+value, nil, nil)
 
 	var log bytes.Buffer
-	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: testLogger(&log), Recorder: validatingRecorder{t: t, inner: &fakeRecorder{}}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	h.next = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler failed") })
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -674,7 +703,7 @@ func TestTrigger_LogsRequestsBeyondTheLimit(t *testing.T) {
 
 	var log bytes.Buffer
 	h := New(Options{
-		Logger:          slog.New(slog.NewJSONHandler(&log, nil)),
+		Logger:          testLogger(&log),
 		Recorder:        validatingRecorder{t: t, inner: &fakeRecorder{results: map[string]Result{value: {Outcome: OutcomeLimited, HoneytokenID: "4f1c"}}}},
 		Reporter:        &fakeReporter{},
 		DefaultRedirect: defaultRedirect,
@@ -752,7 +781,7 @@ func TestTrigger_PostStallingBodyIsRecordedAfterAShortWait(t *testing.T) {
 
 	rec := &fakeRecorder{}
 	var log bytes.Buffer
-	h := New(Options{Logger: slog.New(slog.NewJSONHandler(&log, nil)), Recorder: validatingRecorder{t: t, inner: rec}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
+	h := New(Options{Logger: testLogger(&log), Recorder: validatingRecorder{t: t, inner: rec}, Reporter: &fakeReporter{}, DefaultRedirect: defaultRedirect})
 	h.bodyTimeout = 50 * time.Millisecond
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
