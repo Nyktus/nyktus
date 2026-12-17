@@ -82,6 +82,15 @@ Without further settings, every account signs in with a password. To sign in thr
 
 The client secret stands in `.env` like the database passwords: `NYKTUS_OIDC_CLIENT_SECRET`, and `docker inspect` shows it to anyone who may run it. `NYKTUS_OIDC_CLIENT_SECRET_FILE` is passed on as well, but it is a path inside the container, and this file mounts nothing there. Use it only together with a mount of your own for the `console` service, and set only one of the two.
 
+When no administrator can sign in any more, run the commands of the server for this case in a container of the console, while the database runs:
+
+```sh
+docker compose run --rm --no-deps console admin reset-password ada@example.com
+docker compose run --rm --no-deps console admin remove-totp ada@example.com
+```
+
+The first prints a password reset link for an active administrator who signs in with a password, the second removes the second factor and the recovery codes of that administrator. The documentation of the users describes both.
+
 ## The trigger
 
 The trigger is the role that the internet reaches. Choose one:
@@ -180,7 +189,7 @@ docker compose exec db psql --username postgres --dbname nyktus --command "DELET
 
 ## Alert channels
 
-Alert channels refuse targets in internal networks. `NYKTUS_ALERTING_ALLOWED_NETWORKS` in `.env` lists the networks, in CIDR notation and separated by commas, that channels may reach, such as the network of a SOAR platform; loopback, link-local and metadata addresses stay refused. `compose.yaml` hands the list to the `console`, which checks the target when a channel is created, and to the `worker`, which delivers the alerts.
+Alert channels refuse targets in internal networks. `NYKTUS_ALERTING_ALLOWED_NETWORKS` in `.env` lists the networks, in CIDR notation and separated by commas, that channels may reach, such as the network of a SOAR platform; loopback, link-local and metadata addresses stay refused. `compose.yaml` hands the list to the `console`, which checks the target when a channel is created, and to the `worker`, which delivers the alerts. A channel is refused when any address of its host lies in an internal network that the list does not name, and the refusal does not say which address: list the IPv4 and the IPv6 network for a host that has addresses of both, such as `host.docker.internal` on Docker Desktop.
 
 A target with a certificate of your own CA needs that CA in the services as well, or the delivery fails at the certificate. Set `SSL_CERT_FILE` in `.env` to the path of the CA file **inside the container**, and mount the file there for the `console` and the `worker` yourself, as with the client secret file under [Sign-in and sessions](#sign-in-and-sessions) (a `volumes` entry such as `./ca.pem:/etc/nyktus/ca.pem:ro` in each of them). Both need it: the console checks the target when a channel is created, the worker delivers the alerts. Empty, the services use the system roots of the image.
 
