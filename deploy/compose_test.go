@@ -53,6 +53,29 @@ func TestComposeFiles_PinTheSameImages(t *testing.T) {
 	}
 }
 
+// The list of addresses without a limit can name every network, also 0.0.0.0/0
+// and ::/0, without a warning of nginx: a "default" in the geo block is the same
+// network as these two, and an address that the list does not name must still
+// fall to the limit through the default of the map.
+func TestTriggerProxy_ListOfUnlimitedAddressesCanNameEveryNetwork(t *testing.T) {
+	t.Parallel()
+
+	template := string(readFile(t, "compose/nginx/trigger.conf.template"))
+	geo := regexp.MustCompile(`(?s)geo \$nyktus_unlimited \{(.*?)\}`).FindStringSubmatch(template)
+	if geo == nil {
+		t.Fatal("trigger.conf.template has no geo block for $nyktus_unlimited")
+	}
+	for line := range strings.Lines(geo[1]) {
+		if strings.HasPrefix(strings.TrimSpace(line), "default") {
+			t.Errorf("geo block of $nyktus_unlimited has %q, want no default", strings.TrimSpace(line))
+		}
+	}
+	limited := regexp.MustCompile(`(?s)map \$nyktus_unlimited \$nyktus_trigger_client \{[^}]*\n\s*default\s+\$binary_remote_addr;`)
+	if !limited.MatchString(template) {
+		t.Error("map of $nyktus_unlimited does not limit an address that the list does not name by $binary_remote_addr")
+	}
+}
+
 // A compose file that runs the proxy of the trigger mounts every file that its
 // template reads, or nginx does not start there.
 func TestComposeFiles_MountWhatTheProxyOfTheTriggerReads(t *testing.T) {

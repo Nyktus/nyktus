@@ -15,7 +15,7 @@ This directory runs Nyktus on one host: PostgreSQL, the migrations, the server r
 
 With edges, `collector.compose.yaml` adds `collector`, which fetches from them, and `collector-login`, which creates its database login and ends. `edge.compose.yaml` is the installation of the edge host.
 
-The sensor does not belong here, it runs in the networks that Nyktus watches. See `sensor.compose.yaml`.
+The sensor does not belong here, it runs in the networks that Nyktus watches. See `sensor.compose.yaml`. If the trigger has a certificate of your own CA, put that CA as `ca.pem` into the directory `sensor` next to it and set `SSL_CERT_FILE: /etc/nyktus-sensor/ca.pem` in its `environment`, as the comment there shows: the sensor verifies the certificate of the trigger in every case, and without the CA none of its reports arrives.
 
 Every Nyktus service runs as a user without root, with a read-only file system, without capabilities and with `no-new-privileges`. Each server role connects to the database with a login of its own.
 
