@@ -30,6 +30,11 @@ services:
         max-file: "5"
     volumes:
       - ./sensor:/etc/nyktus-sensor:ro
+    # A trigger with a certificate of your own CA: put the certificate of the CA,
+    # as PEM, into the directory "sensor" and name it here. The sensor verifies
+    # the trigger in every case and cannot report without it.
+    # environment:
+    #   SSL_CERT_FILE: /etc/nyktus-sensor/ca.pem
     # Publish the ports of the honeypots, for example the SSH honeypot of
     # sensor.yaml that listens on 2222:
     # ports:

@@ -27,9 +27,11 @@ resolver 127.0.0.11 valid=10s ipv6=off;
 # answered as the trigger would, so that nobody learns of the limit, like one
 # beyond the limit of events of a honeytoken. It is not recorded, so the
 # addresses of sensors and log shippers, which share the limit with everyone else
-# behind the same address, are listed in trigger-unlimited.conf.
+# behind the same address, are listed in trigger-unlimited.conf. The block has
+# no "default": nginx takes it for the networks 0.0.0.0/0 and ::/0 and warns of a
+# duplicate network when the file lists them. An address that the file does not
+# list gets the empty value, which the map limits.
 geo $nyktus_unlimited {
-    default 0;
     include /etc/nginx/trigger-unlimited.conf;
 }
 
