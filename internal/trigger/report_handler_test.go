@@ -223,7 +223,7 @@ func TestTrigger_LogsReportsBeyondTheLimit(t *testing.T) {
 
 	var log bytes.Buffer
 	h := New(Options{
-		Logger:          slog.New(slog.NewJSONHandler(&log, nil)),
+		Logger:          testLogger(&log),
 		Recorder:        validatingRecorder{t: t, inner: &fakeRecorder{}},
 		Reporter:        &fakeReporter{result: ReportResult{Outcome: ReportLimited, HoneypotID: "7d2a", Service: "ssh"}},
 		DefaultRedirect: defaultRedirect,
